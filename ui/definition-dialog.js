@@ -1,21 +1,20 @@
 // The definition dialog of the definitions section (A28, A31): a dialog of the window with the fields of a definition in a group. Its start
 // values name the group and an identifier. Without an identifier the save defines a new definition (agents.definition.define); with one,
 // the dialog shows the stored definition and its role from core.roles, and the save changes it (agents.definition.change). The save
-// button runs agents.definition.save, which stores and then closes the dialog. A refusal shows its text in the dialog and is written to the application log. The account select shows the login of each
-// account; the settings view of the plugin runs the logins and adds accounts (A26-3, docs/spec/definitions.md#controls-and-dialogs).
+// button runs agents.definition.save, which stores and then closes the dialog. A refusal shows its text in the dialog and is written to the application log. The account select lists the accounts of core by
+// name; core adds, logs in to and removes them (docs/spec/definitions.md#controls-and-dialogs).
 import { createExpose } from "@soksak/plugin-api";
 import { createViewBridge } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
-import { parseAccounts } from "./accounts.js";
+import { KINDS, byName, parseAccounts } from "./accounts.js";
 import { parseDefinitions } from "./definition-records.js";
 import { definitionFormValues, definitionParams } from "./dialog-rules.js";
-import { accountLogins, changeDefinitionRecord, defineDefinitionRecord, newDefinitionId } from "./definition-commands.js";
+import { changeDefinitionRecord, defineDefinitionRecord, newDefinitionId } from "./definition-commands.js";
 
 const DEFINE = "agents.definition.define";
 const CHANGE = "agents.definition.change";
 const SAVE = "agents.definition.save";
 const CANCEL = "agents.dialog.cancel";
-const LOGINS = "agents.definition-dialog.accounts";
 const ACCOUNTS = "accounts";
 const DEFINITIONS = "definitions";
 const WHERE = "agents.definition-dialog";
@@ -52,7 +51,7 @@ function readParams() {
   save = editing ? CHANGE : DEFINE;
 }
 
-const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings, program: bridge.runtime.program, dataFolder: start.dataFolder };
+const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings };
 const exposure = createExpose(exposurePort(bridge, WHERE, reportError), () => start.declarations);
 const nameField = document.getElementById("name");
 const accountField = document.getElementById("account");
@@ -85,17 +84,11 @@ async function saveDefinition(values) {
   return result;
 }
 
-// The login of each account, {id, cli, login, expires}, as the select shows it and the status agents.definition-dialog.accounts publishes it.
-let logins = [];
-const loginWatchers = new Set();
-
-// Reads the accounts and their logins, fills the account select and publishes the status. selected names the account to select.
-async function showAccounts(selected) {
-  const accounts = parseAccounts((await bridge.runtime.data.get(ACCOUNTS)) ?? []);
-  logins = await accountLogins(api, accounts);
-  accountField.replaceChildren(...logins.map((row) => new Option(row.login === false ? `${row.id} (로그인 필요)` : row.id, row.id)));
-  if (selected !== undefined) accountField.value = selected;
-  for (const watcher of loginWatchers) watcher({ accounts: logins });
+// Reads the accounts and fills the account select with one option per account, in the order of the names, labeled with the name and the
+// kind of the account (docs/spec/definitions.md#controls-and-dialogs).
+async function showAccounts() {
+  const accounts = byName(parseAccounts((await bridge.runtime.data.get(ACCOUNTS)) ?? []));
+  accountField.replaceChildren(...accounts.map((account) => new Option(`${account.name} (${KINDS[account.kind].label})`, account.id)));
 }
 
 // The command agents.dialog.cancel: closes the dialog without a change.
@@ -121,7 +114,6 @@ async function startForm() {
   await Promise.all([
     exposure.command(save, storeDefinition), bridge.commands.register(save, storeDefinition),
     exposure.command(SAVE, saveDefinition), bridge.commands.register(SAVE, saveDefinition),
-    exposure.status(LOGINS, () => ({ accounts: logins }), (watcher) => { loginWatchers.add(watcher); return () => loginWatchers.delete(watcher); }),
   ]);
   await Promise.all([
     exposure.element("agents.definition-dialog.name", nameField),

@@ -1,135 +1,52 @@
-// The agent accounts (A2, A36, A60 in docs/features.md): one value for the plugin under the plugin key accounts (plugin.json data), a
-// list of {id, cli, args, env, home}. cli is the program name of the agent CLI, args its arguments as given, and env the names of the
-// environment variables that the program receives; no variable value is stored. home is null or {variable, folder}, the configuration
-// home in which the CLI keeps the login of the account (docs/spec/definitions.md#account-homes).
+// The agent accounts (A70 in docs/features.md): the plugin key accounts in the form that core defines, a list of {id, name, kind} with the
+// kind claude or codex, and the plugin key accountFolder, the folder of their homes (docs/spec/definitions.md#keys). Core stores the
+// records and creates and removes each home; the plugin reads them.
 
 const ACCOUNT_ID = /^[a-z][a-z0-9-]{0,39}$/;
-const CLI = /^[^\s\u0000-\u001f\u007f]{1,255}$/;
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
-const MEMBERS = ["args", "cli", "env", "home", "id"];
-// The variable through which each agent CLI reads its configuration home, by the last path segment of cli.
-const HOME_VARIABLES = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" };
+const MEMBERS = ["id", "kind", "name"];
+// The variable through which each kind reads its configuration home, and the label of the kind in plugin.json.
+export const KINDS = { claude: { variable: "CLAUDE_CONFIG_DIR", label: "Claude Code" }, codex: { variable: "CODEX_HOME", label: "Codex" } };
 const WHERE = "plugin-data.json plugins.agents.accounts";
 
-// Throws with the text of the rule when the value is not a list of accounts with the members id, cli, args and env, and no repeated
-// identifier. The error names the file and the key, so the person can find the stored value.
+// Throws with the text of the rule when the value is not a list of {id, name, kind} with no repeated identifier or name.
 export function parseAccounts(value) {
   if (!Array.isArray(value)) throw new Error(`${WHERE}: the value is not a list of accounts`);
   const ids = new Set();
+  const names = new Set();
   value.forEach((account, index) => {
     const keys = account !== null && typeof account === "object" && !Array.isArray(account) ? Object.keys(account).sort() : null;
     if (keys === null || keys.length !== MEMBERS.length || keys.some((key, i) => key !== MEMBERS[i])) {
-      throw new Error(`${WHERE}: account ${index} must have the members id, cli, args, env and home only`);
+      throw new Error(`${WHERE}: account ${index} must be {id, name, kind}`);
     }
-    try {
-      checkAccount(account);
-    } catch (error) {
-      throw new Error(`${WHERE}: account ${index}: ${error.message}`);
-    }
+    if (typeof account.id !== "string" || !ACCOUNT_ID.test(account.id)) throw new Error(`${WHERE}: account ${index} id ${JSON.stringify(account.id)} must match ${ACCOUNT_ID.source}`);
+    if (typeof account.name !== "string" || account.name.length === 0) throw new Error(`${WHERE}: account ${index} name must be a text`);
+    if (!Object.hasOwn(KINDS, account.kind)) throw new Error(`${WHERE}: account ${index} kind ${JSON.stringify(account.kind)} must be claude or codex`);
     if (ids.has(account.id)) throw new Error(`${WHERE}: account identifier ${account.id} repeats`);
+    if (names.has(account.name)) throw new Error(`${WHERE}: account name ${account.name} repeats`);
     ids.add(account.id);
+    names.add(account.name);
   });
   return value;
 }
 
-// Throws with the text of the rule when an account does not hold the form of its members.
-function checkAccount(account) {
-  if (typeof account.id !== "string" || !ACCOUNT_ID.test(account.id)) {
-    throw new Error(`account identifier ${account.id} must match ${ACCOUNT_ID.source}`);
-  }
-  if (typeof account.cli !== "string" || !CLI.test(account.cli)) {
-    throw new Error("account cli must be 1 to 255 characters without white space");
-  }
-  if (!Array.isArray(account.args) || account.args.some((arg) => typeof arg !== "string")) {
-    throw new Error("account args must be a list of text");
-  }
-  if (!Array.isArray(account.env) || account.env.some((name) => typeof name !== "string")) {
-    throw new Error("account env must be a list of text");
-  }
-  const names = new Set();
-  for (const name of account.env) {
-    if (!ENV_NAME.test(name)) throw new Error(`account env name ${name} must match ${ENV_NAME.source}`);
-    if (names.has(name)) throw new Error(`account env name ${name} repeats`);
-    names.add(name);
-  }
-  const home = account.home;
-  const valid = home === null || (home !== null && typeof home === "object" && !Array.isArray(home)
-    && Object.keys(home).sort().join() === "folder,variable" && Object.values(HOME_VARIABLES).includes(home.variable)
-    && typeof home.folder === "string" && home.folder.startsWith("/"));
-  if (!valid) throw new Error("account home must be null or {variable, folder} with the variable CLAUDE_CONFIG_DIR or CODEX_HOME and an absolute folder");
+// The accounts in the order of their names by code point, as core lists them.
+export const byName = (accounts) => [...accounts].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+// Throws when the stored accountFolder is neither null nor an absolute folder.
+export function parseAccountFolder(value) {
+  if (value === null) return null;
+  if (typeof value !== "string" || !value.startsWith("/")) throw new Error(`plugin-data.json plugins.agents.accountFolder: ${JSON.stringify(value)} is not null or an absolute folder`);
+  return value;
 }
 
-// The last path segment of the cli, which names the agent CLI.
-const cliName = (cli) => cli.split("/").pop();
-
-// The home of an account of cli with the identifier: the folder accounts/<id> of the data folder of the plugin for claude and codex, and
-// null for another cli.
-export function homeOf(cli, dataFolder, id) {
+// The folder of the homes of the accounts for the data folder of the plugin.
+export function accountFolderOf(dataFolder) {
   if (typeof dataFolder !== "string" || !dataFolder.startsWith("/")) throw new Error("the data folder of the plugin must be an absolute path");
-  const variable = HOME_VARIABLES[cliName(cli)];
-  return variable === undefined ? null : { variable, folder: `${dataFolder}/accounts/${id}` };
+  return `${dataFolder}/accounts`;
 }
 
-// Returns a new list with the account added at its end. An identifier that the list already holds is refused, so an added account never
-// replaces a stored one (A68). The input is unchanged. The home is that of homeOf with dataFolder, the data folder of the plugin.
-export function defineAccount(accounts, account, dataFolder) {
-  parseAccounts(accounts);
-  checkAccount({ ...account, home: null });
-  if (accounts.some((entry) => entry.id === account.id)) throw new Error(`account ${account.id} is already defined`);
-  return [...accounts, { id: account.id, cli: account.cli, args: [...account.args], env: [...account.env], home: homeOf(account.cli, dataFolder, account.id) }];
+// The home of the account with the identifier, {variable, folder}; a resolution before accountFolder is stored is refused.
+export function homeOf(account, accountFolder) {
+  if (accountFolder === null) throw new Error("agents accountFolder is not stored yet");
+  return { variable: KINDS[account.kind].variable, folder: `${accountFolder}/${account.id}` };
 }
-
-// Returns a new list without the account with the identifier. An identifier that the list does not hold is refused with the text of the rule.
-export function removeAccount(accounts, id) {
-  parseAccounts(accounts);
-  if (!accounts.some((entry) => entry.id === id)) throw new Error(`account ${id} is not defined`);
-  return accounts.filter((entry) => entry.id !== id);
-}
-
-// The declared program and its arguments that read the login of the home of the account with the documented status command of its cli:
-// claude auth status --json prints {loggedIn, configDirectory, loginExpiresAt}, and codex login status exits 0 or 1. An account without a
-// home has no status program.
-export function statusProgram(account) {
-  if (account.home === null) return null;
-  const home = `${account.home.variable}=${account.home.folder}`;
-  if (account.home.variable === HOME_VARIABLES.claude) return { name: "claude-status", args: [home, account.cli, "auth", "status", "--json"] };
-  return { name: "codex-status", args: [home, account.cli, "login", "status"] };
-}
-
-// The login of the account, {login, expires}, from the reply of its status program. claude exits 0 with loggedIn true and 1 with loggedIn
-// false, and names its configuration folder, which must be the home; expires is its loginExpiresAt, the end of the login, or null. codex
-// exits 0 or 1 and states no end.
-export function loginOf(account, reply) {
-  const claude = account.home.variable === HOME_VARIABLES.claude;
-  const name = claude ? "claude-status" : "codex-status";
-  const where = `login of account ${account.id}: ${name}`;
-  if (reply.truncated.stdout || reply.truncated.stderr) throw new Error(`${where} output was truncated`);
-  if (reply.code !== 0 && reply.code !== 1) throw new Error(`${where} ended with status ${reply.code}: ${reply.stderr.trim()}`);
-  if (!claude) return { login: reply.code === 0, expires: null };
-  let status;
-  try {
-    status = JSON.parse(reply.stdout);
-  } catch {
-    throw new Error(`${where} printed no status JSON: ${JSON.stringify(reply.stdout.slice(0, 200))}`);
-  }
-  if (status === null || typeof status !== "object" || typeof status.loggedIn !== "boolean" || typeof status.configDirectory !== "string" ||
-      !(status.loginExpiresAt === null || typeof status.loginExpiresAt === "string")) {
-    throw new Error(`${where} printed no status JSON: ${JSON.stringify(reply.stdout.slice(0, 200))}`);
-  }
-  if (status.loggedIn !== (reply.code === 0)) throw new Error(`${where} ended with status ${reply.code} and loggedIn ${status.loggedIn}`);
-  if (status.configDirectory !== account.home.folder) {
-    throw new Error(`login of account ${account.id}: claude reports the configuration folder ${status.configDirectory}, not the home ${account.home.folder}`);
-  }
-  return { login: status.loggedIn, expires: status.loginExpiresAt };
-}
-
-// The declared program and its arguments that run the login of the account in its home: login.mjs runs claude auth login or codex login
-// and hands the sign-in address to the definition dialog (docs/spec/definitions.md#account-homes).
-export function loginProgram(account) {
-  if (account.home === null) throw new Error(`account ${account.id} has no home`);
-  const kind = account.home.variable === HOME_VARIABLES.claude ? "claude" : "codex";
-  return { name: `${kind}-login`, args: [kind, account.home.folder, account.cli] };
-}
-
-// The arguments of the declared program account-home, which creates the home folder with mode 0700.
-export const homeFolderArgs = (account) => ["-p", "-m", "700", account.home.folder];

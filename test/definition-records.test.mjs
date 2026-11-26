@@ -1,12 +1,12 @@
 // Checks the definition records of the definitions section (A5): one value per project under the key definitions, an object of
 // definition identifier to {name, account, plugin, role, cwd}. The rules are those of ui/definition-records.js; the literal
-// values are the expectations.
+// values are the expectations (docs/spec/definitions.md#resolution).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defineDefinition, definitionsUsingAccount, parseDefinitions, removeDefinition, resolveDefinition } from "../ui/definition-records.js";
 
-const HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/config/plugin-data/agents/accounts/claude-main" };
-const ACCOUNTS = [{ id: "claude-main", cli: "claude", args: ["--verbose"], env: [], home: HOME }];
+const ACCOUNTS_FOLDER = "/config/plugin-data/agents/accounts";
+const ACCOUNTS = [{ id: "claude-main", name: "Work Claude", kind: "claude" }];
 const FIELDS = { name: "Reviewer", account: "claude-main", plugin: "terminal", cwd: "/work/project" };
 
 test("defineDefinition adds the record with role equal to the identifier and keeps the input unchanged", () => {
@@ -54,23 +54,33 @@ test("parseDefinitions accepts an empty object and refuses another form, naming 
   assert.throws(() => parseDefinitions({ a: { ...FIELDS, role: "a", program: "claude" } }), /projects\.json plugins\.agents\.definitions: definition a must have the members account, cwd, name, plugin and role/);
 });
 
-test("resolveDefinition starts the cli of an account with a home through env in that home, and refuses a missing definition or account", () => {
+test("resolveDefinition starts the kind of an account through env with the home of the account, and keeps the identifiers of the record", () => {
   const definitions = defineDefinition({}, ACCOUNTS, { id: "reviewer", ...FIELDS });
-  assert.deepEqual(resolveDefinition(definitions, ACCOUNTS, "reviewer"), {
+  assert.deepEqual(resolveDefinition(definitions, ACCOUNTS, ACCOUNTS_FOLDER, "reviewer"), {
     id: "reviewer", name: "Reviewer", account: "claude-main", plugin: "terminal", program: "env",
-    args: [`CLAUDE_CONFIG_DIR=${HOME.folder}`, "claude", "--verbose"], role: "reviewer", cwd: "/work/project",
+    args: [`CLAUDE_CONFIG_DIR=${ACCOUNTS_FOLDER}/claude-main`, "claude"], role: "reviewer", cwd: "/work/project",
   });
-  const plain = [{ id: "claude-main", cli: "gemini", args: ["-y"], env: [], home: null }];
-  assert.deepEqual(resolveDefinition(definitions, plain, "reviewer").program, "gemini");
-  assert.deepEqual(resolveDefinition(definitions, plain, "reviewer").args, ["-y"]);
-  assert.throws(() => resolveDefinition(definitions, ACCOUNTS, "other"), /definition other is not defined/);
-  assert.throws(() => resolveDefinition(definitions, [], "reviewer"), /definition reviewer uses account claude-main that is not defined/);
+  const codex = [{ id: "claude-main", name: "Work Codex", kind: "codex" }];
+  assert.deepEqual(resolveDefinition(definitions, codex, ACCOUNTS_FOLDER, "reviewer").args, [`CODEX_HOME=${ACCOUNTS_FOLDER}/claude-main`, "codex"]);
+});
+
+test("resolveDefinition refuses a missing definition, an account that is not defined, and an accountFolder that is not stored yet", () => {
+  const definitions = defineDefinition({}, ACCOUNTS, { id: "reviewer", ...FIELDS });
+  assert.throws(() => resolveDefinition(definitions, ACCOUNTS, ACCOUNTS_FOLDER, "other"), /definition other is not defined/);
+  assert.throws(() => resolveDefinition(definitions, [], ACCOUNTS_FOLDER, "reviewer"), /definition reviewer uses account claude-main that is not defined/);
+  assert.throws(() => resolveDefinition(definitions, ACCOUNTS, null, "reviewer"), /agents accountFolder is not stored yet/);
+});
+
+test("resolveDefinition refuses an account of the form of an earlier release, with the text of the rule", () => {
+  const definitions = defineDefinition({}, ACCOUNTS, { id: "reviewer", ...FIELDS });
+  const earlier = [{ id: "claude-main", cli: "claude", args: [], env: [], home: null }];
+  assert.throws(() => resolveDefinition(definitions, earlier, ACCOUNTS_FOLDER, "reviewer"), /plugin-data\.json plugins\.agents\.accounts: account 0 must be \{id, name, kind\}/);
 });
 
 test("definitionsUsingAccount lists the identifiers of the definitions that name the account", () => {
   const definitions = defineDefinition(
     defineDefinition({}, ACCOUNTS, { id: "reviewer", ...FIELDS }),
-    [...ACCOUNTS, { id: "codex-main", cli: "codex", args: [], env: [], home: null }],
+    [...ACCOUNTS, { id: "codex-main", name: "Work Codex", kind: "codex" }],
     { id: "writer", ...FIELDS, account: "codex-main" },
   );
   assert.deepEqual(definitionsUsingAccount(definitions, "claude-main"), ["reviewer"]);
@@ -108,14 +118,13 @@ test("defineDefinition keeps the maker and the launch of a record that the perso
   assert.equal(again.reviewer.name, "Review");
 });
 
-test("resolveDefinition adds the variables of the launch after the home variable, sorted by name, and its arguments after the account", () => {
+test("resolveDefinition adds the variables of the launch after the home variable, sorted by name, and its arguments after the kind", () => {
   const definitions = defineDefinition({}, ACCOUNTS, { id: "reviewer", ...FIELDS, maker: "moai", launch: LAUNCH });
-  assert.deepEqual(resolveDefinition(definitions, ACCOUNTS, "reviewer").args, [
-    `CLAUDE_CONFIG_DIR=${HOME.folder}`, "A_FIRST=1", "MOAI_PLUGIN=/m/plugin", "claude", "--verbose", "--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin",
-  ]);
-  const plain = [{ id: "claude-main", cli: "claude", args: [], env: [], home: null }];
-  assert.deepEqual(resolveDefinition(definitions, plain, "reviewer"), {
+  assert.deepEqual(resolveDefinition(definitions, ACCOUNTS, ACCOUNTS_FOLDER, "reviewer"), {
     id: "reviewer", name: "Reviewer", account: "claude-main", plugin: "terminal", program: "env",
-    args: ["A_FIRST=1", "MOAI_PLUGIN=/m/plugin", "claude", "--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin"], role: "reviewer", cwd: "/work/project",
+    args: [
+      `CLAUDE_CONFIG_DIR=${ACCOUNTS_FOLDER}/claude-main`, "A_FIRST=1", "MOAI_PLUGIN=/m/plugin", "claude", "--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin",
+    ],
+    role: "reviewer", cwd: "/work/project",
   });
 });

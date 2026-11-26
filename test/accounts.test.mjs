@@ -1,100 +1,84 @@
-// Checks the agent accounts of the project (A2, A36): one value per project under the key accounts, a list of {id, cli, args, env, home}.
-// The rules are those of ui/accounts.js; the literal values are the expectations (docs/spec/definitions.md#account-homes).
+// Checks the agent accounts of the plugin (docs/spec/definitions.md#accounts): one value per plugin key accounts, a list of {id, name, kind}
+// with the kind claude or codex, and the plugin key accountFolder. The rules are those of ui/accounts.js; the literal values are the
+// expectations (docs/spec/definitions.md#account-homes).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defineAccount, homeOf, loginOf, loginProgram, parseAccounts, removeAccount, statusProgram } from "../ui/accounts.js";
+import { KINDS, accountFolderOf, byName, homeOf, parseAccountFolder, parseAccounts } from "../ui/accounts.js";
 
 const DATA = "/config/plugin-data/agents";
-const CLAUDE = { id: "claude-main", cli: "claude", args: ["--verbose"], env: ["ANTHROPIC_API_KEY"], home: { variable: "CLAUDE_CONFIG_DIR", folder: `${DATA}/accounts/claude-main` } };
-const CODEX = { id: "codex-main", cli: "codex", args: [], env: [], home: { variable: "CODEX_HOME", folder: `${DATA}/accounts/codex-main` } };
-const OTHER = { id: "gemini", cli: "gemini", args: [], env: [], home: null };
+const ACCOUNTS_FOLDER = `${DATA}/accounts`;
+const CLAUDE = { id: "claude-main", name: "Work Claude", kind: "claude" };
+const CODEX = { id: "codex-main", name: "Work Codex", kind: "codex" };
 
-test("homeOf gives claude and codex a home under the data folder of the plugin and another cli none", () => {
-  assert.deepEqual(homeOf("claude", DATA, "work"), { variable: "CLAUDE_CONFIG_DIR", folder: `${DATA}/accounts/work` });
-  assert.deepEqual(homeOf("/opt/bin/codex", DATA, "work"), { variable: "CODEX_HOME", folder: `${DATA}/accounts/work` });
-  assert.equal(homeOf("gemini", DATA, "work"), null);
-  assert.throws(() => homeOf("claude", "relative", "work"), /the data folder of the plugin must be an absolute path/);
+test("KINDS names the configuration variable and the label of claude and codex", () => {
+  assert.deepEqual(KINDS, {
+    claude: { variable: "CLAUDE_CONFIG_DIR", label: "Claude Code" },
+    codex: { variable: "CODEX_HOME", label: "Codex" },
+  });
 });
 
-test("defineAccount adds an account with its home to the end of the list and keeps the input unchanged", () => {
-  const before = [CLAUDE];
-  const after = defineAccount(before, { id: "codex-main", cli: "codex", args: [], env: [] }, DATA);
-  assert.deepEqual(after, [CLAUDE, CODEX]);
-  assert.deepEqual(before, [CLAUDE]);
-  assert.deepEqual(defineAccount([], { id: "gemini", cli: "gemini", args: [], env: [] }, DATA), [OTHER]);
+test("accountFolderOf gives the accounts folder under the data folder of the plugin and refuses a relative data folder", () => {
+  assert.equal(accountFolderOf(DATA), ACCOUNTS_FOLDER);
+  assert.throws(() => accountFolderOf("relative"), /the data folder of the plugin must be an absolute path/);
 });
 
-// An added account never replaces a stored one silently (A68).
-test("defineAccount refuses an identifier that is already defined and keeps the input unchanged", () => {
-  const before = [CLAUDE, CODEX];
-  assert.throws(() => defineAccount(before, { id: "claude-main", cli: "codex", args: [], env: [] }, DATA), /^Error: account claude-main is already defined$/);
-  assert.deepEqual(before, [CLAUDE, CODEX]);
+test("parseAccountFolder accepts null and an absolute folder and refuses another value, naming the key", () => {
+  assert.equal(parseAccountFolder(null), null);
+  assert.equal(parseAccountFolder(ACCOUNTS_FOLDER), ACCOUNTS_FOLDER);
+  assert.throws(() => parseAccountFolder("accounts"), /plugins\.agents\.accountFolder: "accounts" is not null or an absolute folder/);
+  assert.throws(() => parseAccountFolder(3), /plugins\.agents\.accountFolder: 3 is not null or an absolute folder/);
 });
 
-test("defineAccount refuses an identifier outside the form of an identifier, with the text of the rule", () => {
-  assert.throws(() => defineAccount([], { id: "Bad Id", cli: "claude", args: [], env: [] }, DATA), /account identifier Bad Id must match/);
-  assert.throws(() => defineAccount([], { id: "", cli: "claude", args: [], env: [] }, DATA), /account identifier .* must match/);
+test("homeOf gives an account the folder of its identifier and the variable of its kind", () => {
+  assert.deepEqual(homeOf(CLAUDE, ACCOUNTS_FOLDER), { variable: "CLAUDE_CONFIG_DIR", folder: `${ACCOUNTS_FOLDER}/claude-main` });
+  assert.deepEqual(homeOf(CODEX, ACCOUNTS_FOLDER), { variable: "CODEX_HOME", folder: `${ACCOUNTS_FOLDER}/codex-main` });
 });
 
-test("defineAccount refuses a cli that is empty or holds white space or a control character", () => {
-  assert.throws(() => defineAccount([], { id: "a", cli: "", args: [], env: [] }, DATA), /account cli must be 1 to 255 characters without white space/);
-  assert.throws(() => defineAccount([], { id: "a", cli: "my cli", args: [], env: [] }, DATA), /account cli must be 1 to 255 characters without white space/);
-  assert.throws(() => defineAccount([], { id: "a", cli: "claude\n", args: [], env: [] }, DATA), /account cli must be 1 to 255 characters without white space/);
+test("homeOf refuses a resolution before accountFolder is stored", () => {
+  assert.throws(() => homeOf(CLAUDE, null), /agents accountFolder is not stored yet/);
 });
 
-test("defineAccount refuses args that are not text lines and env names that are not variable names or repeat", () => {
-  assert.throws(() => defineAccount([], { id: "a", cli: "claude", args: [1], env: [] }, DATA), /account args must be a list of text/);
-  assert.throws(() => defineAccount([], { id: "a", cli: "claude", args: [], env: ["1BAD"] }, DATA), /account env name 1BAD must match/);
-  assert.throws(() => defineAccount([], { id: "a", cli: "claude", args: [], env: ["HOME", "HOME"] }, DATA), /account env name HOME repeats/);
-});
-
-test("removeAccount drops the account with the identifier and refuses an identifier that the list does not hold", () => {
-  assert.deepEqual(removeAccount([CLAUDE], "claude-main"), []);
-  assert.throws(() => removeAccount([CLAUDE], "codex-main"), /account codex-main is not defined/);
-});
-
-test("parseAccounts accepts an empty list and refuses another form, naming the file and the key", () => {
+test("parseAccounts accepts an empty list and a list of accounts, and returns the value", () => {
   assert.deepEqual(parseAccounts([]), []);
-  assert.deepEqual(parseAccounts([CLAUDE, CODEX, OTHER]), [CLAUDE, CODEX, OTHER]);
+  assert.deepEqual(parseAccounts([CLAUDE, CODEX]), [CLAUDE, CODEX]);
+});
+
+test("parseAccounts refuses a value that is not a list, naming the file and the key", () => {
   assert.throws(() => parseAccounts({}), /plugin-data\.json plugins\.agents\.accounts: the value is not a list of accounts/);
-  assert.throws(() => parseAccounts([{ id: "a", cli: "claude", args: [], env: [] }]), /plugin-data\.json plugins\.agents\.accounts: account 0 must have the members id, cli, args, env and home only/);
-  assert.throws(() => parseAccounts([{ ...CLAUDE, extra: true }]), /plugin-data\.json plugins\.agents\.accounts: account 0 must have the members id, cli, args, env and home only/);
-  assert.throws(() => parseAccounts([CLAUDE, CLAUDE]), /plugin-data\.json plugins\.agents\.accounts: account identifier claude-main repeats/);
-  assert.throws(() => parseAccounts([{ ...CLAUDE, home: { variable: "HOME", folder: "/x" } }]), /account 0: account home must be null or \{variable, folder\} with the variable CLAUDE_CONFIG_DIR or CODEX_HOME and an absolute folder/);
-  assert.throws(() => parseAccounts([{ ...CLAUDE, home: { variable: "CLAUDE_CONFIG_DIR", folder: "x" } }]), /account home must be null or/);
+  assert.throws(() => parseAccounts(null), /plugin-data\.json plugins\.agents\.accounts: the value is not a list of accounts/);
 });
 
-test("statusProgram reads the login of a home with the documented status command of its cli, and of no home nothing", () => {
-  assert.deepEqual(statusProgram(CLAUDE), { name: "claude-status", args: [`CLAUDE_CONFIG_DIR=${CLAUDE.home.folder}`, "claude", "auth", "status", "--json"] });
-  assert.deepEqual(statusProgram(CODEX), { name: "codex-status", args: [`CODEX_HOME=${CODEX.home.folder}`, "codex", "login", "status"] });
-  assert.equal(statusProgram(OTHER), null);
+test("parseAccounts refuses an account whose members are not exactly id, name and kind", () => {
+  const form = /plugin-data\.json plugins\.agents\.accounts: account 0 must be \{id, name, kind\}/;
+  assert.throws(() => parseAccounts([{ id: "a", name: "A" }]), form);
+  assert.throws(() => parseAccounts([{ ...CLAUDE, extra: true }]), form);
+  assert.throws(() => parseAccounts([{ id: "a", name: "A", kind: "claude", cli: "claude", args: [], env: [], home: null }]), form);
+  assert.throws(() => parseAccounts(["claude-main"]), form);
+  assert.throws(() => parseAccounts([[]]), form);
 });
 
-// The status JSON of claude auth status --json, as claude 2.1.331 prints it for a home.
-const claudeStatus = (loggedIn, configDirectory, loginExpiresAt) => JSON.stringify({ loggedIn, authMethod: loggedIn ? "claude.ai" : "none", configDirectory, loginExpiresAt });
-const reply = (code, stdout) => ({ code, stdout, stderr: "", truncated: { stdout: false, stderr: false } });
-
-test("loginOf reads the login and its end from the status JSON of a claude home", () => {
-  assert.deepEqual(loginOf(CLAUDE, reply(0, claudeStatus(true, CLAUDE.home.folder, "2027-11-25T00:00:00.000Z"))), { login: true, expires: "2027-11-25T00:00:00.000Z" });
-  assert.deepEqual(loginOf(CLAUDE, reply(1, claudeStatus(false, CLAUDE.home.folder, null))), { login: false, expires: null });
+test("parseAccounts refuses an identifier outside the form of an identifier, with the text of the rule", () => {
+  assert.throws(() => parseAccounts([{ ...CLAUDE, id: "Bad Id" }]), /account 0 id "Bad Id" must match/);
+  assert.throws(() => parseAccounts([{ ...CLAUDE, id: "" }]), /account 0 id "" must match/);
 });
 
-test("loginOf refuses a claude status of another configuration folder, a status that contradicts its exit status, and output that is not the status JSON", () => {
-  assert.throws(() => loginOf(CLAUDE, reply(0, claudeStatus(true, "/Users/person/.claude", null))), /login of account claude-main: claude reports the configuration folder \/Users\/person\/\.claude, not the home \/config\/plugin-data\/agents\/accounts\/claude-main/);
-  assert.throws(() => loginOf(CLAUDE, reply(1, claudeStatus(true, CLAUDE.home.folder, null))), /login of account claude-main: claude-status ended with status 1 and loggedIn true/);
-  assert.throws(() => loginOf(CLAUDE, reply(0, "not json")), /login of account claude-main: claude-status printed no status JSON/);
-  assert.throws(() => loginOf(CLAUDE, reply(2, "")), /login of account claude-main: claude-status ended with status 2/);
-  assert.throws(() => loginOf(CLAUDE, { ...reply(0, claudeStatus(true, CLAUDE.home.folder, null)), truncated: { stdout: true, stderr: false } }), /login of account claude-main: claude-status output was truncated/);
+test("parseAccounts refuses a name that is not a non-empty text", () => {
+  assert.throws(() => parseAccounts([{ ...CLAUDE, name: "" }]), /account 0 name must be a text/);
+  assert.throws(() => parseAccounts([{ ...CLAUDE, name: 1 }]), /account 0 name must be a text/);
 });
 
-test("loginOf reads the login of a codex home from the exit status of codex login status", () => {
-  assert.deepEqual(loginOf(CODEX, reply(0, "Logged in using ChatGPT\n")), { login: true, expires: null });
-  assert.deepEqual(loginOf(CODEX, reply(1, "Not logged in\n")), { login: false, expires: null });
-  assert.throws(() => loginOf(CODEX, reply(2, "")), /login of account codex-main: codex-status ended with status 2/);
+test("parseAccounts refuses a kind other than claude or codex", () => {
+  assert.throws(() => parseAccounts([{ ...CLAUDE, kind: "gemini" }]), /account 0 kind "gemini" must be claude or codex/);
+  assert.throws(() => parseAccounts([{ ...CLAUDE, kind: "toString" }]), /account 0 kind "toString" must be claude or codex/);
 });
 
-test("loginProgram runs the login program of the cli in the home of the account", () => {
-  assert.deepEqual(loginProgram(CLAUDE), { name: "claude-login", args: ["claude", CLAUDE.home.folder, "claude"] });
-  assert.deepEqual(loginProgram({ ...CODEX, cli: "/opt/bin/codex" }), { name: "codex-login", args: ["codex", CODEX.home.folder, "/opt/bin/codex"] });
-  assert.throws(() => loginProgram(OTHER), /account gemini has no home/);
+test("parseAccounts refuses a repeated identifier and a repeated name", () => {
+  assert.throws(() => parseAccounts([CLAUDE, { ...CODEX, id: "claude-main" }]), /plugin-data\.json plugins\.agents\.accounts: account identifier claude-main repeats/);
+  assert.throws(() => parseAccounts([CLAUDE, { ...CODEX, name: "Work Claude" }]), /plugin-data\.json plugins\.agents\.accounts: account name Work Claude repeats/);
+});
+
+test("byName orders the accounts by name by code point and keeps the input unchanged", () => {
+  const input = [CODEX, { id: "alpha", name: "Alpha", kind: "claude" }, CLAUDE];
+  assert.deepEqual(byName(input).map((account) => account.name), ["Alpha", "Work Claude", "Work Codex"]);
+  assert.deepEqual(input.map((account) => account.name), ["Work Codex", "Alpha", "Work Claude"]);
 });

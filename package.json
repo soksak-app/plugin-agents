@@ -14,9 +14,10 @@
     "soksak": "^0.0.61"
   },
   "bin": {
-    "sok-agents-login": "bin/login.mjs",
-    "sok-agents-login-page": "bin/login-page.mjs",
-    "sok-agents-home-settings": "bin/home-settings.mjs"
+    "sok-agents-account-status": "bin/account-status.mjs",
+    "sok-agents-account-login": "bin/account-login.mjs",
+    "sok-agents-account-logout": "bin/account-logout.mjs",
+    "sok-agents-statusline": "bin/statusline.mjs"
   },
   "files": [
     "plugin.json",

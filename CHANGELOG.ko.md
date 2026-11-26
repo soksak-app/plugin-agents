@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A70: settings window의 agents plugin page는 core의 accounts 선언으로 계정을 보인다. 각 계정은 kind claude 또는 codex의 `{id, name, kind}`이고, home은 plugin data folder의 `accounts/<id>`이며, program `account-status`, `account-login`, `account-logout`이 login과 사용량을 읽고, 시스템 기본 브라우저로 login하고, logout한다. settings view와 명령 `agents.account.*`, `agents.settings.*`를 지웠고, 정의 대화상자는 계정을 이름으로 나열한다.
 - A68: `agents.account.define`은 이미 있는 식별자를 `account <id> is already defined`로 거부한다. 그래서 새 계정이 저장된 계정을 바꾸지 않는다.
 - A60: 계정은 `plugin-data.json`의 plugin key `accounts`다. 그래서 settings view는 project가 있든 없든 창에서 계정을 나열하고 추가하고 로그인하며, 모든 project가 계정 목록 하나를 공유한다.
 - A62-1: 버전은 0.0.13이고, A61을 릴리즈한다.

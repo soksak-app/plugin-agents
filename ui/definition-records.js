@@ -1,10 +1,13 @@
 // The definition records of the definitions section (A5 in docs/features.md): one value per project under the key definitions
 // (plugin.json data), an object of definition identifier to {name, account, plugin, role, cwd}. role is the core role identifier,
 // equal to the definition identifier. plugin is the value of the setting terminalPlugin when the definition is made. program and
-// args are not stored: they are resolved from the account, so a change of the account applies to every definition that names it.
+// args are not stored: they are resolved from the account and the accountFolder (docs/spec/definitions.md#resolution), so a change of
+// the account applies to every definition that names it.
 // maker is optional: the identifier of the maker group whose listing stored the definition (docs/spec/makers.md#listing), and launch,
 // present exactly with maker, is {args, env}: the arguments and variables of a session of the maker folder. A definition the person defines
 // has neither.
+
+import { homeOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 
 const WHERE = "projects.json plugins.agents.definitions";
 const PLUGIN_ID = /^[a-z][a-z0-9-]{0,39}$/;
@@ -78,22 +81,23 @@ export function definitionsUsingAccount(definitions, accountId) {
   return Object.keys(definitions).filter((id) => definitions[id].account === accountId);
 }
 
-// The definition with program and args of its account (docs/spec/definitions.md#resolution): the start values of an agent session. Refuses a missing definition, and a
-// definition whose account the accounts do not define.
-export function resolveDefinition(definitions, accounts, id) {
+// The definition with program and args of its account (docs/spec/definitions.md#resolution): the start values of an agent session. The program
+// is env, and its arguments are the home variable of the account, the variables of launch sorted by name, the kind of the account as the
+// program, and the arguments of launch. Refuses a missing definition, a definition whose account the accounts do not define, and an
+// accountFolder that is not stored yet.
+export function resolveDefinition(definitions, accounts, accountFolder, id) {
   parseDefinitions(definitions);
+  parseAccounts(accounts);
+  parseAccountFolder(accountFolder);
   if (!Object.hasOwn(definitions, id)) throw new Error(`definition ${id} is not defined`);
   const record = definitions[id];
   const account = accounts.find((entry) => entry.id === record.account);
   if (account === undefined) throw new Error(`definition ${id} uses account ${record.account} that is not defined`);
-  // An account with a home starts its cli through env in that home, so the CLI uses the login of the account.
-  // A definition with launch adds its variables after the home variable and its arguments after those of the account.
+  const home = homeOf(account, accountFolder);
   const variables = [
-    ...(account.home === null ? [] : [`${account.home.variable}=${account.home.folder}`]),
+    `${home.variable}=${home.folder}`,
     ...Object.keys(record.launch?.env ?? {}).sort().map((name) => `${name}=${record.launch.env[name]}`),
   ];
-  const args = [...account.args, ...(record.launch?.args ?? [])];
-  const start = variables.length === 0 ? { program: account.cli, args } : { program: "env", args: [...variables, account.cli, ...args] };
-  return { id, name: record.name, account: record.account, plugin: record.plugin, ...start, role: record.role, cwd: record.cwd };
+  const args = [...variables, account.kind, ...(record.launch?.args ?? [])];
+  return { id, name: record.name, account: record.account, plugin: record.plugin, program: "env", args, role: record.role, cwd: record.cwd };
 }
-

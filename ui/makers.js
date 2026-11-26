@@ -1,10 +1,10 @@
 // The maker groups of a connected item (A17, A35, A37, docs/spec/makers.md): checks the group object of an item and plans the records of a
-// listing (listRecords: the accounts, the definitions with the launch of the maker folder, the group record and the roles). No file is
-// written into the project: a session loads the maker folder through the arguments and variables of its launch. The rules of the stored
-// values are those of groups.js, roles.js, accounts.js and definition-records.js.
+// listing (listRecords: the definitions with the launch of the maker folder, the group record and the roles, or the clis that have no
+// account yet). No file is written into the project: a session loads the maker folder through the arguments and variables of its launch.
+// The rules of the stored values are those of groups.js, roles.js, accounts.js and definition-records.js.
 import { parseGroups } from "./groups.js";
 import { addMember } from "./roles.js";
-import { defineAccount, parseAccounts } from "./accounts.js";
+import { byName, homeOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { defineDefinition, parseDefinitions } from "./definition-records.js";
 
 // The extension point of the maker groups as the provider names it: the local name that plugin.json declares in extends. The
@@ -107,38 +107,32 @@ function agentIdentifiers(group) {
   return agents;
 }
 
-// Plans the stored records of a listing of a checked group (docs/spec/makers.md#listing). Returns {accounts, definitions, groups, roles}:
-// the accounts after the listing (the accounts of each agent cli, created when none exists), the definitions with the maker member of the
-// group and the launch of the maker folder, the group record with each agent identifier as a member, and the role of each agent with the
-// absolute path of its file. folder is the installed folder of the item. Throws with the text of the rule before any value is returned
-// when a check fails.
-export function listRecords({ group, folder, personHome, groups, definitions, accounts, plugin, cwd, dataFolder }) {
+// Plans the stored records of a listing of a checked group (docs/spec/makers.md#listing). Returns {missing, definitions, groups, roles}.
+// The account of an agent is the first account in the order of the names whose kind is the cli of the agent. When a cli of the agents has
+// no account, missing lists those clis in the order of the agents, and definitions and groups are null and roles is empty: the caller
+// adds the accounts through core and lists again (docs/spec/definitions.md#accounts-created-by-a-listing). Otherwise definitions holds the
+// maker member of the group and the launch of the maker folder, groups holds the group record with each agent identifier as a member, and
+// roles holds the role of each agent with the absolute path of its file. folder is the installed folder of the item, and accountFolder the
+// stored folder of the homes of the accounts. Throws with the text of the rule before any value is returned when a check fails.
+export function listRecords({ group, folder, personHome, groups, definitions, accounts, accountFolder, plugin, cwd }) {
   parseMakerGroup(group, group.id);
   parseGroups(groups);
   parseDefinitions(definitions);
   parseAccounts(accounts);
+  parseAccountFolder(accountFolder);
   const agents = agentIdentifiers(group);
   const maker = makerFolder(group, folder);
-  // The accounts: the first account of each agent cli, or the account created from it (docs/spec/definitions.md#accounts-created-by-a-listing).
-  let next = accounts;
-  const accountOf = new Map();
-  for (const { agent } of agents) {
-    const found = next.find((entry) => entry.cli === agent.cli);
-    if (found !== undefined) {
-      accountOf.set(agent.cli, found.id);
-      continue;
-    }
-    if (next.some((entry) => entry.id === agent.cli)) throw new Error(`account ${agent.cli} is defined with cli ${next.find((entry) => entry.id === agent.cli).cli}`);
-    next = defineAccount(next, { id: agent.cli, cli: agent.cli, args: [], env: [] }, dataFolder);
-    accountOf.set(agent.cli, agent.cli);
-  }
+  const byOrder = byName(accounts);
+  const missing = [...new Set(agents.map(({ agent }) => agent.cli))].filter((cli) => !byOrder.some((account) => account.kind === cli));
+  if (missing.length > 0) return { missing, definitions: null, groups: null, roles: [] };
   // The definitions: each agent with its account, the plugin of the terminal setting, the project root, its identifier as role and the group as maker.
   let nextDefinitions = definitions;
   for (const { agent, id } of agents) {
     try {
-      const account = next.find((entry) => entry.id === accountOf.get(agent.cli));
-      const launch = launchOf(group, agent, { maker, home: account.home?.folder ?? null, account: account.id, personHome });
-      nextDefinitions = defineDefinition(nextDefinitions, next, { id, name: agent.name, account: account.id, plugin, cwd, maker: group.id, launch });
+      const account = byOrder.find((entry) => entry.kind === agent.cli);
+      const home = homeOf(account, accountFolder).folder;
+      const launch = launchOf(group, agent, { maker, home, account: account.id, personHome });
+      nextDefinitions = defineDefinition(nextDefinitions, accounts, { id, name: agent.name, account: account.id, plugin, cwd, maker: group.id, launch });
     } catch (error) {
       throw new Error(`agent ${agent.name}: ${error.message}`);
     }
@@ -154,5 +148,5 @@ export function listRecords({ group, folder, personHome, groups, definitions, ac
     ko: `${maker}/${agent.path} 파일의 정의를 따른다.`,
     files: [`${maker}/${agent.path}`],
   }));
-  return { accounts: next, definitions: nextDefinitions, groups: nextGroups, roles };
+  return { missing, definitions: nextDefinitions, groups: nextGroups, roles };
 }

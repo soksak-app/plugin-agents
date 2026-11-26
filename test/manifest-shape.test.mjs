@@ -11,10 +11,11 @@ const manifest = JSON.parse(read("plugin.json"));
 const pkg = JSON.parse(read("package.json"));
 
 // The members that the manifest of this plugin declares. A member that core lists later is added here with its test.
-const DECLARED_MEMBERS = ["id", "name", "description", "sections", "dialogs", "settingsView", "settings", "extends", "data", "programs", "exposes"];
+const DECLARED_MEMBERS = ["id", "name", "description", "sections", "dialogs", "settings", "extends", "data", "accounts", "programs", "exposes"];
 
-test("plugin.json declares only the members of this skeleton", () => {
+test("plugin.json declares only the members of this skeleton, which include accounts and no settingsView", () => {
   assert.deepEqual(Object.keys(manifest).sort(), [...DECLARED_MEMBERS].sort());
+  assert.equal(manifest.settingsView, undefined, "plugin.json declares settingsView");
 });
 
 test("plugin.json declares the identifier agents and a description of one to two hundred characters", () => {
@@ -63,7 +64,7 @@ test("each section page of plugin.json exists, begins with a doctype and holds n
 });
 
 // The dialogs of the definitions section (A28, A31): each dialog is a page of the release, which the view opens with runtime.dialog.open.
-// No dialog runs a login, so no dialog declares a region (A26-3, docs/spec/definitions.md#settings-view).
+// No dialog runs a login, so no dialog declares a region (docs/spec/definitions.md#settings-page).
 test("plugin.json declares the dialogs group and definition as dialog pages of the release, without regions", () => {
   assert.deepEqual(manifest.dialogs, {
     group: { page: "ui/group-dialog.html" },
@@ -75,20 +76,15 @@ test("plugin.json declares the dialogs group and definition as dialog pages of t
   }
 });
 
-// The settings view of the plugin (A26-3, docs/spec/definitions.md#settings-view): the plugin page of the settings window shows its page,
-// which lists the accounts and runs their logins, with the sign-in page in its document region login.
-test("plugin.json declares the settings view ui/settings.html with the region login", () => {
-  assert.deepEqual(manifest.settingsView, { page: "ui/settings.html", regions: [{ name: "login", kind: "document", input: "native" }] });
-  assert.match(read(manifest.settingsView.page), /^<!doctype html>/i, "the settings view page has no doctype at its start");
-});
-
-// The elements of the settings view, and none of the login or the new account row in the definition dialog (A26-3).
-test("plugin.json declares the elements of the settings view and no login element of the definition dialog", () => {
-  const names = manifest.exposes.element.map((entry) => entry.name);
-  for (const name of ["agents.settings.login", "agents.settings.login-cancel", "agents.settings.login-page", "agents.settings.account-id", "agents.settings.account-cli", "agents.settings.account-add"]) {
-    assert.ok(names.includes(name), `${name} is not declared`);
-  }
-  assert.deepEqual(names.filter((name) => /^agents\.definition-dialog\.(login|account-)/.test(name)), []);
+// The elements, statuses and commands of the removed settings view, the account commands and the status of the definition dialog
+// accounts are absent: the settings window draws the accounts through the declaration of core (docs/spec/definitions.md#settings-page).
+test("plugin.json declares no status, element or command named agents.settings.*, agents.account.* or agents.definition-dialog.accounts", () => {
+  const names = [
+    ...manifest.exposes.status.map((entry) => entry.name),
+    ...manifest.exposes.element.map((entry) => entry.name),
+    ...manifest.exposes.commands.map((entry) => entry.name),
+  ];
+  assert.deepEqual(names.filter((name) => /^agents\.(settings|account)\./.test(name) || name === "agents.definition-dialog.accounts"), []);
 });
 
 test("plugin.json declares no surface, host page, state module or contribution yet", () => {
@@ -111,48 +107,23 @@ test("plugin.json declares the setting terminalPlugin, a string of at most 64 ch
   });
 });
 
-// accounts is a plugin key, the same in every project and in a window without a project (A60, docs/spec/definitions.md).
-test("plugin.json declares the project data keys groups of format 2 and definitions and the plugin key accounts, whose defaults are empty", () => {
+// accounts is a plugin key, the same in every project and in a window without a project (A60, docs/spec/definitions.md#keys).
+test("plugin.json declares the project data keys groups of format 2 and definitions and the plugin keys accounts and accountFolder, whose defaults are empty", () => {
   assert.deepEqual(manifest.data, {
     groups: { schema: { type: "object" }, default: {}, format: 2 },
     definitions: { schema: { type: "object" }, default: {} },
-    accounts: {
-      schema: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            id: { type: "string" },
-            cli: { type: "string" },
-            args: { type: "array", items: { type: "string" } },
-            env: { type: "array", items: { type: "string" } },
-            home: {
-              type: ["object", "null"],
-              properties: { variable: { enum: ["CLAUDE_CONFIG_DIR", "CODEX_HOME"] }, folder: { type: "string" } },
-              required: ["variable", "folder"],
-            },
-          },
-        },
-      },
-      default: [],
-      scope: "plugin",
-    },
+    accounts: { schema: { type: "array" }, default: [], scope: "plugin" },
+    accountFolder: { schema: { type: ["string", "null"] }, default: null, scope: "plugin" },
   });
 });
 
-// The account commands of the definition dialog (A2, A36): define adds an account with its home, remove keeps the home, and login opens
-// the login of the cli in the home (docs/spec/definitions.md#account-homes).
-test("plugin.json declares the commands agents.account.define, agents.account.remove, agents.account.login and agents.account.login.cancel with their parameters and results", () => {
-  const commands = manifest.exposes.commands.filter((command) => command.name.startsWith("agents.account."));
-  assert.deepEqual(commands, [
-    {"name": "agents.account.define", "description": "Adds the agent account with the identifier; an identifier that is already defined is refused with account <id> is already defined. args holds one argument per entry and env the names of the environment variables that the program receives. An account of claude or codex gets the home folder accounts/<id> of the data folder of the plugin, which is created with mode 0700 before the account is stored, so every project that names the identifier shares its login.", "params": {"type": "object", "properties": {"id": {"type": "string"}, "cli": {"type": "string"}, "args": {"type": "array", "items": {"type": "string"}}, "env": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "cli", "args", "env"]}, "result": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
-    {"name": "agents.account.remove", "description": "Removes the agent account with the identifier from the project and keeps its home folder, which another project may name. An account that a definition names is refused.", "params": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}, "result": {"type": "null"}},
-    {"name": "agents.account.login", "description": "Runs the login of the account inside the settings view of the plugin: runs claude auth login or codex login in the home folder of the account, shows the sign-in page in the settings view, and answers when the login ends, after the settings of the person are copied into the home and the login is read again. Opens no tab. Refuses an account without a home and a login that ends with a status other than 0.", "params": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}, "result": {"type": "object", "properties": {"id": {"type": "string"}, "login": {"type": ["boolean", "null"]}}, "required": ["id", "login"]}},
-    {"name": "agents.account.login.cancel", "description": "Ends the open login of the settings view; the login command then ends with cancelled. Without an open login it changes nothing.", "params": {"type": "object", "properties": {}}, "result": {"type": "null"}},
-  ]);
-  // The login program hands the sign-in address to the settings view with this command, which loads it in the region login.
-  assert.deepEqual(manifest.exposes.commands.find((command) => command.name === "agents.settings.sign-in"),
-    {"name": "agents.settings.sign-in", "description": "Shows the sign-in address of the open login in the region of the settings view. The login program runs it; an address that is not https or a call without an open login is refused.", "params": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}, "result": {"type": "null"}});
+// The accounts of the plugin: the kinds of the agent CLIs and the programs that the settings window runs for each account
+// (docs/spec/definitions.md#settings-page, docs/spec/definitions.md#account-homes).
+test("plugin.json declares the accounts of the kinds claude and codex with the programs status, login and logout", () => {
+  assert.deepEqual(manifest.accounts, {
+    kinds: [{ value: "claude", label: "Claude Code" }, { value: "codex", label: "Codex" }],
+    programs: { status: "account-status", login: "account-login", logout: "account-logout" },
+  });
 });
 
 // The command that the definitions section runs to create an empty group (A4). Its parameters are the name only; the
@@ -205,11 +176,6 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
       params: { type: "object", properties: { session: { type: "string" } }, required: ["session"] },
       result: { type: "null" },
     },
-    {"name": "agents.account.define", "description": "Adds the agent account with the identifier; an identifier that is already defined is refused with account <id> is already defined. args holds one argument per entry and env the names of the environment variables that the program receives. An account of claude or codex gets the home folder accounts/<id> of the data folder of the plugin, which is created with mode 0700 before the account is stored, so every project that names the identifier shares its login.", "params": {"type": "object", "properties": {"id": {"type": "string"}, "cli": {"type": "string"}, "args": {"type": "array", "items": {"type": "string"}}, "env": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "cli", "args", "env"]}, "result": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
-    {"name": "agents.account.remove", "description": "Removes the agent account with the identifier from the project and keeps its home folder, which another project may name. An account that a definition names is refused.", "params": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}, "result": {"type": "null"}},
-    {"name": "agents.account.login", "description": "Runs the login of the account inside the settings view of the plugin: runs claude auth login or codex login in the home folder of the account, shows the sign-in page in the settings view, and answers when the login ends, after the settings of the person are copied into the home and the login is read again. Opens no tab. Refuses an account without a home and a login that ends with a status other than 0.", "params": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}, "result": {"type": "object", "properties": {"id": {"type": "string"}, "login": {"type": ["boolean", "null"]}}, "required": ["id", "login"]}},
-    {"name": "agents.account.login.cancel", "description": "Ends the open login of the settings view; the login command then ends with cancelled. Without an open login it changes nothing.", "params": {"type": "object", "properties": {}}, "result": {"type": "null"}},
-    {"name": "agents.settings.sign-in", "description": "Shows the sign-in address of the open login in the region of the settings view. The login program runs it; an address that is not https or a call without an open login is refused.", "params": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}, "result": {"type": "null"}},
     {
       name: "agents.group.open",
       description: "Opens the group dialog of the window, whose add button runs agents.group.create with the name of the group.",
@@ -236,7 +202,7 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
 // A25: the running agents section lists running sessions only; members are invited in the clubhouse room, so the section starts
 // no definition.
 test("the running agents section has no list of definitions to start", () => {
-  const html = readFileSync(new URL("../ui/running.html", import.meta.url), "utf8");
+  const html = read("ui/running.html");
   assert.doesNotMatch(html, /id="definitions"|id="no-definitions"|정의 시작/);
 });
 
@@ -258,43 +224,48 @@ test("plugin.json declares the extension point agents.makers in extends with its
   });
 });
 
-test("package.json declares the core range of the plugin and the files of its release", () => {
+test("package.json declares the core range of the plugin, the files of its release and the bin programs of the accounts and the statusline", () => {
   // Core 0.0.61 sizes the seat of a settings view by the content height that the view reports (core F1213), which the settings view of
   // the plugin reports through followSeatHeight (A61).
   assert.deepEqual(pkg.engines, { soksak: "^0.0.61" });
   assert.deepEqual(pkg.files, ["plugin.json", "ui", "bin"]);
   // The pack keeps the executable mode only of the files that bin names, and the host runs each program file as an executable.
-  assert.deepEqual(pkg.bin, { "sok-agents-login": "bin/login.mjs", "sok-agents-login-page": "bin/login-page.mjs", "sok-agents-home-settings": "bin/home-settings.mjs" });
+  assert.deepEqual(pkg.bin, {
+    "sok-agents-account-status": "bin/account-status.mjs",
+    "sok-agents-account-login": "bin/account-login.mjs",
+    "sok-agents-account-logout": "bin/account-logout.mjs",
+    "sok-agents-statusline": "bin/statusline.mjs",
+  });
+  for (const file of Object.values(pkg.bin)) assert.ok(exists(file), `${file} does not exist`);
   assert.equal(pkg.private, true);
 });
 
-// The status agents.definitions (A13) is removed: the room reads the stored definitions and accounts (F1075), so no status is declared.
-test("plugin.json declares the statuses agents.definition-dialog.accounts and agents.settings.accounts with the login of each account and agents.settings.login-run with the open login", () => {
-  assert.deepEqual(manifest.exposes.status.map((entry) => entry.name), ["agents.definition-dialog.accounts", "agents.settings.accounts", "agents.settings.login-run"]);
-  assert.deepEqual(manifest.exposes.status[0].schema.properties.accounts.items.required, ["id", "cli", "login", "expires"]);
-  assert.deepEqual(manifest.exposes.status[1].schema.properties.accounts.items.required, ["id", "cli", "login", "expires"]);
+// The statuses of the settings view and of the definition dialog accounts are removed: the room reads the stored definitions and
+// accounts (F1075), and the settings window draws the accounts through core, so the plugin declares no status.
+test("plugin.json declares no status", () => {
+  assert.deepEqual(manifest.exposes.status, []);
 });
 
-// The programs of the account homes (docs/spec/definitions.md#account-homes): each argument is literal or matches a pattern that keeps it
-// in the folder accounts of the data folder of the plugin; the status programs run the documented status command of the cli in a home.
-test("plugin.json declares the programs of the account homes, whose arguments stay in the account homes", () => {
+// The programs of the account homes (docs/spec/definitions.md#account-homes): the person home and the three programs of the accounts.
+// Each program takes the kind and the home of the account, and each argument is a pattern that keeps the home in the accounts folder.
+test("plugin.json declares the programs person-home, account-status, account-login and account-logout, whose arguments stay in the account homes", () => {
+  const kind = { pattern: "(claude|codex)" };
+  const home = { pattern: "/.+/accounts/[a-z][a-z0-9-]{0,39}" };
   assert.deepEqual(manifest.programs, {
-    "account-home": { program: "/bin/mkdir", args: ["-p", "-m", "700", { pattern: "/.+/plugin-data/agents/accounts/[a-z][a-z0-9-]{0,39}" }] },
-    "claude-status": { program: "/usr/bin/env", args: [{ pattern: "CLAUDE_CONFIG_DIR=/.+/plugin-data/agents/accounts/[a-z][a-z0-9-]{0,39}" }, { pattern: "[^\\s]{1,255}" }, "auth", "status", "--json"] },
-    "codex-status": { program: "/usr/bin/env", args: [{ pattern: "CODEX_HOME=/.+/plugin-data/agents/accounts/[a-z][a-z0-9-]{0,39}" }, { pattern: "[^\\s]{1,255}" }, "login", "status"] },
     "person-home": { program: "/usr/bin/printenv", args: ["HOME"] },
-    "claude-login": { program: "plugin:bin/login.mjs", args: ["claude", { pattern: "/.+/plugin-data/agents/accounts/[a-z][a-z0-9-]{0,39}" }, { pattern: "[^\\s]{1,255}" }] },
-    "codex-login": { program: "plugin:bin/login.mjs", args: ["codex", { pattern: "/.+/plugin-data/agents/accounts/[a-z][a-z0-9-]{0,39}" }, { pattern: "[^\\s]{1,255}" }] },
-    "home-settings": { program: "plugin:bin/home-settings.mjs", args: [{ pattern: "/.+/plugin-data/agents/accounts/[a-z][a-z0-9-]{0,39}" }] },
+    "account-status": { program: "plugin:bin/account-status.mjs", args: [kind, home] },
+    "account-login": { program: "plugin:bin/account-login.mjs", args: [kind, home] },
+    "account-logout": { program: "plugin:bin/account-logout.mjs", args: [kind, home] },
   });
-  for (const name of ["claude-login", "codex-login", "home-settings"]) assert.ok(exists(manifest.programs[name].program.slice("plugin:".length)), `${name} has no file`);
-  const full = (slot, text) => new RegExp(`^(?:${slot.pattern})$`).test(text);
-  assert.ok(full(manifest.programs["account-home"].args[3], "/Users/me/Library/Application Support/app/plugin-data/agents/accounts/work"));
-  assert.ok(!full(manifest.programs["account-home"].args[3], "/Users/me/plugin-data/agents/accounts/../x"));
-  assert.ok(full(manifest.programs["claude-status"].args[0], "CLAUDE_CONFIG_DIR=/c/plugin-data/agents/accounts/work"));
-  assert.ok(!full(manifest.programs["claude-status"].args[0], "CODEX_HOME=/c/plugin-data/agents/accounts/work"));
-  assert.ok(full(manifest.programs["codex-status"].args[1], "/opt/bin/codex"));
-  assert.ok(!full(manifest.programs["codex-status"].args[1], "codex login"));
+  for (const name of ["account-status", "account-login", "account-logout"]) {
+    const program = manifest.programs[name].program.slice("plugin:".length);
+    assert.ok(exists(program), `${program} does not exist`);
+    const [kindArg, homeArg] = manifest.programs[name].args.map((arg) => new RegExp(`^(?:${arg.pattern})$`));
+    for (const accepted of ["claude", "codex"]) assert.ok(kindArg.test(accepted), `${name} refuses ${accepted}`);
+    assert.ok(!kindArg.test("gemini"), `${name} accepts gemini`);
+    assert.ok(homeArg.test("/Users/p/Library/Application Support/soksak/plugin-data/agents/accounts/account-1"), `${name} refuses an account home`);
+    assert.ok(!homeArg.test("/Users/p/Library/Application Support/soksak/plugin-data/agents/homes/account-1"), `${name} accepts a home outside accounts`);
+  }
 });
 
 // A54 (docs/spec/definitions.md#leader): the icon of a definition row is the control that moves the leader.

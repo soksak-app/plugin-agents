@@ -16,36 +16,42 @@ const group = (overrides = {}) => ({
   ...overrides,
 });
 
-const EMPTY = { groups: {}, definitions: {}, accounts: [] };
-
 const DATA = "/config/plugin-data/agents";
+const ACCOUNT_FOLDER = `${DATA}/accounts`;
+const CLAUDE = { id: "claude", name: "claude", kind: "claude" };
+const EMPTY = { groups: {}, definitions: {}, accounts: [CLAUDE] };
+const listed = (overrides = {}) => listGroup({ group: group(), stored: EMPTY, folder: "/config/plugins/moai/0.0.6", personHome: null, accountFolder: ACCOUNT_FOLDER, plugin: "terminal", root: "/work/project", ...overrides });
 
-test("listGroup stores the account, the definitions with their maker and launch and the group record, and plans the roles", () => {
-  const stored = listGroup({ group: group(), stored: EMPTY, folder: "/config/plugins/moai/0.0.6", personHome: null, plugin: "terminal", root: "/work/project", dataFolder: DATA });
+test("listGroup plans the definitions with their maker and launch, the group record and the roles, and no missing cli", () => {
+  const stored = listed();
+  assert.deepEqual(stored.missing, []);
   assert.deepEqual(stored.groups, { moai: { name: "MoAI", members: ["moai-backend-expert"], leader: "moai-backend-expert" } });
   assert.deepEqual(stored.definitions, { "moai-backend-expert": { name: "Backend Expert", account: "claude", plugin: "terminal", role: "moai-backend-expert", cwd: "/work/project", maker: "moai", launch: { args: ["--plugin-dir", "/config/plugins/moai/0.0.6/plugin", "--add-dir", "/config/plugins/moai/0.0.6/plugin"], env: {} } } });
   assert.deepEqual(stored.roles.map((role) => role.files), [["/config/plugins/moai/0.0.6/plugin/.claude/agents/backend.md"]]);
-  assert.deepEqual(stored.accounts, [{ id: "claude", cli: "claude", args: [], env: [], home: { variable: "CLAUDE_CONFIG_DIR", folder: `${DATA}/accounts/claude` } }]);
+});
+
+test("listGroup names the cli that has no account and plans no stored value for it", () => {
+  assert.deepEqual(listed({ stored: { groups: {}, definitions: {}, accounts: [] } }), { missing: ["claude"], definitions: null, groups: null, roles: [] });
 });
 
 test("a listing of a group refuses before it stores any value when the group or the project root is refused", () => {
   const empty = group({ agents: [{ name: "!!!", path: ".claude/agents/backend.md", cli: "claude" }] });
-  assert.throws(() => listGroup({ group: empty, stored: EMPTY, folder: "/config/plugins/moai/0.0.6", personHome: null, plugin: "terminal", root: "/work/project", dataFolder: DATA }), /agent !!! has an empty identifier slug/);
-  assert.throws(() => listGroup({ group: group(), stored: EMPTY, folder: "/config/plugins/moai/0.0.6", personHome: null, plugin: "terminal", root: "work/project", dataFolder: DATA }), /project root must be an absolute path/);
+  assert.throws(() => listed({ group: empty }), /agent !!! has an empty identifier slug/);
+  assert.throws(() => listed({ root: "work/project" }), /project root must be an absolute path/);
 });
 
 test("a second listing of an equal group stores equal values, and keeps a definition that the person added to the group", () => {
-  const first = listGroup({ group: group(), stored: EMPTY, folder: "/config/plugins/moai/0.0.6", personHome: null, plugin: "terminal", root: "/work/project", dataFolder: DATA });
-  assert.deepEqual(storedChanges(first, listGroup({ group: group(), stored: first, folder: "/config/plugins/moai/0.0.6", personHome: null, plugin: "terminal", root: "/work/project", dataFolder: DATA })), []);
+  const first = listed();
+  assert.deepEqual(storedChanges(first, listed({ stored: { groups: first.groups, definitions: first.definitions, accounts: [CLAUDE] } })), []);
   const mine = { name: "Mine", account: "claude", plugin: "terminal", role: "mine", cwd: "/work/project" };
-  const stored = { groups: { moai: { name: "MoAI", members: ["mine"], leader: "mine" } }, definitions: { mine }, accounts: [] };
-  const again = listGroup({ group: group(), stored, folder: "/config/plugins/moai/0.0.6", personHome: null, plugin: "terminal", root: "/work/project", dataFolder: DATA });
+  const again = listed({ stored: { groups: { moai: { name: "MoAI", members: ["mine"], leader: "mine" } }, definitions: { mine }, accounts: [CLAUDE] } });
   assert.deepEqual(again.groups.moai.members, ["mine", "moai-backend-expert"]);
   assert.deepEqual(again.definitions.mine, mine);
 });
 
-test("storedChanges names only the project keys whose stored value a listing changes, and an equal listing names none", () => {
-  const first = listGroup({ group: group(), stored: EMPTY, folder: "/config/plugins/moai/0.0.6", personHome: null, plugin: "terminal", root: "/work/project", dataFolder: DATA });
-  assert.deepEqual(storedChanges(EMPTY, first), ["groups", "definitions", "accounts"]);
+test("storedChanges names only the groups and definitions whose stored value a listing changes, and an equal listing names none", () => {
+  const first = listed();
+  assert.deepEqual(storedChanges(EMPTY, first), ["groups", "definitions"]);
   assert.deepEqual(storedChanges(first, { ...first, groups: { moai: { name: "Renamed", members: ["moai-backend-expert"], leader: "moai-backend-expert" } } }), ["groups"]);
+  assert.deepEqual(storedChanges({ groups: {}, definitions: {}, accounts: [] }, { groups: {}, definitions: {}, accounts: [CLAUDE] }), []);
 });

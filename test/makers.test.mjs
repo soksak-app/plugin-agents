@@ -7,9 +7,11 @@ import { readFileSync } from "node:fs";
 import { MAKERS_POINT, agentSlug, definitionIdentifier, launchOf, listRecords, makerFolder, parseMakerGroup } from "../ui/makers.js";
 
 const DATA = "/config/plugin-data/agents";
+const ACCOUNT_FOLDER = `${DATA}/accounts`;
 const FOLDER = "/config/plugins/moai/0.0.6";
 const MAKER = `${FOLDER}/plugin`;
-const HOME = `${DATA}/accounts/claude`;
+const HOME = `${ACCOUNT_FOLDER}/claude`;
+const CLAUDE = { id: "claude", name: "claude", kind: "claude" };
 const group = (overrides = {}) => ({
   id: "moai",
   name: "MoAI",
@@ -21,7 +23,7 @@ const group = (overrides = {}) => ({
   rules: ["Plans go to .moai/plans/."],
   ...overrides,
 });
-const listing = (overrides = {}) => ({ group: group(), folder: FOLDER, personHome: null, groups: {}, definitions: {}, accounts: [], plugin: "terminal", cwd: "/work/project", dataFolder: DATA, ...overrides });
+const listing = (overrides = {}) => ({ group: group(), folder: FOLDER, personHome: null, groups: {}, definitions: {}, accounts: [CLAUDE], accountFolder: ACCOUNT_FOLDER, plugin: "terminal", cwd: "/work/project", ...overrides });
 
 test("agentSlug lowers the name, joins each run of other characters with one dash and trims the dashes", () => {
   assert.equal(agentSlug("Backend Expert"), "backend-expert");
@@ -82,9 +84,9 @@ test("launchOf gives a codex agent the maker folder as HOME and gives its comman
   assert.throws(() => launchOf(codex, codex.agents[0], { maker: MAKER, home: "/h", account: "codex", personHome: null }), /group moai: the home of the person must be an absolute path/);
 });
 
-test("listRecords stores the account, each definition with its maker and launch, the group record, and plans the role of each agent", () => {
+test("listRecords stores each definition with its maker and launch, the group record, and plans the role of each agent", () => {
   const stored = listRecords(listing());
-  assert.deepEqual(stored.accounts, [{ id: "claude", cli: "claude", args: [], env: [], home: { variable: "CLAUDE_CONFIG_DIR", folder: HOME } }]);
+  assert.deepEqual(stored.missing, []);
   assert.deepEqual(stored.definitions, {
     "moai-backend-expert": {
       name: "Backend Expert", account: "claude", plugin: "terminal", role: "moai-backend-expert", cwd: "/work/project", maker: "moai",
@@ -100,28 +102,50 @@ test("listRecords stores the account, each definition with its maker and launch,
   }]);
 });
 
-test("listRecords uses the first account whose cli equals the agent cli and creates none", () => {
-  const accounts = [{ id: "work", cli: "claude", args: ["--x"], env: [], home: { variable: "CLAUDE_CONFIG_DIR", folder: `${DATA}/accounts/work` } }];
+test("listRecords uses the first account of the agent cli in the order of the names, not the first one stored", () => {
+  const accounts = [
+    { id: "zeta", name: "Zeta", kind: "claude" },
+    { id: "work", name: "Work", kind: "claude" },
+  ];
   const stored = listRecords(listing({ accounts }));
-  assert.deepEqual(stored.accounts, accounts);
   assert.equal(stored.definitions["moai-backend-expert"].account, "work");
-  assert.equal(stored.definitions["moai-backend-expert"].launch.env.MOAI_HOME, `${DATA}/accounts/work/.moai`);
+  assert.equal(stored.definitions["moai-backend-expert"].launch.env.MOAI_HOME, `${ACCOUNT_FOLDER}/work/.moai`);
 });
 
-test("listRecords refuses an account identifier that another cli holds, naming the account", () => {
-  const accounts = [{ id: "claude", cli: "codex", args: [], env: [], home: null }];
-  assert.throws(() => listRecords(listing({ accounts })), /account claude is defined with cli codex/);
+test("listRecords lists the clis that have no account, once each in the order of the agents, and changes no stored value", () => {
+  const agents = [
+    { name: "Coder", path: ".codex/coder.md", cli: "codex" },
+    { name: "Backend Expert", path: ".claude/agents/backend.md", cli: "claude" },
+    { name: "Reviewer", path: ".codex/reviewer.md", cli: "codex" },
+  ];
+  const plain = group({ clis: ["claude", "codex"], variables: {}, agents });
+  assert.deepEqual(listRecords(listing({ group: plain, accounts: [] })), { missing: ["codex", "claude"], definitions: null, groups: null, roles: [] });
+  assert.deepEqual(listRecords(listing({ group: plain, accounts: [{ id: "codex", name: "codex", kind: "codex" }] })).missing, ["claude"]);
+});
+
+test("listRecords lists the cli of an account of the other kind as missing, because the account has another kind", () => {
+  assert.deepEqual(listRecords(listing({ accounts: [{ id: "codex", name: "codex", kind: "claude" }], group: group({ clis: ["codex"], variables: {}, agents: [{ name: "Coder", path: ".codex/coder.md", cli: "codex" }] }) })), {
+    missing: ["codex"], definitions: null, groups: null, roles: [],
+  });
+});
+
+test("listRecords refuses an agent whose account has no home folder because accountFolder is not stored yet", () => {
+  assert.throws(() => listRecords(listing({ accountFolder: null })), /agent Backend Expert: agents accountFolder is not stored yet/);
+});
+
+test("listRecords refuses an accountFolder that is neither null nor an absolute folder", () => {
+  assert.throws(() => listRecords(listing({ accountFolder: "accounts" })), /plugins.agents.accountFolder: "accounts" is not null or an absolute folder/);
 });
 
 test("listRecords keeps the members the person added, a listing of an equal group changes nothing, and a new folder changes the launch", () => {
   const first = listRecords(listing());
   const groups = { moai: { name: "MoAI", members: ["mine"], leader: "mine" } };
   const definitions = { mine: { name: "Mine", account: "claude", plugin: "terminal", role: "mine", cwd: "/work/project" } };
-  const second = listRecords(listing({ groups, definitions, accounts: first.accounts }));
+  const second = listRecords(listing({ groups, definitions }));
   assert.deepEqual(second.groups.moai.members, ["mine", "moai-backend-expert"]);
   assert.deepEqual(second.definitions.mine, definitions.mine);
-  assert.deepEqual(listRecords(listing({ groups: first.groups, definitions: first.definitions, accounts: first.accounts })), first);
-  const moved = listRecords(listing({ folder: "/config/plugins/moai/0.0.7", groups: first.groups, definitions: first.definitions, accounts: first.accounts }));
+  assert.deepEqual(listRecords(listing({ groups: first.groups, definitions: first.definitions })), first);
+  const moved = listRecords(listing({ folder: "/config/plugins/moai/0.0.7", groups: first.groups, definitions: first.definitions }));
   assert.deepEqual(moved.definitions["moai-backend-expert"].launch.args, ["--plugin-dir", "/config/plugins/moai/0.0.7/plugin", "--add-dir", "/config/plugins/moai/0.0.7/plugin"]);
   assert.deepEqual(moved.roles[0].files, ["/config/plugins/moai/0.0.7/plugin/.claude/agents/backend.md"]);
 });

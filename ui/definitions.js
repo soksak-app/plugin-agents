@@ -6,10 +6,10 @@ import { createExpose } from "@soksak/plugin-api";
 import { createViewBridge } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
 import { parseGroups } from "./groups.js";
-import { parseAccounts } from "./accounts.js";
+import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { parseDefinitions, removeDefinition } from "./definition-records.js";
 import { removeMember, roleRows, setLeader } from "./roles.js";
-import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin, createHome } from "./definition-commands.js";
+import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { listGroup, storedChanges } from "./makers-import.js";
 import { MAKERS_POINT, parseMakerGroup } from "./makers.js";
 import { definitionIcon, definitionMenu, definitionNodes } from "./tree-paths.js";
@@ -25,6 +25,7 @@ const OPEN_DEFINITION = "agents.definition.open";
 const KEY = "groups";
 const DEFINITIONS = "definitions";
 const ACCOUNTS = "accounts";
+const ACCOUNT_FOLDER = "accountFolder";
 
 // Errors that occur before the bridge exists wait in losses and are written to the application log once it does.
 const losses = [];
@@ -142,17 +143,19 @@ const exposure = createExpose(exposurePort(bridge, "agents.definitions", reportE
 // core.contributions; its stored group shows in the tree, and its sessions load the maker folder through the launch of each definition.
 let makers = [];
 
-// The stored values that a listing reads: the groups, the definitions and the accounts of the project.
+// The stored values that a listing reads: the groups, the definitions, the accounts of the plugin and the folder of their homes.
 async function readStored() {
   return {
     groups: parseGroups((await bridge.runtime.data.get(KEY)) ?? {}),
     definitions: parseDefinitions((await bridge.runtime.data.get(DEFINITIONS)) ?? {}),
     accounts: parseAccounts((await bridge.runtime.data.get(ACCOUNTS)) ?? []),
+    accountFolder: parseAccountFolder((await bridge.runtime.data.get(ACCOUNT_FOLDER)) ?? null),
   };
 }
 
 // Stores the records of each connected maker group for the keys that its listing changes. A group whose check fails is marked invalid and
 // reported; the other groups are still listed. Each group reads the stored values again, so a listing sees the changes of the one before.
+// A cli without an account gets one from core (docs/spec/definitions.md#accounts-created-by-a-listing), then the values are read and planned again.
 async function listMakers() {
   for (const entry of makers) {
     let contributed;
@@ -165,11 +168,16 @@ async function listMakers() {
       continue;
     }
     try {
-      const stored = await readStored();
+      let stored = await readStored();
       const personHome = contributed.clis.includes("codex") ? await personHomeOf() : null;
-      const next = listGroup({ group: contributed, folder: entry.folder, personHome, stored, plugin: await terminalPlugin(api), root: start.project.root, dataFolder: start.dataFolder });
-      // An account that the listing creates has its home folder before it is stored (docs/spec/definitions.md#account-homes).
-      for (const account of next.accounts) if (!stored.accounts.some((entry) => entry.id === account.id)) await createHome(api, account);
+      const plan = async () => listGroup({ group: contributed, folder: entry.folder, personHome, stored, accountFolder: stored.accountFolder, plugin: await terminalPlugin(api), root: start.project.root });
+      let next = await plan();
+      if (next.missing.length > 0) {
+        for (const cli of next.missing) await bridge.calls.request("core.accounts.add", { plugin: "agents", name: cli, kind: cli });
+        stored = await readStored();
+        next = await plan();
+        if (next.missing.length > 0) throw new Error(`accounts of the clis ${next.missing.join(", ")} are not defined after core.accounts.add`);
+      }
       for (const key of storedChanges(stored, next)) await bridge.runtime.data.change(key, () => next[key]);
       // core.role.define of an equal definition writes nothing, so every listing defines the roles of the group (core docs/spec/agent-roles.md).
       for (const role of next.roles) await bridge.calls.request("core.role.define", role);
@@ -218,5 +226,12 @@ await Promise.all([
 bridge.runtime.status.watch("core.roles", (value) => { roles = value; render(); });
 bridge.runtime.data.on(() => { reload(); });
 bridge.runtime.status.watch("core.contributions", () => { reloadMakers(); });
+// The folder of the homes of the accounts is stored before any listing reads it (docs/spec/definitions.md#keys); a refusal is reported.
+try {
+  const accountFolder = accountFolderOf(start.dataFolder);
+  if (parseAccountFolder((await bridge.runtime.data.get(ACCOUNT_FOLDER)) ?? null) !== accountFolder) await bridge.runtime.data.change(ACCOUNT_FOLDER, () => accountFolder);
+} catch (error) {
+  reportError("agents.definitions", `accountFolder could not be stored: ${error?.message ?? error}`);
+}
 await reload();
 await reloadMakers();

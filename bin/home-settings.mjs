@@ -1,18 +1,21 @@
-#!/usr/bin/env node
-// The program home-settings (docs/spec/definitions.md#shared-settings): copies the settings of the person, $HOME/.claude/settings.json,
-// into the settings of the account home given as the only argument, without the keys of authentication and the secret variables. The
-// values copied last stay in soksak-shared-settings.json of the home, so a key of the home is replaced only when the person changed it.
-// No library reads and writes a JSON settings file with this rule of changed keys, so the rule is written here.
+// The shared settings of a claude home (docs/spec/definitions.md#shared-settings), which account-login writes after a finished login:
+// copies the settings of the person, $HOME/.claude/settings.json, into the settings of the home, without the keys of authentication and
+// the secret variables, with the status line of the plugin. The values copied last stay in soksak-shared-settings.json of the home, so a
+// key of the home is replaced only when the person changed it. No library reads and writes a JSON settings file with this rule of changed
+// keys, so the rule is written here.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const AUTHENTICATION = new Set(["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginMethod", "forceLoginOrgUUID"]);
 const SECRET_VARIABLE = /KEY|TOKEN|SECRET|PASSWORD/i;
 
 function fail(text) {
-  process.stderr.write(`home-settings: ${text}\n`);
-  process.exit(1);
+  throw new Error(text);
 }
+
+// The status line of the plugin, which records the usage of the home and runs the status line of the person (#usage-of-claude).
+const STATUS_LINE = { type: "command", command: JSON.stringify(fileURLToPath(new URL("./statusline.mjs", import.meta.url))) };
 
 // The JSON object of the file at path, or empty when the file is absent.
 function readObject(path) {
@@ -56,19 +59,22 @@ function shared(settings) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-if (process.argv.length !== 3 || !process.argv[2].startsWith("/")) fail("the only argument is the absolute folder of the home");
-const folder = process.argv[2];
-if (typeof process.env.HOME !== "string" || !process.env.HOME.startsWith("/")) fail("HOME is not an absolute folder");
-const source = shared(readObject(join(process.env.HOME, ".claude", "settings.json")));
-const keptPath = join(folder, "soksak-shared-settings.json");
-const settingsPath = join(folder, "settings.json");
-const kept = readObject(keptPath);
-const home = readObject(settingsPath);
-for (const [key, value] of Object.entries(source)) {
-  if (!Object.hasOwn(home, key) || !Object.hasOwn(kept, key) || !same(kept[key], value)) home[key] = value;
+// Writes the shared settings into the home folder from the settings of the person in the home folder of the person.
+export function writeSharedSettings(folder, personHome) {
+  if (typeof personHome !== "string" || !personHome.startsWith("/")) fail("HOME is not an absolute folder");
+  const source = shared(readObject(join(personHome, ".claude", "settings.json")));
+  const keptPath = join(folder, "soksak-shared-settings.json");
+  const settingsPath = join(folder, "settings.json");
+  const kept = readObject(keptPath);
+  const home = readObject(settingsPath);
+  for (const [key, value] of Object.entries(source)) {
+    if (key === "statusLine") continue;
+    if (!Object.hasOwn(home, key) || !Object.hasOwn(kept, key) || !same(kept[key], value)) home[key] = value;
+  }
+  for (const key of Object.keys(kept)) {
+    if (key !== "statusLine" && !Object.hasOwn(source, key) && same(home[key], kept[key])) delete home[key];
+  }
+  home.statusLine = STATUS_LINE;
+  writeObject(settingsPath, home);
+  writeObject(keptPath, source);
 }
-for (const key of Object.keys(kept)) {
-  if (!Object.hasOwn(source, key) && same(home[key], kept[key])) delete home[key];
-}
-writeObject(settingsPath, home);
-writeObject(keptPath, source);
