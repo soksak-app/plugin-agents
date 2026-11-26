@@ -24,9 +24,11 @@ test("defineAccount adds an account with its home to the end of the list and kee
   assert.deepEqual(defineAccount([], { id: "gemini", cli: "gemini", args: [], env: [] }, DATA), [OTHER]);
 });
 
-test("defineAccount replaces the account with the same identifier in place", () => {
-  const after = defineAccount([CLAUDE, CODEX], { id: "claude-main", cli: "claude", args: [], env: [] }, DATA);
-  assert.deepEqual(after, [{ ...CLAUDE, args: [], env: [] }, CODEX]);
+// An added account never replaces a stored one silently (A68).
+test("defineAccount refuses an identifier that is already defined and keeps the input unchanged", () => {
+  const before = [CLAUDE, CODEX];
+  assert.throws(() => defineAccount(before, { id: "claude-main", cli: "codex", args: [], env: [] }, DATA), /^Error: account claude-main is already defined$/);
+  assert.deepEqual(before, [CLAUDE, CODEX]);
 });
 
 test("defineAccount refuses an identifier outside the form of an identifier, with the text of the rule", () => {

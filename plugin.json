@@ -171,7 +171,7 @@
       },
       {
         "name": "agents.account.define",
-        "description": "Adds the agent account with the identifier, or replaces the account with the same identifier. args holds one argument per entry and env the names of the environment variables that the program receives. An account of claude or codex gets the home folder accounts/<id> of the data folder of the plugin, which is created with mode 0700 before the account is stored, so every project that names the identifier shares its login.",
+        "description": "Adds the agent account with the identifier; an identifier that is already defined is refused with account <id> is already defined. args holds one argument per entry and env the names of the environment variables that the program receives. An account of claude or codex gets the home folder accounts/<id> of the data folder of the plugin, which is created with mode 0700 before the account is stored, so every project that names the identifier shares its login.",
         "params": { "type": "object", "properties": { "id": { "type": "string" }, "cli": { "type": "string" }, "args": { "type": "array", "items": { "type": "string" } }, "env": { "type": "array", "items": { "type": "string" } } }, "required": ["id", "cli", "args", "env"] },
         "result": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }
       },

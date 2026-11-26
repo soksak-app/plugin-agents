@@ -55,7 +55,7 @@ Clubhouse room은 두 key를 `runtime.data.get {key, plugin: "agents"}`(core F10
 - view는 project가 있든 없든 저장된 계정을 식별자 순서로 나열하며, 행마다 식별자, cli, login을 보인다. login은 `로그인됨`(`expires`가 `null`이 아니면 login의 끝과 함께), `로그인 필요`, 또는 login `null`의 `-`다.
 - login이 `false`인 각 행에는 버튼 로그인(element `agents.settings.login`)이 있고, 그 행의 계정으로 `agents.account.login {id}`를 실행한다. 실행이 열린 동안 그 행의 login 버튼 자리에 버튼 로그인 취소(element `agents.settings.login-cancel`)가 있어 `agents.account.login.cancel`을 실행하고, login은 한 번에 하나만 실행되므로 다른 login 버튼은 꺼진다.
 - 행 아래에 view는 element `agents.settings.login-page`를 둔다. 이 element는 document region `login`을 가지며, `agents.settings.sign-in {url}`이 sign-in 주소를 그 안에 불러올 때까지 숨는다. 보이는 동안 그것은 view의 높이를 채운다. status `agents.settings.login-run`은 열린 실행의 `{id, url, page}`이고, `url`은 주소가 오기 전 `null`, `page`는 region의 마지막 상태 `{url, title, loading, error}`이며 region이 보고하기 전 `null`이다. 실행이 없으면 status는 `null`이다. 실행이 끝나면 region을 숨기고 계정의 login을 다시 읽는다.
-- 행 새 계정은 식별자 필드, cli 필드, 버튼 추가(element `agents.settings.account-id`, `agents.settings.account-cli`, `agents.settings.account-add`)를 가지며, 버튼은 `agents.account.define {id, cli, args: [], env: []}`를 실행한다.
+- 행 새 계정은 식별자 필드, cli 필드, 버튼 추가(element `agents.settings.account-id`, `agents.settings.account-cli`, `agents.settings.account-add`)를 가지며, 버튼은 `agents.account.define {id, cli, args: [], env: []}`를 실행한다. 이 명령은 계정을 추가하며, 이미 있는 식별자는 `account <id> is already defined`로 거부한다. 그래서 추가한 계정이 저장된 계정을 바꾸지 않는다. 거부는 view의 오류 표시로 보이고, 필드는 값을 유지한다.
 - view는 시작할 때, 계정을 추가한 뒤, data key `accounts`가 바뀐 뒤 나열된 각 계정의 login을 읽고, 그것을 status `agents.settings.accounts` `{accounts: [{id, cli, login, expires}]}`로 식별자 순서대로 게시한다.
 - login이나 추가의 거부는 view의 error display에 거부의 text로 보이고 `runtime.error`로 기록된다. 저장된 값은 바뀌지 않는다.
 

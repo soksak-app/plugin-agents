@@ -70,15 +70,13 @@ export function homeOf(cli, dataFolder, id) {
   return variable === undefined ? null : { variable, folder: `${dataFolder}/accounts/${id}` };
 }
 
-// Returns a new list with the account added, or replacing the account with the same identifier in its place. The input is unchanged.
-// The home is that of homeOf with dataFolder, the data folder of the plugin.
+// Returns a new list with the account added at its end. An identifier that the list already holds is refused, so an added account never
+// replaces a stored one (A68). The input is unchanged. The home is that of homeOf with dataFolder, the data folder of the plugin.
 export function defineAccount(accounts, account, dataFolder) {
   parseAccounts(accounts);
   checkAccount({ ...account, home: null });
-  const next = { id: account.id, cli: account.cli, args: [...account.args], env: [...account.env], home: homeOf(account.cli, dataFolder, account.id) };
-  const index = accounts.findIndex((entry) => entry.id === account.id);
-  if (index === -1) return [...accounts, next];
-  return accounts.map((entry, i) => (i === index ? next : entry));
+  if (accounts.some((entry) => entry.id === account.id)) throw new Error(`account ${account.id} is already defined`);
+  return [...accounts, { id: account.id, cli: account.cli, args: [...account.args], env: [...account.env], home: homeOf(account.cli, dataFolder, account.id) }];
 }
 
 // Returns a new list without the account with the identifier. An identifier that the list does not hold is refused with the text of the rule.

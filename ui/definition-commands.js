@@ -75,8 +75,8 @@ export async function createHome(api, account) {
   if (code !== 0) throw new Error(`home of account ${account.id}: mkdir ended with status ${code}`);
 }
 
-// The command agents.account.define {id, cli, args, env}: adds the account with its home, or replaces the one with the same identifier,
-// after the home folder exists (docs/spec/definitions.md#account-homes).
+// The command agents.account.define {id, cli, args, env}: adds the account with its home after the home folder exists, and refuses an
+// identifier that is already defined (docs/spec/definitions.md#account-homes).
 export async function defineAccountRecord(api, { id, cli, args, env }) {
   const next = defineAccount(parseAccounts((await api.data.get(ACCOUNTS)) ?? []), { id, cli, args, env }, api.dataFolder);
   await createHome(api, next.find((entry) => entry.id === id));
