@@ -54,10 +54,10 @@ test("removeAccount drops the account with the identifier and refuses an identif
 test("parseAccounts accepts an empty list and refuses another form, naming the file and the key", () => {
   assert.deepEqual(parseAccounts([]), []);
   assert.deepEqual(parseAccounts([CLAUDE, CODEX, OTHER]), [CLAUDE, CODEX, OTHER]);
-  assert.throws(() => parseAccounts({}), /projects\.json plugins\.agents\.accounts: the value is not a list of accounts/);
-  assert.throws(() => parseAccounts([{ id: "a", cli: "claude", args: [], env: [] }]), /projects\.json plugins\.agents\.accounts: account 0 must have the members id, cli, args, env and home only/);
-  assert.throws(() => parseAccounts([{ ...CLAUDE, extra: true }]), /projects\.json plugins\.agents\.accounts: account 0 must have the members id, cli, args, env and home only/);
-  assert.throws(() => parseAccounts([CLAUDE, CLAUDE]), /projects\.json plugins\.agents\.accounts: account identifier claude-main repeats/);
+  assert.throws(() => parseAccounts({}), /plugin-data\.json plugins\.agents\.accounts: the value is not a list of accounts/);
+  assert.throws(() => parseAccounts([{ id: "a", cli: "claude", args: [], env: [] }]), /plugin-data\.json plugins\.agents\.accounts: account 0 must have the members id, cli, args, env and home only/);
+  assert.throws(() => parseAccounts([{ ...CLAUDE, extra: true }]), /plugin-data\.json plugins\.agents\.accounts: account 0 must have the members id, cli, args, env and home only/);
+  assert.throws(() => parseAccounts([CLAUDE, CLAUDE]), /plugin-data\.json plugins\.agents\.accounts: account identifier claude-main repeats/);
   assert.throws(() => parseAccounts([{ ...CLAUDE, home: { variable: "HOME", folder: "/x" } }]), /account 0: account home must be null or \{variable, folder\} with the variable CLAUDE_CONFIG_DIR or CODEX_HOME and an absolute folder/);
   assert.throws(() => parseAccounts([{ ...CLAUDE, home: { variable: "CLAUDE_CONFIG_DIR", folder: "x" } }]), /account home must be null or/);
 });

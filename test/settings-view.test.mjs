@@ -36,3 +36,9 @@ test("the settings view reports its content height and sizes its root by its con
   }
   assert.match(styles, /#login-page \{[^}]*\bheight: \d+px/, "the region login has no fixed height");
 });
+
+// The accounts are a plugin key, so the view lists them in a window without a project and has no branch for one (A60).
+test("the settings view lists the accounts in a window without a project", { timeout: 1000 }, () => {
+  assert.doesNotMatch(page("settings.js"), /start\.project === null|noProject/, "the settings view handles a window without a project apart");
+  assert.doesNotMatch(page("settings.html"), /id="no-project"/);
+});

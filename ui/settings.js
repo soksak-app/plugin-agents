@@ -1,6 +1,6 @@
 // The settings view of the plugin (A26-3, docs/spec/definitions.md#settings-view): the plugin page of the settings window shows this page,
-// which lists the accounts of the project of the window with their login, runs the login of an account, whose sign-in page the region
-// login shows, and adds an account. The accounts are project data, so a window without a project lists none.
+// which lists the accounts with their login, runs the login of an account, whose sign-in page the region login shows, and adds an
+// account. The accounts are a plugin key, the same in every project and in a window without a project (A60).
 import { createExpose } from "@soksak/plugin-api";
 import { createViewBridge } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
@@ -36,7 +36,6 @@ if (start === null || typeof start !== "object") throw new Error("the settings v
 const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings, program: bridge.runtime.program, dataFolder: start.dataFolder };
 const exposure = createExpose(exposurePort(bridge, WHERE, reportError), () => start.declarations);
 const list = document.getElementById("accounts");
-const noProject = document.getElementById("no-project");
 const loginPage = document.getElementById("login-page");
 const newAccount = document.getElementById("new-account");
 const accountIdField = document.getElementById("account-id");
@@ -156,11 +155,6 @@ async function signIn({ url }) {
 
 // Creates the composition, registers the commands, statuses and elements and lists the accounts.
 async function startView() {
-  if (start.project === null) {
-    noProject.hidden = false;
-    newAccount.hidden = true;
-    return;
-  }
   const composition = await bridge.composition.create({ regions: { login: loginPage }, overlays: {} });
   signInRegion = composition.region("login");
   signInRegion.onState((state) => {

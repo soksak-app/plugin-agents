@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A60: The accounts are the plugin key `accounts` of `plugin-data.json`, so the settings view lists, adds and logs in accounts in a window with or without a project, and every project shares one account list.
 - A62-1: The version is 0.0.13, which releases A61.
 - A61: The settings view sizes its root element by its content and reports its content height through `followSeatHeight()`, so the seat of the plugin page ends where the accounts end; the region `login` is 480 pixels high while it shows, and the plugin requires core 0.0.61.
 - A59-1: The version is 0.0.12, which releases A58.

@@ -2,7 +2,7 @@
 
 [한국어](definitions.ko.md)
 
-The agents plugin stores three project data keys (`plugin.json` `data`, [project data](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#project-data)) in the stored form `{format, value}` that the workbench writes: `accounts` and `definitions` have format 1, the default when omitted, and `groups` has format 2.
+The agents plugin stores three data keys (`plugin.json` `data`) in the stored form `{format, value}` that the workbench writes: `accounts` is a plugin key (`"scope": "plugin"`, [plugin data](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#plugin-data)), because an account is a login of a person that is the same in every project and in a window without a project, and `definitions` and `groups` are project keys ([project data](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#project-data)), because a definition names a working folder of its project. `accounts` and `definitions` have format 1, the default when omitted, and `groups` has format 2.
 
 ## Keys
 
@@ -52,7 +52,7 @@ The clubhouse room reads both keys through `runtime.data.get {key, plugin: "agen
 
 The accounts and their logins are managed in the settings view of the plugin, `plugin.json` `settingsView` `{page: "ui/settings.html", regions: [{name: "login", kind: "document", input: "native"}]}`, which the plugin page of the core settings window shows ([settings views](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#settings-views)). No sidebar section and no dialog of the plugin defines an account or runs a login, because the accounts are settings of the plugin and not of a definition.
 
-- The view lists the stored accounts of the project of the window in the order of their identifiers, one row each with the identifier, the cli and the login: `로그인됨`, with the end of the login for an `expires` that is not `null`, `로그인 필요`, or `-` for the login `null`. Without a project the view shows `프로젝트를 연 창에서 계정을 관리해요.` and no row, because the accounts are project data.
+- The view lists the stored accounts in the order of their identifiers, in a window with or without a project, one row each with the identifier, the cli and the login: `로그인됨`, with the end of the login for an `expires` that is not `null`, `로그인 필요`, or `-` for the login `null`.
 - Each row with the login `false` has the button 로그인 (element `agents.settings.login`), which runs `agents.account.login {id}` with the account of the row. While a run is open the button 로그인 취소 (element `agents.settings.login-cancel`) stands in place of the login button of its row and runs `agents.account.login.cancel`, and the other login buttons are disabled, because one login runs at a time.
 - Below the rows the view has the element `agents.settings.login-page`, which holds the document region `login` and is hidden until `agents.settings.sign-in {url}` loads the sign-in address in it; while it is shown it fills the height of the view. The status `agents.settings.login-run` is `{id, url, page}` of the open run, with `url` `null` before the address comes and `page` the last state of the region `{url, title, loading, error}`, `null` before the region reports one, or `null` without a run. The end of the run hides the region and reads the login of the accounts again.
 - A row 새 계정 holds an identifier field and a cli field and the button 추가 (elements `agents.settings.account-id`, `agents.settings.account-cli` and `agents.settings.account-add`), which runs `agents.account.define {id, cli, args: [], env: []}`.

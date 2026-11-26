@@ -2,7 +2,7 @@
 
 [English](definitions.md)
 
-Agents plugin은 project data key 세 개를 workbench가 쓰는 저장 형식 `{format, value}`로 저장한다(`plugin.json`의 `data`, [project data](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#project-data)). `accounts`와 `definitions`는 format 1이고(생략 시 기본값), `groups`는 format 2다.
+Agents plugin은 data key 세 개를 workbench가 쓰는 저장 형식 `{format, value}`로 저장한다(`plugin.json`의 `data`). `accounts`는 plugin key다(`"scope": "plugin"`, [plugin data](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#plugin-data)). 계정은 모든 project와 project 없는 창에서 같은 사람의 login이기 때문이다. `definitions`와 `groups`는 project key다([project data](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#project-data)). 정의가 그 project의 작업 폴더를 가리키기 때문이다. `accounts`와 `definitions`는 format 1이고(생략 시 기본값), `groups`는 format 2다.
 
 ## Key
 
@@ -52,7 +52,7 @@ Clubhouse room은 두 key를 `runtime.data.get {key, plugin: "agents"}`(core F10
 
 계정과 그 login은 plugin의 settings view에서 관리한다. settings view는 `plugin.json` `settingsView` `{page: "ui/settings.html", regions: [{name: "login", kind: "document", input: "native"}]}`이고, core settings window의 plugin page가 그것을 보인다([settings views](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#settings-views)). 계정은 definition의 설정이 아니라 plugin의 설정이므로, plugin의 sidebar section과 대화상자는 계정을 정의하거나 login을 실행하지 않는다.
 
-- view는 창의 project에 저장된 계정을 식별자 순서로 나열하며, 행마다 식별자, cli, login을 보인다. login은 `로그인됨`(`expires`가 `null`이 아니면 login의 끝과 함께), `로그인 필요`, 또는 login `null`의 `-`다. 계정은 project data이므로, project가 없으면 view는 `프로젝트를 연 창에서 계정을 관리해요.`를 보이고 행을 보이지 않는다.
+- view는 project가 있든 없든 저장된 계정을 식별자 순서로 나열하며, 행마다 식별자, cli, login을 보인다. login은 `로그인됨`(`expires`가 `null`이 아니면 login의 끝과 함께), `로그인 필요`, 또는 login `null`의 `-`다.
 - login이 `false`인 각 행에는 버튼 로그인(element `agents.settings.login`)이 있고, 그 행의 계정으로 `agents.account.login {id}`를 실행한다. 실행이 열린 동안 그 행의 login 버튼 자리에 버튼 로그인 취소(element `agents.settings.login-cancel`)가 있어 `agents.account.login.cancel`을 실행하고, login은 한 번에 하나만 실행되므로 다른 login 버튼은 꺼진다.
 - 행 아래에 view는 element `agents.settings.login-page`를 둔다. 이 element는 document region `login`을 가지며, `agents.settings.sign-in {url}`이 sign-in 주소를 그 안에 불러올 때까지 숨는다. 보이는 동안 그것은 view의 높이를 채운다. status `agents.settings.login-run`은 열린 실행의 `{id, url, page}`이고, `url`은 주소가 오기 전 `null`, `page`는 region의 마지막 상태 `{url, title, loading, error}`이며 region이 보고하기 전 `null`이다. 실행이 없으면 status는 `null`이다. 실행이 끝나면 region을 숨기고 계정의 login을 다시 읽는다.
 - 행 새 계정은 식별자 필드, cli 필드, 버튼 추가(element `agents.settings.account-id`, `agents.settings.account-cli`, `agents.settings.account-add`)를 가지며, 버튼은 `agents.account.define {id, cli, args: [], env: []}`를 실행한다.

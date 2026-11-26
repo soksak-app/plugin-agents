@@ -111,7 +111,8 @@ test("plugin.json declares the setting terminalPlugin, a string of at most 64 ch
   });
 });
 
-test("plugin.json declares the project data keys groups of format 2, definitions and accounts, whose defaults are empty", () => {
+// accounts is a plugin key, the same in every project and in a window without a project (A60, docs/spec/definitions.md).
+test("plugin.json declares the project data keys groups of format 2 and definitions and the plugin key accounts, whose defaults are empty", () => {
   assert.deepEqual(manifest.data, {
     groups: { schema: { type: "object" }, default: {}, format: 2 },
     definitions: { schema: { type: "object" }, default: {} },
@@ -134,6 +135,7 @@ test("plugin.json declares the project data keys groups of format 2, definitions
         },
       },
       default: [],
+      scope: "plugin",
     },
   });
 });

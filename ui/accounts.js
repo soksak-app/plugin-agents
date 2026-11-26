@@ -1,4 +1,4 @@
-// The agent accounts of the project (A2, A36 in docs/features.md): one value per project under the key accounts (plugin.json data), a
+// The agent accounts (A2, A36, A60 in docs/features.md): one value for the plugin under the plugin key accounts (plugin.json data), a
 // list of {id, cli, args, env, home}. cli is the program name of the agent CLI, args its arguments as given, and env the names of the
 // environment variables that the program receives; no variable value is stored. home is null or {variable, folder}, the configuration
 // home in which the CLI keeps the login of the account (docs/spec/definitions.md#account-homes).
@@ -9,7 +9,7 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const MEMBERS = ["args", "cli", "env", "home", "id"];
 // The variable through which each agent CLI reads its configuration home, by the last path segment of cli.
 const HOME_VARIABLES = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" };
-const WHERE = "projects.json plugins.agents.accounts";
+const WHERE = "plugin-data.json plugins.agents.accounts";
 
 // Throws with the text of the rule when the value is not a list of accounts with the members id, cli, args and env, and no repeated
 // identifier. The error names the file and the key, so the person can find the stored value.

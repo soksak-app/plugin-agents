@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A60: 계정은 `plugin-data.json`의 plugin key `accounts`다. 그래서 settings view는 project가 있든 없든 창에서 계정을 나열하고 추가하고 로그인하며, 모든 project가 계정 목록 하나를 공유한다.
 - A62-1: 버전은 0.0.13이고, A61을 릴리즈한다.
 - A61: settings view는 root element 크기를 content로 정하고 `followSeatHeight()`로 내용 높이를 알린다. 그래서 plugin page의 seat는 계정 목록이 끝나는 곳에서 끝난다. region `login`은 보이는 동안 480 pixel 높이이고, plugin은 core 0.0.61를 요구한다.
 - A59-1: 버전은 0.0.12이고, A58을 릴리즈한다.
