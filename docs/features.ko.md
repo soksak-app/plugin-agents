@@ -1,7 +1,12 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
-- [~] A62 — P0, A61에 이어서: A61을 0.0.13으로 릴리즈한다. Remains: push와 release 실행.
+- [ ] A63 — P0, A61 다음: 계정은 claude나 codex를 쓴다. Input: settings view의 새 계정 행에 cli `Codex`. Behavior: view가 계정을 home 없이 저장해서, 그 행에는 `-`만 보이고 로그인 버튼도 이유도 없었다. Expected: 새 계정 행은 cli를 claude와 codex 중에서 고르고, `agents.account.define`은 마지막 경로 조각이 claude나 codex가 아닌 cli를 `account cli <cli> must be claude or codex`로 거부한다.
+- [ ] A64 — P0, A61 다음: codex의 sign-in page는 settings view에 보인다. Input: settings view에서 codex 계정의 로그인. Behavior: claude는 sign-in page를 region `login`에 보이는데, codex는 시스템 기본 브라우저에서 열었다. Expected: 두 CLI의 sign-in page가 모두 region `login`에 보이고, 시스템 브라우저는 열리지 않는다.
+- [ ] A65 — P0, A61 다음: claude와 codex 계정 행은 한 양식이다. Input: 로그인된 claude 계정과 codex 계정. Behavior: claude 행은 로그인 끝 시각을 보였고 codex 행은 `로그인됨`만 다른 정렬로 보였다. Expected: 각 행은 식별자, cli, 로그인 상태를 같은 열에 보이고, cli가 끝 시각을 알리면 그것도 보인다.
+- [ ] A66 — P0, A61 다음: settings view는 계정을 로그아웃하고 삭제한다. Input: settings view의 계정 행. Behavior: 행에 로그아웃 버튼과 삭제 버튼이 없다. Expected: 로그인된 행에는 버튼 로그아웃이 있어 home에서 그 cli의 문서화된 logout 명령을 실행하고, 모든 행에는 버튼 삭제가 있어 `agents.account.remove`를 실행한다.
+- [ ] A67 — P0, A61 다음: settings view는 계정 식별자를 바꾼다. Input: settings view의 계정 행. Behavior: 식별자를 바꿀 수 없다. Expected: 행은 `agents.account.rename {id, to}`로 식별자를 바꾸고, 그 명령은 계정의 home과 그 계정을 쓰는 각 정의의 계정을 옮긴다.
+- [~] A62 — P0, A60과 A61~A67 다음: A60과 A61~A67을 0.0.13으로 릴리즈한다. Remains: push와 release 실행.
   - [o] A62-1 — 버전 0.0.13을 선언해서 release 실행이 A61을 게시한다.
   - [ ] A62-2 — 후보를 push하고 release 실행이 success로 끝나는지 확인한다.
 - [o] A61 — P0, core F1213 다음: settings view는 seat 크기를 자기 content로 정한다. Input: settings window의 plugin page. Behavior: view는 view 높이만큼의 root element로 seat를 채우고 자기 content를 스스로 scroll했으므로, 짧은 account 목록은 그 아래에 빈 공간을 남겼다. Expected: view는 view bridge의 `followSeatHeight()`를 부르고, root element는 content의 높이를 가지며, region `login`은 보이는 동안 고정 높이를 가진다. Result: `test/settings-view.test.mjs`의 `the settings view reports its content height and sizes its root by its content`는 이전 page에서 실패했고 지금 통과한다. plugin은 core 0.0.61를 요구하고, plugin API를 `followSeatHeight()`가 있는 core commit에 고정한다. debug mygo application에서 page는 view를 내용 높이의 seat에 보이고, pane은 끝에서 움직이지 않는다.
