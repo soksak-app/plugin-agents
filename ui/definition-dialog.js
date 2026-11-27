@@ -10,6 +10,7 @@ import { KINDS, byName, parseAccounts } from "./accounts.js";
 import { parseDefinitions } from "./definition-records.js";
 import { definitionFormValues, definitionParams } from "./dialog-rules.js";
 import { changeDefinitionRecord, defineDefinitionRecord, newDefinitionId } from "./definition-commands.js";
+import { accountStatusError } from "./account-status.js";
 
 const DEFINE = "agents.definition.define";
 const CHANGE = "agents.definition.change";
@@ -91,6 +92,24 @@ async function showAccounts() {
   accountField.replaceChildren(...accounts.map((account) => new Option(`${account.name} (${KINDS[account.kind].label})`, account.id)));
 }
 
+// The status core.accounts (null until core publishes one) and the error that the dialog shows for the selected account (A43,
+// docs/spec/definitions.md#account-status-in-the-definition-dialog). The display holds the error while it shows one, so a repeated
+// publish with the same error writes nothing again to the application log.
+let accountStatus = null;
+let shownAccountError = null;
+function showAccountError() {
+  let text;
+  try {
+    text = accountStatusError(accountStatus, accountField.value);
+  } catch (error) {
+    text = error?.message ?? String(error);
+  }
+  if (text === shownAccountError) return;
+  shownAccountError = text;
+  message.textContent = text ?? "";
+  if (text !== null) reportError(WHERE, text);
+}
+
 // The command agents.dialog.cancel: closes the dialog without a change.
 async function cancel() {
   await bridge.runtime.dialog.close(null);
@@ -133,6 +152,9 @@ async function startForm() {
 
   // The accounts fill the account field. A stored definition fills every field from its record and its role in core.roles.
   await showAccounts();
+  // The status of core.accounts shows the error of the selected account; the select reads the held value at each change.
+  accountField.addEventListener("change", showAccountError);
+  bridge.runtime.status.watch("core.accounts", (value) => { accountStatus = value; showAccountError(); });
   if (editing) {
     const records = parseDefinitions((await bridge.runtime.data.get(DEFINITIONS)) ?? {});
     if (!Object.hasOwn(records, id)) throw new Error(`definition ${id} is not defined`);
@@ -147,6 +169,7 @@ async function startForm() {
     textField.value = values.text;
     koField.value = values.ko;
     filesField.value = values.files;
+    showAccountError();
   }
 }
 

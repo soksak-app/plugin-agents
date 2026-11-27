@@ -91,3 +91,11 @@ settings window의 agents plugin page는 core의 선언으로 계정을 보인�
 `agents.definition.change`는 `agents.definition.define`의 검사를 실행하고, 식별자가 그룹의 member이고 저장된 정의여야 한다고 요구한다. 같은 식별자로 `core.role.define`을 호출해 role을 다시 정의하며, 이름, 계정, 작업 폴더를 저장한다. record의 plugin, maker, launch는 그대로 둔다.
 
 command는 그것을 바인딩한 대화상자의 document에서 실행된다. 페이지는 자신이 등록한 command만 실행하기 때문이다. 대화상자와 섹션은 규칙을 `ui/definition-commands.js`에서 공유하며, 양식의 순수 규칙은 `ui/dialog-rules.js`에 있다.
+
+## 대화상자의 계정 상태
+
+계정 select는 core의 status `core.accounts`를 읽는다. 이는 plugin `agents`의 항목이다([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#accounts)). core가 계정의 status program을 실행하며, 마지막 실행이 실패한 계정은 `error`가 실패 텍스트로 설정된다. 로그인이 없으면 `login`은 `false`이고, 로그인이 없는 것은 오류가 아니다. 대화상자는 시작할 때와 select가 바뀔 때마다 상태를 읽으며, core가 보내는 상태의 각 발행 값을 유지한다.
+
+- 대화상자는 선택된 계정의 `error`를 거부를 보이는 error 표시, 즉 오류 표시 element에 보이며, 텍스트가 나타날 때 `runtime.error`로 기록한다. 표시는 현재 상태만 보여 준다. `error`가 `null`인 계정은 로그인이 없는 경우를 포함해 표시를 지우며, 선택된 계정이 상태에 없으면 아무것도 보이지 않는다.
+- `plugin`이 `agents`가 아닌 상태는 같은 표시에 `core.accounts status is for plugin <plugin>, not agents` 텍스트로 보인다.
+- 대화상자는 status program을 직접 실행하지 않으므로, 계정 상태가 바뀌는 시점은 core의 읽기가 정한다. 그 읽기는 plugin 페이지, 추가, 로그인, 로그아웃, 이름 변경, 창의 key window 전환이다([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#accounts)). 대화상자는 member를 시작하지 않으므로 member 시작 시점의 상태 읽기는 없다.

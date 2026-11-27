@@ -91,3 +91,11 @@ The definitions section, named `혼` (souls) in the sidebar, lists the groups wi
 `agents.definition.change` runs the checks of `agents.definition.define`, requires the identifier to be a member of the group and a stored definition, redefines the role with `core.role.define` under the same identifier, and stores the name, the account and the working folder. The plugin, the maker and the launch of the record stay as they are.
 
 The commands run in the document of the dialog that binds them, because a page runs only the commands it registers. The dialogs and the section share the rules in `ui/definition-commands.js`, and the pure rules of the forms are in `ui/dialog-rules.js`.
+
+## Account status in the definition dialog
+
+The account select reads the status `core.accounts` of core, the entries of the plugin `agents` ([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#accounts)). Core runs the status program of an account, and an account whose last run failed has `error` set to the text of the failure; `login` is `false` for a missing login, and a missing login is no error. The dialog reads the status at its start and at each change of the select, and it keeps the value of each publish of the status that core sends.
+
+- The dialog shows the `error` of the selected account in its error display, the element that shows a refusal, and writes it through `runtime.error` when the text appears. The display shows the current state only: an account whose `error` is `null`, a missing login included, clears the display, and a status that does not list the selected account shows nothing.
+- A status whose `plugin` is not `agents` is shown through the same display with the text `core.accounts status is for plugin <plugin>, not agents`.
+- The dialog does not run the status program itself, so the reads that core makes decide when an account's status changes: the plugin page, an add, a login, a logout, a rename and the key window ([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#accounts)). The dialog does not start a member, so no read of the status happens at a member start.
