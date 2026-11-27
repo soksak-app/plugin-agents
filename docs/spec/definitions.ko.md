@@ -80,7 +80,7 @@ settings window의 agents plugin page는 core의 선언으로 계정을 보인�
 
 사이드바에서 `혼`(souls)이라는 이름을 가진 정의 섹션은 그룹과 그 정의를 나열한다. 이 컨트롤들은 선언된 command를 실행하며, 그룹이나 정의를 추가하거나 바꾸는 양식은 window의 대화상자다(`plugin.json`의 `dialogs`, [dialogs](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#dialogs)).
 
-- 섹션은 아이콘 `plus`의 action `그룹 추가`를 선언하고, core는 그것을 섹션 머리 오른쪽 끝에 그린다. 이 action은 `agents.group.open`을 실행하며, 이 command는 대화상자 `group`을 연다. 그룹이 없는 동안 섹션은 맨 위에 `그룹이 없어요.`를 보인다.
+- 페이지는 아이콘 `plus`의 버튼 `그룹 추가`를 머리 오른쪽 끝에 design의 component로 그린다. 버튼은 element `agents.definitions.add-group`으로 등록되며, 이 element는 `agents.group.open`을 실행하고, 이 command는 대화상자 `group`을 연다. core가 섹션 action을 더 이상 그리지 않으므로 `plugin.json`은 `actions`를 선언하지 않는다([sidebar](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#sections)). 그룹이 없는 동안 섹션은 맨 위에 `그룹이 없어요.`를 보인다.
 - 그룹 대화상자에는 이름 필드와 추가 버튼이 있다. 이름 필드는 저장된 그룹 중에 `default`라는 이름의 그룹이 없으면 `default`를, 있으면 빈 값을 보인다. 이름 필드의 Enter와 추가 버튼은 `agents.group.add {name}`을 실행하고, 이 command는 `agents.group.create {name}`을 실행한 뒤 그룹의 식별자와 함께 대화상자를 닫는다. 그룹이 이미 가진 이름은 거부되며, 대화상자는 거부 문구를 보이고 아무것도 저장하지 않는다. 저장된 그룹이 추가되면 대화상자는 그룹의 식별자와 함께 닫힌다. 대화상자의 `agents.group.create`, `agents.definition.define`, `agents.definition.change`는 저장하고 호출자에게 식별자로 답하며 대화상자를 열어 둔다. 닫기는 대화상자를 기다리는 모든 호출을 `surface-closed`로 끝내기 때문이다. 대화상자는 add와 save command만 명시적으로 끝낸다.
 - 그룹 행 오른쪽 끝의 `+`(element `agents.definitions.add-definition`)는 `agents.definition.open {group}`을 실행하며, 이 command는 식별자 없이 대화상자 `definition`을 열어 그룹에 정의를 추가하게 한다.
 - 정의 행의 아이콘(element `agents.definitions.leader`)은 로봇 이모지나 그 program의 아이콘을 보이고, 그 group leader의 행에서는 별 이모지(U+2B50)를 보인다. 아이콘을 누르면 그 행의 group과 식별자로 `agents.group.leader {group, id}`가 실행되고 행은 선택되지 않는다. 그래서 다른 member의 아이콘을 누르면 별이 그 행으로 옮겨 간다.
