@@ -43,7 +43,7 @@ test("account-status of claude prints the login, its end and the windows of the 
   const reply = await run("account-status", ["claude", home], env);
   assert.equal(reply.code, 0, reply.stderr);
   assert.deepEqual(JSON.parse(reply.stdout), {
-    login: true, until: "2026-12-01T09:00:00.000Z", usage: [{ label: "5시간", used: 42, resets: new Date((now + HOUR) * 1000).toISOString() }],
+    login: true, source: null, until: "2026-12-01T09:00:00.000Z", usage: [{ label: "5시간", used: 42, resets: new Date((now + HOUR) * 1000).toISOString() }],
   });
   assert.deepEqual(calls(), [["claude", home, "auth", "status", "--json"]]);
 });
@@ -56,6 +56,35 @@ test("account-status of claude refuses a configuration folder other than the hom
   const contradicting = setup(t, { claude: `process.stdout.write(JSON.stringify({ loggedIn: true, configDirectory: process.env.CLAUDE_CONFIG_DIR, loginExpiresAt: null })); process.exit(1);` });
   assert.equal((await run("account-status", ["claude", contradicting.home], contradicting.env)).stderr,
     "account-status: claude auth status exited with 1 and loggedIn true\n");
+});
+
+// A42 (docs/spec/definitions.md#account-status): source names the authentication that covers the login of the home, or is null for
+// the subscription login. The source of claude is the apiKeySource of an api key and else the authMethod that claude reports.
+test("account-status of claude names the api key that covers the login, from apiKeySource", async (t) => {
+  const { home, env } = setup(t, {
+    claude: `process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: "api_key", apiKeySource: "ANTHROPIC_API_KEY", configDirectory: process.env.CLAUDE_CONFIG_DIR, loginExpiresAt: null })); process.exit(0);`,
+  });
+  const reply = await run("account-status", ["claude", home], env);
+  assert.equal(reply.code, 0, reply.stderr);
+  assert.deepEqual(JSON.parse(reply.stdout), { login: true, source: "ANTHROPIC_API_KEY", until: null, usage: [] });
+});
+
+test("account-status of claude names the authentication method that covers the login when it is not the subscription login", async (t) => {
+  const { home, env } = setup(t, {
+    claude: `process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: "oauth_token", configDirectory: process.env.CLAUDE_CONFIG_DIR, loginExpiresAt: null })); process.exit(0);`,
+  });
+  const reply = await run("account-status", ["claude", home], env);
+  assert.equal(reply.code, 0, reply.stderr);
+  assert.deepEqual(JSON.parse(reply.stdout), { login: true, source: "oauth_token", until: null, usage: [] });
+});
+
+test("account-status of claude refuses a status without authMethod, because it cannot tell the covering source", async (t) => {
+  const { home, env } = setup(t, {
+    claude: `process.stdout.write(JSON.stringify({ loggedIn: true, configDirectory: process.env.CLAUDE_CONFIG_DIR, loginExpiresAt: null })); process.exit(0);`,
+  });
+  const reply = await run("account-status", ["claude", home], env);
+  assert.equal(reply.code, 1);
+  assert.equal(reply.stderr, "account-status: claude auth status printed no authMethod\n");
 });
 
 test("account-status of codex reads the windows of account/rateLimits/read of the app server after initialize", async (t) => {
@@ -75,7 +104,7 @@ lines.on("line", (line) => {
 lines.on("close", () => process.exit(0));`));
   const reply = await run("account-status", ["codex", home], env);
   assert.equal(reply.code, 0, reply.stderr);
-  assert.deepEqual(JSON.parse(reply.stdout), { login: true, until: null, usage: [
+  assert.deepEqual(JSON.parse(reply.stdout), { login: true, source: null, until: null, usage: [
     { label: "5시간", used: 12, resets: new Date(1795700000 * 1000).toISOString() }, { label: "7일", used: 3, resets: null },
   ] });
   assert.deepEqual(calls(), [["codex", home, "login", "status"], ["codex", home, "app-server"]]);
@@ -85,7 +114,7 @@ lines.on("close", () => process.exit(0));`));
 test("account-status of a logged-out codex account prints no usage and starts no app server", async (t) => {
   const { home, env, calls } = setup(t, { codex: "process.exit(1);" });
   const reply = await run("account-status", ["codex", home], env);
-  assert.deepEqual(JSON.parse(reply.stdout), { login: false, until: null, usage: [] });
+  assert.deepEqual(JSON.parse(reply.stdout), { login: false, source: null, until: null, usage: [] });
   assert.deepEqual(calls(), [["codex", home, "login", "status"]]);
 });
 

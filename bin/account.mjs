@@ -40,12 +40,16 @@ export function runCli(kind, home, args, { input = null } = {}) {
   });
 }
 
-/** The login of a home: {login, until}; claude names its configuration folder, which must be the home. */
+/**
+ * The login of a home: {login, source, until}; claude names its configuration folder, which must be the home. source names the
+ * authentication that covers the login, or is null for the subscription login. codex names no covering authentication: its
+ * login status prints "Not logged in" with an OPENAI_API_KEY and no login, so its source is null.
+ */
 export async function loginOf(kind, home, run = runCli) {
   if (kind === "codex") {
     const reply = await run(kind, home, ["login", "status"]);
     if (reply.code !== 0 && reply.code !== 1) throw new Error(`codex login status exited with ${reply.code}: ${lastLine(reply.stderr)}`);
-    return { login: reply.code === 0, until: null };
+    return { login: reply.code === 0, source: null, until: null };
   }
   const reply = await run(kind, home, ["auth", "status", "--json"]);
   if (reply.code !== 0 && reply.code !== 1) throw new Error(`claude auth status exited with ${reply.code}: ${lastLine(reply.stderr)}`);
@@ -61,8 +65,19 @@ export async function loginOf(kind, home, run = runCli) {
   }
   if (status.loggedIn !== (reply.code === 0)) throw new Error(`claude auth status exited with ${reply.code} and loggedIn ${status.loggedIn}`);
   if (status.configDirectory !== home) throw new Error(`claude reports the configuration folder ${status.configDirectory}, not the home ${home}`);
+  if (typeof status.authMethod !== "string") throw new Error("claude auth status printed no authMethod");
   // default: a login without an end, such as one of an API key, states no loginExpiresAt.
-  return { login: status.loggedIn, until: status.loginExpiresAt ?? null };
+  return { login: status.loggedIn, source: claudeSource(status), until: status.loginExpiresAt ?? null };
+}
+
+// The source of a claude login (docs/spec/definitions.md#account-homes): null for the subscription login ("claude.ai") and for no login
+// ("none"); the apiKeySource of an api key, which names the variable or the key that claude reads; else the authMethod, such as
+// "oauth_token" or "third_party", which claude reports for the authentication that covers the login.
+function claudeSource(status) {
+  if (!status.loggedIn || status.authMethod === "claude.ai" || status.authMethod === "none") return null;
+  if (status.authMethod !== "api_key") return status.authMethod;
+  if (typeof status.apiKeySource !== "string" || status.apiKeySource === "") throw new Error("claude auth status printed no apiKeySource for an api_key login");
+  return status.apiKeySource;
 }
 
 /** The label of a window of minutes: whole hours below a day as <n>시간 and whole days as <n>일. */
@@ -157,12 +172,12 @@ export function claudeUsage(home, now = Date.now()) {
   return usage;
 }
 
-/** The status of a home, {login, until, usage}, as account-status prints it. */
+/** The status of a home, {login, source, until, usage}, as account-status prints it. */
 export async function statusOf(kind, home, { run = runCli, codexLimits = readCodexLimits, now = Date.now() } = {}) {
-  const { login, until } = await loginOf(kind, home, run);
-  if (!login) return { login, until, usage: [] };
+  const { login, source, until } = await loginOf(kind, home, run);
+  if (!login) return { login, source, until, usage: [] };
   const usage = kind === "codex" ? codexUsage(await codexLimits(home)) : claudeUsage(home, now);
-  return { login, until, usage };
+  return { login, source, until, usage };
 }
 
 /** Runs main and ends the process with its exit status; an error is printed on the error output as `<program>: <text>`. */
