@@ -50,6 +50,20 @@ A home receives the settings of the person, so a member does not ask what the pe
 
 A definition's program and arguments are not stored. A reader resolves them from its account and the stored `account-folder`: `program` is `env` and `args` is `["<variable>=<account-folder>/<id>", <kind>, ...]`, so the CLI starts in the home of the account and uses its login. A definition with `launch` adds the entries of `launch.env`, sorted by name, as `<name>=<value>` after the home variable, and appends `launch.args`. A definition whose account is not defined, or a resolution while `account-folder` is `null`, is refused, not resolved to a default.
 
+## Soul sessions
+
+The command `agents.session.start {group, definition?, project, message}` opens a session of a definition and sends `message` to it as its first input. It is exposed by the definitions section, because the owner of an owned session is the surface that opens it ([owned sessions](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#owned-sessions)). It answers `{session}`.
+
+- The target is `definition` when it is given, and the leader of `group` when it is absent. A `definition` that is not a member of `group` is refused with `role <id> is not a member of group <group>`. A `group` that is not stored is refused with `group <group> is not defined`. A group with no leader, which has no member, is refused with `group <group> has no leader`.
+- `project` names the project of the page that serves the command. A `project` other than that project is refused with `project <project> is not the project of this page`.
+- The target is resolved by [resolution](#resolution). Its `plugin` must be a plugin of the category `terminal` that core lists in the status `core.plugin-categories`; otherwise it is refused with `plugin <plugin> is not a terminal plugin`.
+- `message` is a text without CR or LF. A `message` with CR or LF is refused with `message must not contain CR or LF` before any session opens, because `core.session.submit` refuses it only after the session exists.
+- The command runs `core.session.open {plugin, params, size}` with `plugin` of the record, `params` `{program, args, role, directory}` of the resolution with `directory` set to the working folder `cwd` of the record, and `size` `{width, height, scale}` of the page: the inner width and height of the page and its device pixel ratio, each a positive number. Then it runs `core.session.submit {session, text: message}`. A refusal of the submit ends the session with `core.session.end` and fails the command with the text of the refusal and `session <id> ended`; when that `core.session.end` also fails, the command fails with the refusal, the text `core.session.end <id> failed` and its refusal, so no session stays open without its message.
+- `agents.session.end {session}` runs `core.session.end {session}` for a session that this page started. A `session` that this page did not start is refused with `session <id> was not started by agents`, and no session ends.
+- The status `agents.session.status` holds one entry `{session, state}` for each session that this page started, in the order of their start. `state` is `running` while `core.sessions` lists the session and `ended` once it no longer does, which is the case after the event `workbench.session.end` of the session. The value is `[]` while this page has started no session, and `null` until `core.sessions` has a value. A value of `core.sessions` that is neither `null` nor a list is reported to the error display, and the status keeps its last value.
+
+Reason: the owned session is the only session that core gives an identifier for the message, the end and the state, and the page that opens it is its owner, so the page holds the state of its own sessions.
+
 ## Refusals
 
 A reader refuses a stored value of another form with an error that names `agents project data`, the key and the rule: for example `agents project data definitions: definition <id> must have the members account, cwd, name, plugin and role, and maker with launch or neither`. No value is converted.

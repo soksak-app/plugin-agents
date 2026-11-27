@@ -50,6 +50,20 @@ home은 사람의 설정을 받아서, member가 사람이 이미 답한 것, �
 
 정의의 program과 인자는 저장하지 않는다. 읽는 쪽이 계정과 저장된 `account-folder`로 해석한다. `program`은 `env`이고 `args`는 `["<variable>=<account-folder>/<id>", <kind>, ...]`이므로, CLI는 계정의 home에서 시작해 그 login을 쓴다. `launch`가 있는 정의는 `launch.env`의 항목을 이름 순서대로 `<name>=<value>`로 home 변수 뒤에 더하고 `launch.args`를 뒤에 붙인다. 계정이 정의되지 않은 정의와 `account-folder`가 `null`인 동안의 해석은 기본값으로 해석하지 않고 거부한다.
 
+## Soul session
+
+명령 `agents.session.start {group, definition?, project, message}`은 정의의 session을 열고 `message`를 첫 입력으로 보낸다. 명령은 definitions 섹션이 노출하며, owned session의 owner는 여는 surface이기 때문이다([owned sessions](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#owned-sessions)). 응답은 `{session}`이다.
+
+- 대상은 `definition`이 주어지면 그 정의이고, 없으면 `group`의 leader다. `group`의 멤버가 아닌 `definition`은 `role <id> is not a member of group <group>`로 거부한다. 저장되지 않은 `group`은 `group <group> is not defined`로 거부한다. leader가 없는 group, 즉 멤버가 없는 group은 `group <group> has no leader`로 거부한다.
+- `project`는 명령을 처리하는 page의 project를 가리킨다. 그 project가 아닌 `project`는 `project <project> is not the project of this page`로 거부한다.
+- 대상은 [해석](#해석)으로 정한다. 정의의 `plugin`은 core가 상태 `core.plugin-categories`에 나열하는 category `terminal`의 plugin이어야 하며, 아니면 `plugin <plugin> is not a terminal plugin`으로 거부한다.
+- `message`는 CR이나 LF가 없는 텍스트다. CR이나 LF가 있는 `message`는 session이 열리기 전에 `message must not contain CR or LF`로 거부한다. `core.session.submit`은 session이 생긴 뒤에야 이를 거부하기 때문이다.
+- 명령은 `core.session.open {plugin, params, size}`를 실행한다. `plugin`은 정의의 값, `params`는 해석의 `{program, args, role, directory}`이며 `directory`는 정의의 작업 폴더 `cwd`다. `size`는 page의 `{width, height, scale}`로, page의 내부 너비와 높이 및 device pixel ratio이며 각각 양수다. 이어서 `core.session.submit {session, text: message}`를 실행한다. submit이 거부하면 `core.session.end`로 session을 끝내고, 명령은 거부 텍스트와 `session <id> ended`로 실패한다. `core.session.end`도 실패하면 거부 텍스트, `core.session.end <id> failed`와 그 거부를 담아 실패하므로 메시지 없이 열린 session이 남지 않는다.
+- `agents.session.end {session}`은 이 page가 연 session에 대해 `core.session.end {session}`을 실행한다. 이 page가 연 적이 없는 `session`은 `session <id> was not started by agents`로 거부하며, 어떤 session도 끝내지 않는다.
+- 상태 `agents.session.status`는 이 page가 연 session마다 `{session, state}` 항목 하나를 시작 순서대로 담는다. `state`는 `core.sessions`가 session을 나열하는 동안 `running`이고, 나열하지 않게 되면 `ended`다. 이는 session의 이벤트 `workbench.session.end` 뒤의 상태다. page가 session을 연 적이 없으면 값은 `[]`이고, `core.sessions`가 값을 갖기 전에는 `null`이다. `null`도 list도 아닌 `core.sessions`의 값은 error 표시에 보고하고, 상태는 마지막 값을 유지한다.
+
+이유: owned session만이 메시지, 종료, 상태에 쓰는 식별자를 core가 준다. session을 여는 page가 그 owner이므로 page가 자기 session의 상태를 가진다.
+
 ## 거부
 
 Reader는 다른 형식의 저장 값을 `agents project data`, key, 규칙을 담은 오류로 거부한다. 예를 들면 `agents project data definitions: definition <id> must have the members account, cwd, name, plugin and role, and maker with launch or neither`이다. 어떤 값도 변환하지 않는다.
