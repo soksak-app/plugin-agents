@@ -3,7 +3,7 @@
 // values are the expectations (docs/spec/definitions.md#resolution).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defineDefinition, definitionsUsingAccount, parseDefinitions, removeDefinition, resolveDefinition } from "../ui/definition-records.js";
+import { defineDefinition, definitionsUsingAccount, parseDefinitions, parseTerminalPlugin, removeDefinition, resolveDefinition } from "../ui/definition-records.js";
 
 const ACCOUNTS_FOLDER = "/config/plugin-data/agents/accounts";
 const ACCOUNTS = [{ id: "claude-main", name: "Work Claude", kind: "claude" }];
@@ -127,4 +127,14 @@ test("resolveDefinition adds the variables of the launch after the home variable
     ],
     role: "reviewer", cwd: "/work/project",
   });
+});
+
+// The value of the setting terminalPlugin names the terminal plugin of a new definition (A71). Core gives the value of a setting of
+// the type plugin, or no value while none is stored and the window has several terminal plugins; no value is refused, never replaced.
+test("parseTerminalPlugin returns the stored terminal plugin and refuses a missing or empty value", () => {
+  assert.equal(parseTerminalPlugin("terminal"), "terminal");
+  assert.equal(parseTerminalPlugin("terminal-b"), "terminal-b");
+  assert.throws(() => parseTerminalPlugin(undefined), { message: "setting terminalPlugin names no terminal plugin; choose one in the settings tab" });
+  assert.throws(() => parseTerminalPlugin(""), { message: "setting terminalPlugin names no terminal plugin; choose one in the settings tab" });
+  assert.throws(() => parseTerminalPlugin(null), { message: "setting terminalPlugin names no terminal plugin; choose one in the settings tab" });
 });

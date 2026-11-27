@@ -11,7 +11,7 @@ const manifest = JSON.parse(read("plugin.json"));
 const pkg = JSON.parse(read("package.json"));
 
 // The members that the manifest of this plugin declares. A member that core lists later is added here with its test.
-const DECLARED_MEMBERS = ["id", "name", "description", "sections", "dialogs", "settings", "extends", "data", "accounts", "programs", "exposes"];
+const DECLARED_MEMBERS = ["id", "name", "description", "sections", "dialogs", "requires", "settings", "extends", "data", "accounts", "programs", "exposes"];
 
 test("plugin.json declares only the members of this skeleton, which include accounts and no settingsView", () => {
   assert.deepEqual(Object.keys(manifest).sort(), [...DECLARED_MEMBERS].sort());
@@ -94,15 +94,21 @@ test("plugin.json declares no surface, host page, state module or contribution y
 });
 
 // The project data of the definitions section: the groups, one value per key (docs/spec/plugins.md#project-data, A4).
-// The setting that names the plugin of each definition (A5): a string declared in settings, never a literal in the code.
-test("plugin.json declares the setting terminalPlugin, a string of at most 64 characters with the default terminal", () => {
+// The plugin requires a terminal plugin by its category (A71, core docs/spec/plugins.md#plugin-categories).
+test("plugin.json requires the plugin category terminal and no other category", () => {
+  assert.deepEqual(manifest.requires, ["terminal"]);
+  assert.equal(manifest.categories, undefined, "plugin.json declares categories");
+});
+
+// The setting that names the plugin of each definition (A5, A71): a choice among the terminal plugins of core, with no default
+// (docs/spec/plugins.md#plugin-categories).
+test("plugin.json declares the setting terminalPlugin as a plugin of the category terminal, with no default", () => {
   assert.deepEqual(manifest.settings, {
     terminalPlugin: {
+      type: "plugin",
+      category: "terminal",
       label: "터미널 플러그인",
-      description: "에이전트 정의가 세션을 여는 터미널 플러그인의 식별자. 새 정의는 이 값을 plugin으로 저장한다.",
-      type: "string",
-      default: "terminal",
-      maxLength: 64,
+      description: "에이전트 정의가 세션을 여는 터미널 플러그인. 새 정의는 이 값을 plugin으로 저장한다.",
     },
   });
 });

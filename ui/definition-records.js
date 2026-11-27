@@ -13,6 +13,13 @@ const WHERE = "projects.json plugins.agents.definitions";
 const PLUGIN_ID = /^[a-z][a-z0-9-]{0,39}$/;
 const MEMBERS = ["account", "cwd", "name", "plugin", "role"];
 const OPTIONAL_MEMBERS = ["maker", "launch"];
+
+// The terminal plugin of a new definition: the value of the setting terminalPlugin, a plugin of the category terminal that core gives
+// (docs/spec/definitions.md#terminal-plugin). A missing or empty value is refused, because no default names a plugin.
+export function parseTerminalPlugin(value) {
+  if (typeof value !== "string" || value === "") throw new Error("setting terminalPlugin names no terminal plugin; choose one in the settings tab");
+  return value;
+}
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const NAME_MAX = 40;
 

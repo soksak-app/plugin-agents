@@ -29,13 +29,13 @@
     "group": { "page": "ui/group-dialog.html" },
     "definition": { "page": "ui/definition-dialog.html" }
   },
+  "requires": ["terminal"],
   "settings": {
     "terminalPlugin": {
       "label": "터미널 플러그인",
-      "description": "에이전트 정의가 세션을 여는 터미널 플러그인의 식별자. 새 정의는 이 값을 plugin으로 저장한다.",
-      "type": "string",
-      "default": "terminal",
-      "maxLength": 64
+      "description": "에이전트 정의가 세션을 여는 터미널 플러그인. 새 정의는 이 값을 plugin으로 저장한다.",
+      "type": "plugin",
+      "category": "terminal"
     }
   },
   "extends": {

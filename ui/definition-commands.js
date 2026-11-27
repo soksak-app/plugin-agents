@@ -4,7 +4,7 @@
 // definition-records.js and roles.js. The accounts are created, logged in to and removed by core (core.accounts.*), not here.
 import { createGroup, parseGroups } from "./groups.js";
 import { parseAccounts } from "./accounts.js";
-import { defineDefinition, parseDefinitions } from "./definition-records.js";
+import { defineDefinition, parseDefinitions, parseTerminalPlugin } from "./definition-records.js";
 import { addMember, parseFiles } from "./roles.js";
 
 const GROUPS = "groups";
@@ -18,8 +18,7 @@ export const newDefinitionId = () => newId("d");
 // The plugin that runs a definition's session: the value of the setting terminalPlugin, read at the time of the definition.
 export async function terminalPlugin(api) {
   const settings = await api.settings.read();
-  if (typeof settings?.terminalPlugin !== "string") throw new Error("the setting terminalPlugin is not a text");
-  return settings.terminalPlugin;
+  return parseTerminalPlugin(settings?.terminalPlugin);
 }
 
 // The command agents.group.create {name}: adds an empty group to the stored groups and returns its identifier.
