@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A79: The plugin API pin is the first core commit whose manifest validator accepts the fields `accounts` and `requires` that `plugin.json` declares, so the manifest test passes.
 - A78: `make check-app` installs the maker fixture, agents, terminal and its sidecar through sok into a disposable configuration directory, then runs the window check `e2e/maker-listing.test.mjs`, which reads the status `agents.groups` of the sections in the project window; the check has not yet run in the built application.
 - A77: Each section of the plugin publishes the status `agents.groups` with the maker groups it last read or stored, as the sorted identifiers, or `null` before its first read.
 - A73: The plugin data key is `account-folder` in `plugin.json`, in every reader and writer, and in the messages of the plugin; the test `plugin.json passes validateManifest of core with the data key account-folder` fails with `invalid data key accountFolder` before the rename and passes after it.

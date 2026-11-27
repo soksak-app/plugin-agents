@@ -18,8 +18,8 @@ importers:
         specifier: https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz
         version: https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz
       '@soksak/plugin-api':
-        specifier: git+https://github.com/soksak-app/core.git#9283f34dd1e6d9ee1ac007fc4f1216cd62485894&path:/packages/plugin-api
-        version: https://codeload.github.com/soksak-app/core/tar.gz/9283f34dd1e6d9ee1ac007fc4f1216cd62485894#path:/packages/plugin-api
+        specifier: git+https://github.com/soksak-app/core.git#a70074424f72589dc574f9fc65bb343e8db1c489&path:/packages/plugin-api
+        version: https://codeload.github.com/soksak-app/core/tar.gz/a70074424f72589dc574f9fc65bb343e8db1c489#path:/packages/plugin-api
       '@soksak/window-check':
         specifier: https://github.com/soksak-app/core/releases/download/v0.0.60/soksak-window-check-0.0.60.tgz
         version: https://github.com/soksak-app/core/releases/download/v0.0.60/soksak-window-check-0.0.60.tgz
@@ -381,8 +381,8 @@ packages:
     version: 0.0.14
     hasBin: true
 
-  '@soksak/plugin-api@https://codeload.github.com/soksak-app/core/tar.gz/9283f34dd1e6d9ee1ac007fc4f1216cd62485894#path:/packages/plugin-api':
-    resolution: {gitHosted: true, integrity: sha512-8o+oxG8FEIFsjDH5yYCFkUTobV9RInTfCjG8OqGzA6ikGKQHSPk92Js6wlZQkRNLk0eeUvD9pcG/t10K34KgLg==, path: /packages/plugin-api, tarball: https://codeload.github.com/soksak-app/core/tar.gz/9283f34dd1e6d9ee1ac007fc4f1216cd62485894}
+  '@soksak/plugin-api@https://codeload.github.com/soksak-app/core/tar.gz/a70074424f72589dc574f9fc65bb343e8db1c489#path:/packages/plugin-api':
+    resolution: {gitHosted: true, integrity: sha512-/16SgSn25ka+bVo4rYAA/crmYzOjeONJ1ZNPs9czES44c/uOBh3FO6i9Pq1Xy4cORFd51wRCnwV+5lxLvmYk8g==, path: /packages/plugin-api, tarball: https://codeload.github.com/soksak-app/core/tar.gz/a70074424f72589dc574f9fc65bb343e8db1c489}
     version: 0.0.61
     peerDependencies:
       jsdom: ^30.0.1
@@ -679,7 +679,7 @@ snapshots:
       ajv: 8.20.0
       smol-toml: 1.9.1
 
-  '@soksak/plugin-api@https://codeload.github.com/soksak-app/core/tar.gz/9283f34dd1e6d9ee1ac007fc4f1216cd62485894#path:/packages/plugin-api':
+  '@soksak/plugin-api@https://codeload.github.com/soksak-app/core/tar.gz/a70074424f72589dc574f9fc65bb343e8db1c489#path:/packages/plugin-api':
     dependencies:
       es-module-lexer: 3.0.5
 
