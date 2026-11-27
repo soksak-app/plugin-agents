@@ -95,9 +95,9 @@
 - [o] A51 — P0: A50을 0.0.8로 release한다. package는 0.0.8을 선언하고 release run이 시작에 실패한 definition dialog의 닫기를 게시한다.
 - [o] A52 — P1: 정의 섹션은 사이드바에서 `혼`(souls)이라는 이름을 갖고, definition dialog와 definitions page의 제목은 `혼`이다.
 - [o] A53 — P0: A52를 0.0.9로 release한다. package는 0.0.9를 선언하고 release run이 the section name of A52를 게시한다.
-- [ ] A41 — P1, A36 다음: 계정을 지울 때 home을 지우기 전에 그 home에서 CLI의 문서화된 logout 명령을 실행하고, logout이 실패하면 home을 남기고 오류를 보인다.
+- [!] A41 — P1, A36 다음: 계정을 지울 때 home을 지우기 전에 그 home에서 CLI의 문서화된 logout 명령을 실행하고, logout이 실패하면 home을 남기고 오류를 보인다. Held: 삭제 경로는 core의 것이다. Cause: core.accounts.remove가 logout program을 실행하지 않는다. Retry when: core F1301이 [o]가 될 때.
 - [ ] A42 — P1, A39 다음: 환경의 인증 변수가 우선해서 home의 login 방식이 그 home의 구독 login이 아니면, 다른 인증이 계정을 덮고 있다고 보인다. plugin은 그 변수를 지우거나 바꾸지 않는다.
-- [ ] A43 — P1, A39 다음: 계정 select는 읽을 수 없는 login(status program이 실패했거나 끝나지 않음)과 login 없음을 나누고, 계정을 고를 때, member가 시작할 때, login이 끝날 때 status를 읽는다.
+- [!] A43 — P1, A39 다음: 계정 select는 읽을 수 없는 login(status program이 실패했거나 끝나지 않음)과 login 없음을 나누고, 계정을 고를 때, member가 시작할 때, login이 끝날 때 status를 읽는다. Held: 계정 select의 design에는 로그인됨과 로그인 안 됨만 있고, 읽지 못한 로그인의 텍스트가 없다. Cause: status program이 실패하거나 끝나지 않았을 때의 상태를 select가 design으로 표시하지 않아, 표시는 사람에게 묻는 design 질문이다. Retry when: design이 읽지 못한 로그인의 텍스트를 정할 때.
 - [ ] A44 — P2, A43 다음: status가 login의 끝을 알려 주는 계정은 그 끝을 미리 보이고, login의 끝을 알리는 event가 없으므로 그 시각의 timer 하나가 status를 다시 읽는다.
 - [ ] A45 — P1, A36 다음: home은 member가 시작할 때마다 사람의 문서화된 설정을 받는다. 기본 home의 문서화된 설정 파일과 폴더를 인증 키 없이 복사하고, 원본에서 바뀐 키만 home의 키를 바꾸며, home의 memory 파일은 사람 파일의 import 한 줄이다. 기본 home에는 아무것도 쓰지 않고 link도 만들지 않는다.
 - [ ] A46 — P2, A36 다음: codex home은 member가 시작하기 전에 설정 파일의 문서화된 trust 키로 member 작업 폴더의 trust를 받는다.
