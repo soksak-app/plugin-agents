@@ -30,8 +30,12 @@ export function launchArguments(args, kind, { acceptAll, agent, resume, isolatio
   return [...launched, ...accept, ...(agent === undefined ? [] : ["--agent", agent]), ...resume];
 }
 
-// Checks the options of a launch: each value that is given must have its form; an absent option has its default.
-function launchOptions({ acceptAll, agent, resume, isolation }) {
+// Checks the options of a launch: each value that is given must have its form; an absent option has its default. A folder is absolute
+// when it starts at the root of a POSIX path or at a drive letter of a Windows path.
+function launchOptions({ acceptAll, agent, resume, isolation, directory }) {
+  if (directory !== undefined && (typeof directory !== "string" || !/^(\/|[A-Za-z]:[\\/])/.test(directory))) {
+    throw new Error("directory must be an absolute folder");
+  }
   if (acceptAll !== undefined && typeof acceptAll !== "boolean") throw new Error("acceptAll must be a boolean");
   if (agent !== undefined && (typeof agent !== "string" || agent === "")) throw new Error("agent must be a non-empty text");
   if (resume !== undefined && (!Array.isArray(resume) || !resume.every((one) => typeof one === "string"))) {
@@ -47,16 +51,18 @@ function launchOptions({ acceptAll, agent, resume, isolation }) {
  * plugins of core.plugin-categories and the project of the page. Refuses what resolveSoulTarget refuses, a project other than the page's,
  * and a plugin that is not a terminal plugin.
  */
-export function launchDefinition(data, { group, definition, project, acceptAll, agent, resume, isolation }) {
+export function launchDefinition(data, { group, definition, project, acceptAll, agent, resume, isolation, directory }) {
   const id = resolveSoulTarget(data.groups, group, definition);
   if (project !== data.project) throw new Error(`project ${project} is not the project of this page`);
-  const options = launchOptions({ acceptAll, agent, resume, isolation });
+  const options = launchOptions({ acceptAll, agent, resume, isolation, directory });
   if (!Array.isArray(data.terminals)) throw new Error("core.plugin-categories has no terminal list");
   const target = resolveDefinition(data.definitions, data.accounts, data.accountFolder, id);
   if (!data.terminals.includes(target.plugin)) throw new Error(`plugin ${target.plugin} is not a terminal plugin`);
   const kind = data.accounts.find((entry) => entry.id === target.account).kind;
   const args = launchArguments(target.args, kind, options);
-  return { plugin: target.plugin, params: { program: target.program, args, role: target.role, directory: target.cwd }, cwd: target.cwd };
+  // The folder of the session: directory when the caller gives one, else the working folder of the definition.
+  const folder = directory === undefined ? target.cwd : directory;
+  return { plugin: target.plugin, params: { program: target.program, args, role: target.role, directory: folder }, cwd: folder };
 }
 
 /**

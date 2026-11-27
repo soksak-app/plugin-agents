@@ -210,3 +210,23 @@ test("agents.definition.launch adds the isolation arguments of claude only when 
 test("agents.definition.launch refuses an isolation that is not a boolean", async () => {
   await assert.rejects(async () => launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project", isolation: "yes" }), /isolation must be a boolean/);
 });
+
+// A82-2 (docs/spec/definitions.md#soul-sessions): directory, an absolute folder, replaces the working folder of the definition in the
+// session parameters and in cwd; without it the working folder of the definition is used.
+test("agents.definition.launch takes directory as the working folder of the session in params and cwd", async () => {
+  const launch = await launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project", directory: "/work/member-tree" });
+  assert.equal(launch.params.directory, "/work/member-tree");
+  assert.equal(launch.cwd, "/work/member-tree");
+});
+
+test("agents.definition.launch without directory keeps the working folder of the definition", async () => {
+  const launch = await launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project" });
+  assert.equal(launch.params.directory, "/work/project");
+  assert.equal(launch.cwd, "/work/project");
+});
+
+test("agents.definition.launch refuses a directory that is not an absolute folder", async () => {
+  for (const directory of ["work/member-tree", "", 7]) {
+    await assert.rejects(async () => launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project", directory }), /directory must be an absolute folder/);
+  }
+});
