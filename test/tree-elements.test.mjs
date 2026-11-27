@@ -30,3 +30,19 @@ test("the rows, the leader icons and the add buttons of the definitions tree reg
   assert.deepEqual(calls.filter((call) => call[0] === "register"), names.map((name) => ["register", "element", name]));
   assert.deepEqual(errors, []);
 });
+
+// The sections draw their trees through createTreeView, which registers the names that its elements option lists. A section page cannot
+// be imported in a test (it reads its window at load), so its source names the elements of its tree (A76, A80).
+for (const [page, row, elements] of [
+  ["definitions.js", '"agents.definitions.row"', "[ROW, LEADER_ICON, ADD_DEFINITION]"],
+  ["running-view.js", '"agents.running.row"', "[ROW]"],
+]) {
+  test(`${page} passes its row element to createTreeView as elements, so the rows register`, () => {
+    const source = readFileSync(new URL(`../ui/${page}`, import.meta.url), "utf8");
+    const start = source.indexOf("createTreeView(list, {");
+    assert.notEqual(start, -1, `${page} calls createTreeView(list, {`);
+    const call = source.slice(start, source.indexOf("\n});", start));
+    assert.ok(call.includes(`elements: ${elements},`), `${page}: the createTreeView call lists elements ${elements}`);
+    assert.ok(source.includes(`const ROW = ${row};`), `${page} names its row element ${row}`);
+  });
+}

@@ -14,6 +14,8 @@ import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
 const SELECT = "agents.running.select";
 const SHOW = "agents.session.show";
+// The element of the rows of the running tree, declared in plugin.json under exposes.element (A80).
+const ROW = "agents.running.row";
 
 // Errors that occur before the bridge exists wait in losses and are written to the application log once it does.
 const losses = [];
@@ -44,13 +46,14 @@ let activity = {};
 // agents.session.show for a session that no tab shows.
 const view = createTreeView(list, {
   exposure,
-  rowOf: (node) => ({ name: "agents.running.row", ...(node.kind === "tab"
+  rowOf: (node) => ({ name: ROW, ...(node.kind === "tab"
     ? { command: SELECT, params: { tab: node.id } } : { command: SHOW, params: { session: node.id } }) }),
   picked: () => {},
   // The end of a row shows the program state of the CLI, idle, working or blocked, and nothing when the CLI reports none.
   detail: (node) => node.program?.state ?? null,
   // A row of a known agent CLI shows the icon of its program (A32).
   icon: (node) => iconProgram(node.name, Object.keys(AGENT_ICON_SYMBOLS)),
+  elements: [ROW],
   failed: (error) => reportError("agents.running", `row: ${error?.message ?? error}`),
 });
 

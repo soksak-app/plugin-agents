@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A80: 실행 중 agents tree의 행이 `createTreeView`의 `elements` 옵션을 통해 `registerTreeElements`로 element `agents.running.row`를 exposure에 등록한다. 렌더링된 tree는 application에서 아직 확인하지 않았다.
 - A76: 정의 tree의 행, leader 아이콘과 추가 버튼이 `registerTreeElements`로 element `agents.definitions.row`, `agents.definitions.leader`, `agents.definitions.add-definition`을 exposure에 등록하여 `has not registered element`(1002)를 더는 답하지 않는다. 렌더링된 tree는 application에서 아직 확인하지 않았다.
 - A79: plugin API pin을 `plugin.json`이 선언하는 `accounts`와 `requires` 필드를 받는 첫 core commit으로 고정하며, manifest test가 통과한다.
 - A78: `make check-app`이 maker fixture, agents, terminal과 sidecar를 sok으로 disposable configuration directory에 설치한 뒤 window check `e2e/maker-listing.test.mjs`를 실행한다. 이 check는 project window에서 section의 status `agents.groups`를 읽는다. built application에서는 아직 실행하지 않았다.
