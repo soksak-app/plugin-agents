@@ -108,14 +108,12 @@ test("plugin.json requires the plugin category terminal and no other category", 
 // The setting that names the plugin of each definition (A5, A71): a choice among the terminal plugins of core, with no default
 // (docs/spec/plugins.md#plugin-categories).
 test("plugin.json declares the setting terminalPlugin as a plugin of the category terminal, with no default", () => {
-  assert.deepEqual(manifest.settings, {
-    terminalPlugin: {
-      type: "plugin",
-      category: "terminal",
-      label: "터미널 플러그인",
-      description: "에이전트 정의가 세션을 여는 터미널 플러그인. 새 정의는 이 값을 plugin으로 저장한다.",
-    },
-  });
+  const items = manifest.settings.flatMap((page) => page.sections.flatMap((section) => section.items));
+  assert.equal(items.length, 1);
+  assert.deepEqual({ component: items[0].component, key: items[0].key, category: items[0].category, default: items[0].default },
+    { component: "Select", key: "terminalPlugin", category: "terminal", default: undefined });
+  assert.equal(items[0].label, "터미널 플러그인");
+  assert.equal(items[0].description, "에이전트 정의가 세션을 여는 터미널 플러그인. 새 정의는 이 값을 plugin으로 저장한다.");
 });
 
 // accounts is a plugin key, the same in every project and in a window without a project (A60, docs/spec/definitions.md#keys).

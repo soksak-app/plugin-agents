@@ -27,14 +27,28 @@
     "definition": { "page": "ui/definition-dialog.html" }
   },
   "requires": ["terminal"],
-  "settings": {
-    "terminalPlugin": {
-      "label": "터미널 플러그인",
-      "description": "에이전트 정의가 세션을 여는 터미널 플러그인. 새 정의는 이 값을 plugin으로 저장한다.",
-      "type": "plugin",
-      "category": "terminal"
+  "settings": [
+    {
+      "id": "agents",
+      "label": "에이전트",
+      "description": "에이전트 정의가 세션을 여는 플러그인을 정한다.",
+      "sections": [
+        {
+          "id": "terminal",
+          "label": "터미널",
+          "items": [
+            {
+              "component": "Select",
+              "label": "터미널 플러그인",
+              "description": "에이전트 정의가 세션을 여는 터미널 플러그인. 새 정의는 이 값을 plugin으로 저장한다.",
+              "key": "terminalPlugin",
+              "category": "terminal"
+            }
+          ]
+        }
+      ]
     }
-  },
+  ],
   "extends": {
     "makers": {
       "version": "0.0.1",

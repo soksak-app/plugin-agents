@@ -12,6 +12,7 @@
 - A74: agents가 명령 `agents.session.start`, `agents.session.end`와 status `agents.session.status`를 선언한다. `agents.session.start {group, definition?, project, message}`는 정의 또는 group의 leader의 owned session을 열고 `message`를 첫 입력으로 보내며, `agents.session.status`는 page가 시작한 각 session의 `running` 또는 `ended`를 담는다.
 - A80: 실행 중 agents tree의 행이 `createTreeView`의 `elements` 옵션을 통해 `registerTreeElements`로 element `agents.running.row`를 exposure에 등록한다. 렌더링된 tree는 application에서 아직 확인하지 않았다.
 - A76: 정의 tree의 행, leader 아이콘과 추가 버튼이 `registerTreeElements`로 element `agents.definitions.row`, `agents.definitions.leader`, `agents.definitions.add-definition`을 exposure에 등록하여 `has not registered element`(1002)를 더는 답하지 않는다. 렌더링된 tree는 application에서 아직 확인하지 않았다.
+- A83: `plugin.json`의 settings는 section과 item을 가진 page 선언이다 (core F1250). item `terminalPlugin`은 plugin 카테고리 `terminal`의 `Select`이며, 저장 key는 그대로다.
 - A79: plugin API pin을 `plugin.json`이 선언하는 `accounts`와 `requires` 필드를 받는 첫 core commit으로 고정하며, manifest test가 통과한다.
 - A78: `make check-app`이 maker fixture, agents, terminal과 sidecar를 sok으로 disposable configuration directory에 설치한 뒤 window check `e2e/maker-listing.test.mjs`를 실행한다. 이 check는 project window에서 section의 status `agents.groups`를 읽는다. built application에서는 아직 실행하지 않았다.
 - A77: plugin의 각 section이 마지막으로 읽거나 저장한 maker group을 정렬한 identifier로 status `agents.groups`에 발행하며, 첫 읽기 전에는 `null`이다.
