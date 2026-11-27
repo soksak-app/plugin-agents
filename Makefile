@@ -1,5 +1,5 @@
 # agents plugin repository 의 test, check 와 pack(docs/features.md). pack 은 pnpm pack 으로 release 를 쓴다.
-.PHONY: install test check pack check-push install-hooks
+.PHONY: install test check check-app pack check-push install-hooks
 
 # test 는 이 plugin 의 테스트만 실행한다. exposure port 테스트는 development dependency @soksak/plugin-api 의 createExpose 를 import 한다.
 # The installation stage (core docs/spec/plugins.md#repositories): it installs the locked dependencies; the tests, checks and packs consume them without installing.
@@ -15,6 +15,12 @@ test:
 check:
 	pnpm exec sok-check docs
 	pnpm exec sok-check commands
+
+# check-app runs the window checks of e2e against the application built with this plugin. Each check opens the application with a
+# disposable configuration directory, which must hold the plugins agents, terminal and the maker fixture installed through sok before the
+# application starts (A78). The checks run only locally, because they need the application.
+check-app:
+	node --test --test-timeout=300000 e2e/
 
 pack: check
 	@test -n "$(OUT)" || { echo "make pack OUT=<folder>" >&2; exit 2; }
