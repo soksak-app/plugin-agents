@@ -264,6 +264,7 @@ test("package.json declares the core range of the plugin, the files of its relea
     "sok-agents-account-status": "bin/account-status.mjs",
     "sok-agents-account-login": "bin/account-login.mjs",
     "sok-agents-account-logout": "bin/account-logout.mjs",
+    "sok-agents-home-prepare": "bin/home-prepare.mjs",
     "sok-agents-statusline": "bin/statusline.mjs",
   });
   for (const file of Object.values(pkg.bin)) assert.ok(exists(file), `${file} does not exist`);
@@ -283,9 +284,10 @@ test("plugin.json declares the statuses agents.groups and agents.session.status,
   });
 });
 
-// The programs of the account homes (docs/spec/definitions.md#account-homes): the person home and the three programs of the accounts.
+// The programs of the account homes (docs/spec/definitions.md#account-homes): the person home and the three programs of the accounts, and
+// home-prepare, which a member start runs for the home of its account (docs/spec/definitions.md#home-preparation).
 // Each program takes the kind and the home of the account, and each argument is a pattern that keeps the home in the accounts folder.
-test("plugin.json declares the programs person-home, account-status, account-login and account-logout, whose arguments stay in the account homes", () => {
+test("plugin.json declares the programs person-home, account-status, account-login, account-logout and home-prepare, whose arguments stay in the account homes", () => {
   const kind = { pattern: "(claude|codex)" };
   const home = { pattern: "/.+/accounts/[a-z][a-z0-9-]{0,39}" };
   assert.deepEqual(manifest.programs, {
@@ -293,8 +295,9 @@ test("plugin.json declares the programs person-home, account-status, account-log
     "account-status": { program: "plugin:bin/account-status.mjs", args: [kind, home] },
     "account-login": { program: "plugin:bin/account-login.mjs", args: [kind, home] },
     "account-logout": { program: "plugin:bin/account-logout.mjs", args: [kind, home] },
+    "home-prepare": { program: "plugin:bin/home-prepare.mjs", args: [kind, home] },
   });
-  for (const name of ["account-status", "account-login", "account-logout"]) {
+  for (const name of ["account-status", "account-login", "account-logout", "home-prepare"]) {
     const program = manifest.programs[name].program.slice("plugin:".length);
     assert.ok(exists(program), `${program} does not exist`);
     const [kindArg, homeArg] = manifest.programs[name].args.map((arg) => new RegExp(`^(?:${arg.pattern})$`));

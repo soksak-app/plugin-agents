@@ -65,7 +65,8 @@
     "person-home": { "program": "/usr/bin/printenv", "args": ["HOME"] },
     "account-status": { "program": "plugin:bin/account-status.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }] },
     "account-login": { "program": "plugin:bin/account-login.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }] },
-    "account-logout": { "program": "plugin:bin/account-logout.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }] }
+    "account-logout": { "program": "plugin:bin/account-logout.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }] },
+    "home-prepare": { "program": "plugin:bin/home-prepare.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }] }
   },
   "exposes": {
     "status": [

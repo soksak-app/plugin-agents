@@ -28,6 +28,8 @@ const DATA = {
   terminals: ["terminal"],
   project: "/work/project",
   size: SIZE,
+  // The preparation of the home that each start runs before its session opens (docs/spec/definitions.md#home-preparation).
+  prepare: async () => {},
 };
 
 // A call function that records each core command and answers with reply(name, params).
@@ -229,4 +231,21 @@ test("agents.definition.launch refuses a directory that is not an absolute folde
   for (const directory of ["work/member-tree", "", 7]) {
     await assert.rejects(async () => launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project", directory }), /directory must be an absolute folder/);
   }
+});
+
+// A45 (docs/spec/definitions.md#home-preparation): the launch of a definition prepares the home of its account before it answers, and a
+// failed preparation refuses the start, so no session opens with a home that the person's settings did not reach.
+test("agents.definition.launch prepares the home of the account of the definition before it answers", async () => {
+  const prepared = [];
+  await launchDefinition({ ...DATA, prepare: async (kind, home) => { prepared.push([kind, home]); } },
+    { group: "alpha", definition: "reviewer", project: "/work/project" });
+  assert.deepEqual(prepared, [["claude", `${ACCOUNT_FOLDER}/claude-main`]]);
+});
+
+test("agents.session.start refuses the start, with the text of the preparation, when the home cannot be prepared, and opens no session", async () => {
+  const { call, calls } = recorder(opened());
+  const failing = { ...DATA, prepare: async () => { throw new Error("home-prepare exited with 1: HOME is not an absolute folder"); } };
+  await assert.rejects(startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start" }, failing),
+    /home-prepare exited with 1: HOME is not an absolute folder/);
+  assert.deepEqual(calls, []);
 });

@@ -46,6 +46,17 @@ home은 shared settings로 plugin의 status line `plugin:bin/statusline.mjs`를 
 
 home은 사람의 설정을 받아서, member가 사람이 이미 답한 것, 예를 들어 권한을 우회하는 mode의 경고를 다시 묻지 않는다. `account-login`은 사람의 설정 파일 `$HOME/.claude/settings.json`의 key를 `<home>/settings.json`으로 복사한다. 인증 key(`apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `forceLoginMethod`, `forceLoginOrgUUID`)와, 이름에 `KEY`, `TOKEN`, `SECRET`, `PASSWORD`가 들어간 `env`의 각 변수는 제외한다. home의 `statusLine`은 plugin의 status line이다. 복사한 값은 `<home>/soksak-shared-settings.json`에 보관하고, 사람의 값이 보관된 값과 다를 때만 home의 key를 바꾼다. 그래서 home 안에서 한 변경은 사람이 그 key를 바꿀 때까지 남는다. 사람이 지운 key는 home이 아직 보관된 값을 가질 때 home에서 지운다. 각 파일은 mode `0600`의 새 파일로 쓰고 경로 위로 이름을 바꾸며, `$HOME/.claude`에는 아무것도 쓰지 않고 link를 만들지 않는다. `codex`의 home은 설정을 받지 않는다. 사람의 설정 파일이 없으면 빈 설정이며, JSON object가 아닌 파일은 `account-login: <path> is not a JSON object`로 거부한다.
 
+## Home 준비
+
+member를 시작할 때마다 계정 home을 session을 열기 전에 준비한다. 정의의 launch는 선언된 program `home-prepare <kind> <home>`(`bin/home-prepare.mjs`)을 실행하며, program이 0이 아닌 값으로 끝나면 그 오류 text와 함께 시작을 거부하므로 session은 열리지 않는다. `claude`이면 program은 다음을 한다.
+
+- [계정 home](#계정-home)이 정한 대로 home의 공유 설정을 쓴다.
+- 사람의 `.claude` folder 아래 `agents`, `commands`, `skills` folder의 각 file을 내용이 다르면 home의 같은 상대 경로에 복사한다. 복사한 경로는 home의 `soksak-copied-files.json`에 적는다.
+- 이전 시작이 복사했고 사람에게 더는 없는 file을 지운다. 지운 뒤 빈 folder도 지운다. member가 스스로 만든 file은 목록에 없으므로 지우지 않는다.
+- 사람에게 그 file이 있고 내용이 다르면 home의 `CLAUDE.md`를 한 줄 `@<사람의 home>/.claude/CLAUDE.md`로 쓴다. 그래서 사람의 instruction을 참조로 가져온다. 사람에게 그 file이 없으면 home의 `CLAUDE.md`가 정확히 그 줄만 가질 때 지운다. 다른 내용이면 그대로 두고 program 출력에 보고한다.
+
+program은 복사한 folder 아래의 symbolic link를 그 경로와 함께 거부하고, 사람의 folder에는 아무것도 쓰지 않으며 link를 만들지 않는다. `codex`이면 program은 아무것도 바꾸지 않는다.
+
 ## 해석
 
 정의의 program과 인자는 저장하지 않는다. 읽는 쪽이 계정과 저장된 `account-folder`로 해석한다. `program`은 `env`이고 `args`는 `["<variable>=<account-folder>/<id>", <kind>, ...]`이므로, CLI는 계정의 home에서 시작해 그 login을 쓴다. `launch`가 있는 정의는 `launch.env`의 항목을 이름 순서대로 `<name>=<value>`로 home 변수 뒤에 더하고 `launch.args`를 뒤에 붙인다. 계정이 정의되지 않은 정의와 `account-folder`가 `null`인 동안의 해석은 기본값으로 해석하지 않고 거부한다.
@@ -61,7 +72,7 @@ home은 사람의 설정을 받아서, member가 사람이 이미 답한 것, �
 - `acceptAll`은 boolean, `agent`는 빈 값이 아닌 텍스트, `resume`은 텍스트의 list다. 다른 값은 session이 열리기 전에 `<name> must be <form>`으로 거부한다. form은 이 목록의 형식이다.
 - session의 인자는 해석의 `args`에 다음을 차례로 더한 것이다. `acceptAll`이 `true`이면 종류의 accept-all 플래그로, `claude`는 `--dangerously-skip-permissions`, `codex`는 `--yolo`이며 인자에 이미 있으면 더하지 않는다(`codex`는 `--dangerously-bypass-approvals-and-sandbox`도 이미 있는 것으로 본다). `agent`가 주어지면 `--agent <agent>`, 마지막으로 `resume`의 텍스트들이다. start는 격리 인자를 더하지 않는다. 격리 인자는 `isolation`이 `true`인 `agents.definition.launch`에서만 온다.
 - 명령은 `core.session.open {plugin, params, size}`를 실행한다. `plugin`은 정의의 값, `params`는 해석의 `{program, args, role, directory}`이며 `args`는 위의 인자를 담고 `directory`는 정의의 작업 폴더 `cwd`다. `size`는 page의 `{width, height, scale}`로, page의 내부 너비와 높이 및 device pixel ratio이며 각각 양수다. `message`가 주어지면 이어서 `core.session.submit {session, text: message}`를 실행한다. submit이 거부하면 `core.session.end`로 session을 끝내고, 명령은 거부 텍스트와 `session <id> ended`로 실패한다. `core.session.end`도 실패하면 거부 텍스트, `core.session.end <id> failed`와 그 거부를 담아 실패하므로 메시지 없이 열린 session이 남지 않는다.
-- 명령 `agents.definition.launch {group, definition?, project, acceptAll?, agent?, resume?, isolation?}`은 session을 열지 않고 정의의 session 인자를 해석해 `{plugin, params, cwd}`를 답한다. `plugin`은 정의의 값, `params`는 `{program, args, role, directory}`이며 `args`는 start의 인자를 담고, `cwd`는 작업 폴더다. 옵션과 `project`, terminal plugin의 검사는 `agents.session.start`와 같다. `isolation`이 주어지면 boolean이며 다른 값은 `isolation must be a boolean`으로 거부한다. `directory`가 주어지면 session의 절대 폴더다. `params.directory`와 `cwd`에서 정의의 작업 폴더를 대신하며, 절대 폴더가 아닌 값은 `directory must be an absolute folder`로 거부한다. `true`이면 `claude`의 격리 인자 `--setting-sources project,local`과 `--settings {"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}`를 더하며, 이 인자는 사용자 설정, 사용자 지침, 사용자 범위 MCP 서버를 읽지 않고 도구의 shell을 bash로 둔다. 자기 session을 열고 그 정책을 적용하는 호출자, 예컨대 room만 `isolation`을 넘긴다.
+- 명령 `agents.definition.launch {group, definition?, project, acceptAll?, agent?, resume?, isolation?}`은 정의 계정의 home을 준비한([home 준비](#home-준비)) 다음 session을 열지 않고 정의의 session 인자를 해석해 `{plugin, params, cwd}`를 답한다. `plugin`은 정의의 값, `params`는 `{program, args, role, directory}`이며 `args`는 start의 인자를 담고, `cwd`는 작업 폴더다. 옵션과 `project`, terminal plugin의 검사는 `agents.session.start`와 같다. `isolation`이 주어지면 boolean이며 다른 값은 `isolation must be a boolean`으로 거부한다. `directory`가 주어지면 session의 절대 폴더다. `params.directory`와 `cwd`에서 정의의 작업 폴더를 대신하며, 절대 폴더가 아닌 값은 `directory must be an absolute folder`로 거부한다. `true`이면 `claude`의 격리 인자 `--setting-sources project,local`과 `--settings {"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}`를 더하며, 이 인자는 사용자 설정, 사용자 지침, 사용자 범위 MCP 서버를 읽지 않고 도구의 shell을 bash로 둔다. 자기 session을 열고 그 정책을 적용하는 호출자, 예컨대 room만 `isolation`을 넘긴다.
 - `agents.session.end {session}`은 이 page가 연 session에 대해 `core.session.end {session}`을 실행한다. 이 page가 연 적이 없는 `session`은 `session <id> was not started by agents`로 거부하며, 어떤 session도 끝내지 않는다.
 - 상태 `agents.session.status`는 이 page가 연 session마다 `{session, state}` 항목 하나를 시작 순서대로 담는다. `state`는 `core.sessions`가 session을 나열하는 동안 `running`이고, 나열하지 않게 되면 `ended`다. 이는 session의 이벤트 `workbench.session.end` 뒤의 상태다. page가 session을 연 적이 없으면 값은 `[]`이고, `core.sessions`가 값을 갖기 전에는 `null`이다. `null`도 list도 아닌 `core.sessions`의 값은 error 표시에 보고하고, 상태는 마지막 값을 유지한다.
 

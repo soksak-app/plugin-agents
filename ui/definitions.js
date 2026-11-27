@@ -159,9 +159,17 @@ const sessionListeners = new Set();
 const sessionValue = () => (openSessions === null ? null : sessionStatus(started, openSessions));
 const publishSessions = () => { for (const listener of sessionListeners) listener(sessionValue()); };
 
+// Runs the declared program home-prepare for the home of an account before a member starts, so the home receives the current settings,
+// folders and instructions of the person (docs/spec/definitions.md#home-preparation). A non-zero exit is refused with its error text.
+async function prepareHome(kind, home) {
+  const reply = await bridge.runtime.program.run("home-prepare", [kind, home]);
+  if (reply.code !== 0) throw new Error(`home-prepare exited with ${reply.code}: ${reply.stderr.trim()}`);
+}
+
 // The stored values that a session starts from, without the page size.
 async function soulData() {
   return {
+    prepare: prepareHome,
     groups: (await bridge.runtime.data.get(KEY)) ?? {},
     definitions: (await bridge.runtime.data.get(DEFINITIONS)) ?? {},
     accounts: (await bridge.runtime.data.get("accounts")) ?? [],

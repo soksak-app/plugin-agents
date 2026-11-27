@@ -51,15 +51,18 @@ function launchOptions({ acceptAll, agent, resume, isolation, directory }) {
  * plugins of core.plugin-categories and the project of the page. Refuses what resolveSoulTarget refuses, a project other than the page's,
  * and a plugin that is not a terminal plugin.
  */
-export function launchDefinition(data, { group, definition, project, acceptAll, agent, resume, isolation, directory }) {
+export async function launchDefinition(data, { group, definition, project, acceptAll, agent, resume, isolation, directory }) {
   const id = resolveSoulTarget(data.groups, group, definition);
   if (project !== data.project) throw new Error(`project ${project} is not the project of this page`);
   const options = launchOptions({ acceptAll, agent, resume, isolation, directory });
   if (!Array.isArray(data.terminals)) throw new Error("core.plugin-categories has no terminal list");
   const target = resolveDefinition(data.definitions, data.accounts, data.accountFolder, id);
   if (!data.terminals.includes(target.plugin)) throw new Error(`plugin ${target.plugin} is not a terminal plugin`);
-  const kind = data.accounts.find((entry) => entry.id === target.account).kind;
-  const args = launchArguments(target.args, kind, options);
+  const account = data.accounts.find((entry) => entry.id === target.account);
+  // The home of the account receives the current settings, folders and instructions of the person before the session opens
+  // (docs/spec/definitions.md#home-preparation).
+  await data.prepare(account.kind, `${data.accountFolder}/${account.id}`);
+  const args = launchArguments(target.args, account.kind, options);
   // The folder of the session: directory when the caller gives one, else the working folder of the definition.
   const folder = directory === undefined ? target.cwd : directory;
   return { plugin: target.plugin, params: { program: target.program, args, role: target.role, directory: folder }, cwd: folder };
@@ -86,7 +89,7 @@ export function resolveSoulTarget(groupsValue, group, definition) {
  * core refuses after the session opened ends that session, and the command fails with the refusal text.
  */
 export async function startSoulSession(call, { group, definition, project, message, acceptAll, agent, resume }, data) {
-  const launch = launchDefinition(data, { group, definition, project, acceptAll, agent, resume });
+  const launch = await launchDefinition(data, { group, definition, project, acceptAll, agent, resume });
   if (message !== undefined && typeof message !== "string") throw new Error("message must be a text");
   if (typeof message === "string" && LINE_BREAK.test(message)) throw new Error("message must not contain CR or LF");
   const { width, height, scale } = data.size;
