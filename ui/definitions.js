@@ -23,6 +23,10 @@ const OPEN_GROUP = "agents.group.open";
 const OPEN_DEFINITION = "agents.definition.open";
 const KEY = "groups";
 const DEFINITIONS = "definitions";
+// The elements of the rows of the definitions tree, declared in plugin.json under exposes.element (A76).
+const ROW = "agents.definitions.row";
+const LEADER_ICON = "agents.definitions.leader";
+const ADD_DEFINITION = "agents.definitions.add-definition";
 
 // Errors that occur before the bridge exists wait in losses and are written to the application log once it does.
 const losses = [];
@@ -54,17 +58,18 @@ let roles = null;
 let tree = null;
 const treeView = () => tree ??= createTreeView(list, {
   exposure,
-  rowOf: () => ({ name: "agents.definitions.row", command: null, params: null }),
+  rowOf: () => ({ name: ROW, command: null, params: null }),
   picked: () => {},
   detail: ({ member }) => (member.defined ? null : "정의되지 않음"),
   // The star marks the leader of the group, and a press on the icon of a row makes its member the leader (docs/spec/definitions.md#leader).
   icon: definitionIcon,
-  iconAction: ({ group, member }) => ({ name: "agents.definitions.leader", title: "리더로 정하기", command: LEADER, params: { group, id: member.id } }),
+  iconAction: ({ group, member }) => ({ name: LEADER_ICON, title: "리더로 정하기", command: LEADER, params: { group, id: member.id } }),
   // The + at the right end of a group row opens the dialog that adds a definition to the group; a double click on a definition row opens
   // the dialog of that definition.
-  folderAction: ({ group }) => ({ name: "agents.definitions.add-definition", label: "+", title: "정의 추가", command: OPEN_DEFINITION, params: { group } }),
+  folderAction: ({ group }) => ({ name: ADD_DEFINITION, label: "+", title: "정의 추가", command: OPEN_DEFINITION, params: { group } }),
   activate: { command: OPEN_DEFINITION, params: ({ group, member }) => ({ group, id: member.id }) },
   menu: (value) => definitionMenu(value),
+  elements: [ROW, LEADER_ICON, ADD_DEFINITION],
   failed: (error) => reportError("agents.definitions", `row: ${error?.message ?? error}`),
 });
 

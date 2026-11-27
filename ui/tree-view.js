@@ -3,6 +3,7 @@
 // so the view marks each drawn row with its command when the root changes, and the binder delegates the presses in that root.
 import { FileTree, themeToTreeStyles } from "./vendor/trees.js";
 import { treePaths } from "./tree-paths.js";
+import { registerTreeElements } from "./tree-elements.js";
 import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
 // The rows have the values of the files tree (the files plugin, ui/tree.js): the 12px text and the 20px row of the sidebar list, the
@@ -71,9 +72,10 @@ function themeStyles() {
  * folderAction(value) is the {name, label, title, command, params} of the control at the right end of a folder that carries a value: the
  * label is its text, its element name marks it, and a press runs the command; null for no control. activate is null or {command,
  * params(value)}: a double click on a row runs the command through the binder with the params of the row value, and a row whose params
- * are null runs nothing. Both read the values that treePaths keeps.
+ * are null runs nothing. Both read the values that treePaths keeps. elements lists the element names that the section declares for the rows,
+ * the icons and the folder controls; each is registered with the binder (tree-elements.js), and it must be the name that the rows carry.
  */
-export function createTreeView(holder, { exposure, rowOf, picked, detail, menu = () => [], icon = () => null, iconAction = () => null, folderAction = () => null, activate = null, failed }) {
+export function createTreeView(holder, { exposure, rowOf, picked, detail, menu = () => [], icon = () => null, iconAction = () => null, folderAction = () => null, activate = null, elements = [], failed }) {
   let items = new Map();
   let folders = new Map();
   let syncing = false;
@@ -132,6 +134,7 @@ export function createTreeView(holder, { exposure, rowOf, picked, detail, menu =
   tree.render({ containerWrapper: holder });
   const root = tree.getFileTreeContainer()?.shadowRoot;
   if (!root) throw new Error("the tree library draws no shadow root for its rows");
+  registerTreeElements(exposure, root, elements, failed);
   // The control of a folder is the text of its decoration, a span that the press runs. The library toggles a folder on a click of its row,
   // so the control is bound with stop and the click ends at the control. The library reuses a span for another row, so each span is bound
   // once and reads the action of its current row at the press; a span of a row without a control runs nothing.

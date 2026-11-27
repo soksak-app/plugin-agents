@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A76: The rows, the leader icons and the add buttons of the definitions tree register their elements `agents.definitions.row`, `agents.definitions.leader` and `agents.definitions.add-definition` with the exposure through `registerTreeElements`, so they no longer answer `has not registered element` (1002); the rendered tree is not yet checked in the application.
 - A79: The plugin API pin is the first core commit whose manifest validator accepts the fields `accounts` and `requires` that `plugin.json` declares, so the manifest test passes.
 - A78: `make check-app` installs the maker fixture, agents, terminal and its sidecar through sok into a disposable configuration directory, then runs the window check `e2e/maker-listing.test.mjs`, which reads the status `agents.groups` of the sections in the project window; the check has not yet run in the built application.
 - A77: Each section of the plugin publishes the status `agents.groups` with the maker groups it last read or stored, as the sorted identifiers, or `null` before its first read.
