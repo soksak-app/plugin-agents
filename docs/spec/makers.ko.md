@@ -28,7 +28,7 @@ Group을 기여하는 maker plugin은 moai(`.moai/`, claude 전용, agent마다 
 
 ## 목록
 
-연결된 maker group을 정의 section의 view가 읽으면(load 시와 status `core.contributions`가 바뀔 때마다), 사용자 동작 없이 그 group의 기록을 저장하고 role을 정의한다. 목록은 파일을 쓰지 않는다. 목록은 먼저 group object를 검사한 뒤 다음 값을 계획하며, 검사가 하나라도 실패하면 어떤 값도 저장하기 전에 그 group의 목록을 규칙의 문장과 함께 거부한다.
+연결된 maker group을 plugin의 page가 읽으면(load 시와 status `core.contributions`가 바뀔 때마다), 사용자 동작 없이 그 group의 기록을 저장하고 role을 정의한다. 창이 시작하는 plugin의 page는 모두 목록을 실행한다. 실행 중인 에이전트 section과 정의 section이 해당하므로, 프로젝트의 저장된 group은 사이드바가 보여 주는 section에 따라 달라지지 않는다. 목록은 파일을 쓰지 않는다. 목록은 먼저 group object를 검사한 뒤 다음 값을 계획하며, 검사가 하나라도 실패하면 어떤 값도 저장하기 전에 그 group의 목록을 규칙의 문장과 함께 거부한다.
 
 1. 각 agent는 정의 식별자 `<group id>-<slug>`를 얻는다. Slug는 agent `name`을 소문자로 바꾸고, `a-z`와 `0-9` 밖의 문자가 연속한 부분을 `-` 하나로 바꾸고, 양 끝의 `-`를 뗀 뒤, 전체 식별자를 64자로 자른 값이다. 빈 slug이거나 group 안에서 식별자가 겹치면 목록을 거부하고 agent 이름을 밝힌다.
 2. Agent의 계정은 이름 순서로 처음인, `kind`가 agent의 `cli`와 같은 계정이다. 없으면 목록이 [definitions](definitions.ko.md#목록이-만든-계정)가 정한 대로 만든다.
@@ -38,6 +38,8 @@ Group을 기여하는 maker plugin은 moai(`.moai/`, claude 전용, agent마다 
 6. 각 agent의 role은 `core.role.define {id, text, ko, files}`로 정의한다. `id`는 식별자이고, `files`는 agent 파일의 절대 경로 `<maker folder>/<path>`를 담으며, `text`와 `ko`는 각각 그 파일을 밝히는 한 줄이다.
 
 `definitions`, `groups` key는 각각 값이 바뀔 때만 저장하고, role은 저장한 뒤에 정의한다. 같은 group을 두 번 목록에 올리면 아무것도 저장하지 않으며, 사람이 더한 정의나 member는 남는다. 갱신된 maker의 folder처럼 설치 folder가 새로 바뀌면 launch와 role 파일이 바뀌고, 다음 목록이 그것을 저장한다.
+
+한 프로젝트의 목록은 plugin의 page와 창을 가로질러 한 번에 하나씩 실행한다. 각 목록은 저장된 값을 읽기 시작할 때부터 마지막 쓰기까지, 계정 생성을 포함해 Web Lock `agents.listing:<project root>`를 가진다. Lock은 `navigator.locks.request`로 요청하며, 요청 순서대로 허가되므로 다른 목록이 lock을 가진 동안 시작한 목록은 기다리고, lock을 허가받은 뒤에야 저장된 값을 읽는다. 실패한 목록은 lock을 놓고 오류를 알린다. 같은 목록의 뒤에 오는 group은 계속 실행한다.
 
 ```json group-schema
 {

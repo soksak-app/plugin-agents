@@ -28,7 +28,7 @@ The maker plugins that contribute groups are moai (`.moai/`, claude only, one po
 
 ## Listing
 
-When the definitions section reads a connected maker group, on load and on each change of the status `core.contributions`, it stores the records of the group and defines its roles without any user action. The listing writes no file. It checks the group object first, then plans the following values, and refuses the listing of that group with the text of the rule when a check fails, before any value is stored:
+When a page of the plugin reads a connected maker group, on load and on each change of the status `core.contributions`, it stores the records of the group and defines its roles without any user action. Every page that a window starts runs the listing: the running agents section and the definitions section, so the stored groups of a project do not depend on the sections that the sidebars show. The listing writes no file. It checks the group object first, then plans the following values, and refuses the listing of that group with the text of the rule when a check fails, before any value is stored:
 
 1. Each agent gets the definition identifier `<group id>-<slug>`. The slug is the agent `name` in lower case, with every run of characters outside `a-z` and `0-9` replaced by one `-`, the `-` at both ends removed, and the whole identifier cut to 64 characters. An empty slug, or an identifier that repeats within the group, refuses the listing and names the agent.
 2. The account of an agent is the first account, in the order of the names, whose `kind` equals the agent `cli`. When none exists, the listing creates it as defined in [definitions](definitions.md#accounts-created-by-a-listing).
@@ -38,6 +38,8 @@ When the definitions section reads a connected maker group, on load and on each 
 6. The role of each agent is defined with `core.role.define {id, text, ko, files}`: `id` is the identifier, `files` holds the absolute path of the agent file, `<maker folder>/<path>`, and `text` and `ko` each name that file in one line.
 
 Each of the keys `definitions` and `groups` is stored only when its value changes, and the roles are defined after the stored values. A second listing of an equal group stores nothing, and a definition or a member that the person added stays. A new installed folder, such as the folder of an updated maker, changes the launch and the role files, which the next listing stores.
+
+The listings of one project run one at a time across the pages and windows of the plugin. Each listing holds the Web Lock `agents.listing:<project root>`, requested with `navigator.locks.request`, from the start of its reads of the stored values to the last write, including the creation of accounts. The locks are granted in the order of the requests, so a listing that starts while another holds the lock waits for it, and it reads the stored values only after the lock is granted. A listing that fails releases the lock and reports its error; the groups that follow in the same listing still run.
 
 ```json group-schema
 {

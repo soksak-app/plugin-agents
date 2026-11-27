@@ -4,6 +4,7 @@
 import { createExpose } from "@soksak/plugin-api";
 import { createViewBridge } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
+import { createMakerListing } from "./maker-listing.js";
 import { runningTree } from "./running.js";
 import { showSession } from "./sessions.js";
 import { iconProgram, runningNodes } from "./tree-paths.js";
@@ -90,3 +91,6 @@ await Promise.all([
 bridge.runtime.status.watch("core.grid", (value) => { grid = value; render(); });
 bridge.runtime.status.watch("core.activity", (value) => { activity = value?.tabs ?? {}; render(); });
 bridge.runtime.status.watch("core.sessions", (value) => { sessions = value; render(); });
+// Every page of the plugin that a window starts lists the connected maker groups (docs/spec/makers.md#listing), so the groups do not depend on
+// the sections that the sidebars show.
+await createMakerListing({ bridge, reportError, dataFolder: start.dataFolder, root: start.project.root }).start();
