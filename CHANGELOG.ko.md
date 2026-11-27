@@ -2,7 +2,7 @@
 
 [English](CHANGELOG.md)
 
-- A78: `make check-app`이 window check `e2e/maker-listing.test.mjs`를 실행한다. 이 check는 project window와 그 project의 두 번째 window에서 section의 status `agents.groups`를 읽는다. built application에서는 아직 실행하지 않았다.
+- A78: `make check-app`이 maker fixture, agents, terminal과 sidecar를 sok으로 disposable configuration directory에 설치한 뒤 window check `e2e/maker-listing.test.mjs`를 실행한다. 이 check는 project window에서 section의 status `agents.groups`를 읽는다. built application에서는 아직 실행하지 않았다.
 - A77: plugin의 각 section이 마지막으로 읽거나 저장한 maker group을 정렬한 identifier로 status `agents.groups`에 발행하며, 첫 읽기 전에는 `null`이다.
 - A73: plugin data key를 `plugin.json`과 모든 reader·writer, plugin의 메시지에서 `account-folder`로 바꿨다. test `plugin.json passes validateManifest of core with the data key account-folder`는 rename 전에 `invalid data key accountFolder`로 실패하고 rename 후 통과한다.
 - A72: 창이 시작한 plugin의 모든 page가 maker group을 나열하므로 definitions section이 없는 창도 maker group을 저장한다. 한 project의 나열은 Web Lock agents.listing:<project root>로 하나씩 실행된다.

@@ -1,0 +1,9 @@
+{
+  "id": "maker-fixture",
+  "name": "Maker fixture",
+  "description": "A maker plugin of the agents window check, which contributes the maker group fixture.",
+  "dependencies": { "@soksak/plugin-agents": "^0.0.13" },
+  "contributes": {
+    "agents.makers": [{ "range": "^0.0.13", "module": "maker.js", "id": "fixture", "name": "Fixture" }]
+  }
+}

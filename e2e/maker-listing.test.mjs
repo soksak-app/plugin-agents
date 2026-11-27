@@ -1,7 +1,7 @@
-// The window check of the maker group listing (A72, A77, docs/spec/makers.md#status): in a project window, the running agents section and
-// the definitions section of the card sidebar publish the status agents.groups with the maker group of the fixture, and so does the
-// same card sidebar in a second window of that project. The check runs against a disposable configuration directory whose installed
-// plugins are agents, terminal and the maker fixture, installed through sok before the application starts (Makefile target check-app).
+// The window check of the maker group listing (A72, A77, docs/spec/makers.md#status): in the project window, the running agents section
+// and the definitions section of the card sidebar publish the status agents.groups with the maker group of the fixture. A project is shown
+// in one window (docs/spec/plugins.md#sections), so the check does not open a second window of the project. The check runs against the
+// disposable configuration directory that make check-app fills through sok before the application starts.
 // Every wait ends on a status, and no timer judges the check.
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -15,7 +15,7 @@ import { cardSidebar, fresh } from "@soksak/window-check/start.mjs";
 const PLUGIN = "agents";
 const SECTIONS = ["agents.running", "agents.definitions"];
 const STATUS = "agents.groups";
-// The group id of the maker fixture that the disposable configuration installs (the maker plugin of the fixture contributes it).
+// The group id of the maker fixture (e2e/fixtures/maker/maker.js) that make check-app installs.
 const MAKER_GROUP = "fixture";
 const LIMIT = 300000;
 
@@ -34,7 +34,7 @@ function groupsOf(window, surface, section) {
 }
 
 for (const app of Object.values(APPS)) {
-  test(`${app.name}: the sections of agents publish the maker group of the fixture in a project window and in a second window of it`, { timeout: LIMIT }, async (t) => {
+  test(`${app.name}: the sections of agents publish the maker group of the fixture in the project window`, { timeout: LIMIT }, async (t) => {
     const s = await open(t, app);
     await fresh(s, {});
 
@@ -69,20 +69,6 @@ for (const app of Object.values(APPS)) {
     for (const section of SECTIONS) {
       const surface = await sectionSurface(first, sidebar, section);
       await groupsOf(first, surface, section);
-    }
-
-    // A second window of the same project reads the stored groups again, and its sections publish the same group.
-    await s.run("core.window.new", {});
-    const secondWindow = (await s.windows(3, "the second window did not open")).find((w) => w.window !== s.window && w.window !== projectWindow).window;
-    const second = s.on(secondWindow);
-    await second.run("core.project.open", { root, color: "#7db4ff" });
-    const secondFocused = (await second.get("core.grid")).cards.find((card) => card.focused);
-    assert.ok(secondFocused, "the second window has no focused card");
-    await second.run("core.card.add-tab", { card: secondFocused.id, plugin: PLUGIN });
-    const [secondSidebar] = await cardSidebar(second, { plugin: PLUGIN, sections: SECTIONS });
-    for (const section of SECTIONS) {
-      const surface = await sectionSurface(second, secondSidebar, section);
-      await groupsOf(second, surface, section);
     }
   });
 }

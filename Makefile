@@ -16,11 +16,15 @@ check:
 	pnpm exec sok-check docs
 	pnpm exec sok-check commands
 
-# check-app runs the window checks of e2e against the application built with this plugin. Each check opens the application with a
-# disposable configuration directory, which must hold the plugins agents, terminal and the maker fixture installed through sok before the
-# application starts (A78). The checks run only locally, because they need the application.
+# check-app runs the window checks of e2e against the application. It first installs the plugins of the checks into a disposable
+# configuration directory through sok: the maker fixture of e2e/fixtures/maker, agents from AGENTS_RELEASE (`make pack OUT=<folder>`),
+# terminal from TERMINAL_RELEASE and its sidecar from SIDECAR_RELEASE (A78). SOK is the sok of the application bundle, which is built
+# with this plugin. The checks run only locally, because they need the application.
+CHECK_WORK ?= $(TMPDIR)/soksak-agents-check
 check-app:
-	node --test --test-timeout=300000 e2e/
+	@test -n "$(SOK)" -a -n "$(AGENTS_RELEASE)" -a -n "$(TERMINAL_RELEASE)" -a -n "$(SIDECAR_RELEASE)" || { echo "make check-app SOK=<sok> AGENTS_RELEASE=<tgz> TERMINAL_RELEASE=<tgz> SIDECAR_RELEASE=<tgz>" >&2; exit 2; }
+	node e2e/fixtures/install.mjs --sok "$(SOK)" --config-dir "$(CHECK_WORK)/config" --work "$(CHECK_WORK)" --agents "$(AGENTS_RELEASE)" --terminal "$(TERMINAL_RELEASE)" --sidecar "$(SIDECAR_RELEASE)"
+	SOKSAK_CONFIG_DIR="$(CHECK_WORK)/config" node --test --test-timeout=300000 e2e/
 
 pack: check
 	@test -n "$(OUT)" || { echo "make pack OUT=<folder>" >&2; exit 2; }

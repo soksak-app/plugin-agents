@@ -1,0 +1,9 @@
+{
+  "name": "@soksak/plugin-maker-fixture",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "description": "The maker fixture of the agents window check; not released.",
+  "engines": { "soksak": "^0.0.61" },
+  "files": ["plugin.json", "maker.js", "plugin"]
+}
