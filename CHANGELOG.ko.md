@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A82: `agents.session.start {group, definition?, project, message?, acceptAll?, agent?, resume?}`는 옵션 `acceptAll`(boolean), `agent`(빈 값이 아닌 텍스트), `resume`(텍스트 list)을 받는다. 이들은 claude 격리 인자 뒤에 종류의 accept-all 플래그, `--agent <agent>`, resume 인자를 session 인자에 더한다. `message`가 없으면 명령은 session만 열고 아무것도 submit하지 않는다.
 - A74: agents가 명령 `agents.session.start`, `agents.session.end`와 status `agents.session.status`를 선언한다. `agents.session.start {group, definition?, project, message}`는 정의 또는 group의 leader의 owned session을 열고 `message`를 첫 입력으로 보내며, `agents.session.status`는 page가 시작한 각 session의 `running` 또는 `ended`를 담는다.
 - A80: 실행 중 agents tree의 행이 `createTreeView`의 `elements` 옵션을 통해 `registerTreeElements`로 element `agents.running.row`를 exposure에 등록한다. 렌더링된 tree는 application에서 아직 확인하지 않았다.
 - A76: 정의 tree의 행, leader 아이콘과 추가 버튼이 `registerTreeElements`로 element `agents.definitions.row`, `agents.definitions.leader`, `agents.definitions.add-definition`을 exposure에 등록하여 `has not registered element`(1002)를 더는 답하지 않는다. 렌더링된 tree는 application에서 아직 확인하지 않았다.

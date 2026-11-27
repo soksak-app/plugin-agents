@@ -9,6 +9,8 @@ import { endSoulSession, sessionStatus, startSoulSession } from "../ui/soul-sess
 const ACCOUNT_FOLDER = "/config/plugin-data/agents/accounts";
 const ACCOUNTS = [{ id: "claude-main", name: "Work Claude", kind: "claude" }];
 const SIZE = { width: 320, height: 640, scale: 2 };
+const ISOLATION = ["--setting-sources", "project,local", "--settings", '{"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}'];
+const HOME_VARIABLE = `CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`;
 const DEFINITIONS = {
   reviewer: { name: "Reviewer", account: "claude-main", plugin: "terminal", role: "reviewer", cwd: "/work/project" },
   planner: { name: "Planner", account: "claude-main", plugin: "other-terminal", role: "planner", cwd: "/work/project" },
@@ -49,7 +51,7 @@ test("agents.session.start with a definition opens its session and submits the m
       name: "core.session.open",
       params: {
         plugin: "terminal",
-        params: { program: "env", args: [`CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`, "claude"], role: "reviewer", directory: "/work/project" },
+        params: { program: "env", args: [`CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`, "claude", ...ISOLATION], role: "reviewer", directory: "/work/project" },
         size: SIZE,
       },
     },
@@ -139,4 +141,46 @@ test("agents.session.end refuses a session that the page did not start, and ends
   const { call, calls } = recorder();
   await assert.rejects(endSoulSession(call, { session: "s-9" }, ["s-1"]), /session s-9 was not started by agents/);
   assert.deepEqual(calls, []);
+});
+
+// The start options (A82, docs/spec/definitions.md#soul-sessions): the arguments of the session are the resolution's arguments, then the
+// isolation of claude, the accept-all flag, --agent and the resume arguments, in that order.
+const startedArgs = async (options) => {
+  const { call, calls } = recorder(opened());
+  await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", ...options }, DATA);
+  return calls[0].params.params.args;
+};
+
+test("agents.session.start adds the accept-all flag of claude when acceptAll is true, unless the arguments already hold it", async () => {
+  assert.deepEqual(await startedArgs({ message: "Start", acceptAll: true }), [HOME_VARIABLE, "claude", ...ISOLATION, "--dangerously-skip-permissions"]);
+  const { call, calls } = recorder(opened());
+  await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start", acceptAll: false }, DATA);
+  assert.deepEqual(calls[0].params.params.args, [HOME_VARIABLE, "claude", ...ISOLATION]);
+});
+
+test("agents.session.start adds --agent with the name and then the resume arguments", async () => {
+  assert.deepEqual(await startedArgs({ message: "Start", agent: "reviewer-x", resume: ["--resume", "s-42"] }), [HOME_VARIABLE, "claude", ...ISOLATION, "--agent", "reviewer-x", "--resume", "s-42"]);
+});
+
+test("agents.session.start without message opens the session and submits nothing", async () => {
+  const { call, calls } = recorder(opened());
+  assert.deepEqual(await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project" }, DATA), { session: "s-1" });
+  assert.deepEqual(calls.map((entry) => entry.name), ["core.session.open"]);
+});
+
+test("agents.session.start refuses acceptAll, agent, resume and message values of another form, before any session opens", async () => {
+  const { call, calls } = recorder(opened());
+  const base = { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start" };
+  await assert.rejects(startSoulSession(call, { ...base, acceptAll: "yes" }, DATA), /acceptAll must be a boolean/);
+  await assert.rejects(startSoulSession(call, { ...base, agent: "" }, DATA), /agent must be a non-empty text/);
+  await assert.rejects(startSoulSession(call, { ...base, resume: "--resume" }, DATA), /resume must be a list of texts/);
+  await assert.rejects(startSoulSession(call, { ...base, message: 7 }, DATA), /message must be a text/);
+  assert.deepEqual(calls, []);
+});
+
+test("codex gets no isolation arguments, and acceptAll adds --yolo unless --dangerously-bypass-approvals-and-sandbox is held", async () => {
+  const codex = { ...DATA, accounts: [{ id: "codex-main", name: "Work Codex", kind: "codex" }], definitions: { ...DATA.definitions, reviewer: { ...DATA.definitions.reviewer, account: "codex-main" } } };
+  const { call, calls } = recorder(opened());
+  await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start", acceptAll: true }, codex);
+  assert.deepEqual(calls[0].params.params.args, [`CODEX_HOME=${ACCOUNT_FOLDER}/codex-main`, "codex", "--yolo"]);
 });

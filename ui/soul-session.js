@@ -11,6 +11,35 @@ const LINE_BREAK = /[\r\n]/;
 const positive = (value) => Number.isFinite(value) && value > 0;
 const textOf = (error) => (error instanceof Error ? error.message : String(error));
 
+// The isolation arguments of a session of claude: no user settings, user instructions or user-scope MCP servers, and bash as the shell
+// of the tool (docs/spec/definitions.md#soul-sessions, room isolation). Codex has none.
+const ISOLATION = { claude: ["--setting-sources", "project,local", "--settings", '{"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}'] };
+// The flag that skips the permission prompts of each kind, and the flags that already count as it.
+const ACCEPT_ALL = {
+  claude: { add: "--dangerously-skip-permissions", same: ["--dangerously-skip-permissions"] },
+  codex: { add: "--yolo", same: ["--yolo", "--dangerously-bypass-approvals-and-sandbox"] },
+};
+
+/**
+ * The arguments of a session: the arguments of the resolution, then the isolation of the kind, the accept-all flag when acceptAll is set
+ * and the arguments hold no flag of it, --agent with the name, and the resume arguments.
+ */
+export function launchArguments(args, kind, { acceptAll, agent, resume }) {
+  const launched = [...args, ...(ISOLATION[kind] ?? [])];
+  const accept = acceptAll && !ACCEPT_ALL[kind].same.some((one) => launched.includes(one)) ? [ACCEPT_ALL[kind].add] : [];
+  return [...launched, ...accept, ...(agent === undefined ? [] : ["--agent", agent]), ...resume];
+}
+
+// Checks the options of the start: each value that is given must have its form; an absent option has its default.
+function startOptions({ acceptAll, agent, resume }) {
+  if (acceptAll !== undefined && typeof acceptAll !== "boolean") throw new Error("acceptAll must be a boolean");
+  if (agent !== undefined && (typeof agent !== "string" || agent === "")) throw new Error("agent must be a non-empty text");
+  if (resume !== undefined && (!Array.isArray(resume) || !resume.every((one) => typeof one === "string"))) {
+    throw new Error("resume must be a list of texts");
+  }
+  return { acceptAll: acceptAll ?? false, agent, resume: resume ?? [] };
+}
+
 /**
  * Resolves the identifier of the definition that a session starts: definition when it is given, which must be a member of group,
  * and the leader of group otherwise. Refuses a group that is not stored, a definition outside the group, and a group with no leader.
@@ -31,20 +60,24 @@ export function resolveSoulTarget(groupsValue, group, definition) {
  * the terminal plugins of core.plugin-categories, the project of the page and the size of the page. Returns {session}. A message that
  * core refuses after the session opened ends that session, and the command fails with the refusal text.
  */
-export async function startSoulSession(call, { group, definition, project, message }, data) {
+export async function startSoulSession(call, { group, definition, project, message, acceptAll, agent, resume }, data) {
   const id = resolveSoulTarget(data.groups, group, definition);
   if (project !== data.project) throw new Error(`project ${project} is not the project of this page`);
-  if (typeof message !== "string") throw new Error("message must be a text");
-  if (LINE_BREAK.test(message)) throw new Error("message must not contain CR or LF");
+  if (message !== undefined && typeof message !== "string") throw new Error("message must be a text");
+  if (typeof message === "string" && LINE_BREAK.test(message)) throw new Error("message must not contain CR or LF");
+  const options = startOptions({ acceptAll, agent, resume });
   if (!Array.isArray(data.terminals)) throw new Error("core.plugin-categories has no terminal list");
   const target = resolveDefinition(data.definitions, data.accounts, data.accountFolder, id);
   if (!data.terminals.includes(target.plugin)) throw new Error(`plugin ${target.plugin} is not a terminal plugin`);
   const { width, height, scale } = data.size;
   if (![width, height, scale].every(positive)) throw new Error("size width, height and scale must be positive numbers");
-  const params = { program: target.program, args: target.args, role: target.role, directory: target.cwd };
+  const kind = data.accounts.find((entry) => entry.id === target.account).kind;
+  const args = launchArguments(target.args, kind, options);
+  const params = { program: target.program, args, role: target.role, directory: target.cwd };
   const reply = await call("core.session.open", { plugin: target.plugin, params, size: { width, height, scale } });
   const session = reply?.session;
   if (typeof session !== "string" || session === "") throw new Error("core.session.open reply has no session");
+  if (message === undefined) return { session };
   try {
     await call("core.session.submit", { session, text: message });
   } catch (error) {
