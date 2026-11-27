@@ -43,6 +43,12 @@ test("plugin.json declares the running agents and the agent definitions as view 
   ]);
 });
 
+// The button 그룹 추가 is drawn by the page as the element agents.definitions.add-group, which runs agents.group.open (A81,
+// docs/spec/definitions.md#controls-and-dialogs).
+test("plugin.json declares the element agents.definitions.add-group, which the page registers for the button 그룹 추가", () => {
+  assert.ok(manifest.exposes.element.some((entry) => entry.name === "agents.definitions.add-group"), "agents.definitions.add-group is not declared");
+});
+
 test("every section id starts with the plugin id and is unique, and every height is fill or a positive integer", () => {
   const ids = manifest.sections.map((section) => section.id);
   assert.equal(new Set(ids).size, ids.length, "a section id repeats");

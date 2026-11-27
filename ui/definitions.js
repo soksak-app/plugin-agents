@@ -14,6 +14,7 @@ import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { definitionIcon, definitionMenu, definitionNodes } from "./tree-paths.js";
 import { createTreeView } from "./tree-view.js";
 import { endSoulSession, sessionStatus, startSoulSession } from "./soul-session.js";
+import { iconButtonContent } from "./icon.js";
 
 const CREATE = "agents.group.create";
 const DEFINE = "agents.definition.define";
@@ -46,6 +47,9 @@ const start = window.sokSurface;
 if (start === null || typeof start !== "object") throw new Error("the definitions section has no start values: window.sokSurface is missing");
 
 const list = document.getElementById("groups");
+const addGroupButton = document.getElementById("add-group");
+// The button 그룹 추가 draws the plus icon before its label, as the design's button component does (A81, ui/icon.js).
+addGroupButton.innerHTML = iconButtonContent("plus", "그룹 추가");
 const empty = document.getElementById("empty");
 // The rules of the commands that the dialogs of this section serve too: each runs in its own document with the same bridge.
 const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings, program: bridge.runtime.program, dataFolder: start.dataFolder };
@@ -190,6 +194,9 @@ await Promise.all([
   exposure.command(SESSION_END, sessionEnd), bridge.commands.register(SESSION_END, sessionEnd),
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
   exposure.status(SESSION_STATUS, sessionValue, (listener) => { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; }),
+  // The button 그룹 추가 of the header runs agents.group.open (A81), so the page draws it as the element agents.definitions.add-group.
+  exposure.element("agents.definitions.add-group", addGroupButton),
+  exposure.bind(addGroupButton, OPEN_GROUP, {}, { failed: (error) => reportError("agents.definitions", `add-group: ${error?.message ?? error}`) }),
 ]);
 bridge.runtime.status.watch("core.roles", (value) => { roles = value; render(); });
 // A value that is neither null nor a list is reported and leaves the last list in place, so the status never reads an invalid value as unknown.

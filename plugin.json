@@ -77,6 +77,7 @@
       { "name": "agents.definitions.row", "description": "One visible row of the definitions tree, as the tree library draws it: a group or a definition.", "many": true },
       { "name": "agents.definitions.leader", "description": "The icon of a definition row of the definitions tree, the star on the row of the leader of its group; a press runs agents.group.leader with the group and the identifier of the row.", "many": true },
       { "name": "agents.definitions.add-definition", "description": "The + at the right end of a group row of the definitions tree that opens the dialog that adds a definition to the group.", "many": true },
+      { "name": "agents.definitions.add-group", "description": "The button 그룹 추가 at the right end of the header of the definitions section, which runs agents.group.open and opens the dialog that adds a group." },
       { "name": "agents.group-dialog.name", "description": "The group name field of the group dialog; Enter adds the group." },
       { "name": "agents.group-dialog.add", "description": "The add button of the group dialog that runs agents.group.add with the name field." },
       { "name": "agents.group-dialog.cancel", "description": "The cancel button of the group dialog that closes it without a change." },
