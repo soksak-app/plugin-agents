@@ -48,14 +48,16 @@ A home receives the settings of the person, so a member does not ask what the pe
 
 ## Home preparation
 
-Each start of a member prepares the home of its account before its session opens. The launch of a definition runs the declared program `home-prepare <kind> <home>` (`bin/home-prepare.mjs`), and the start is refused with the error text of the program when the program exits non-zero, so no session opens. For `claude` the program:
+Each start of a member prepares the home of its account before its session opens. The launch of a definition runs the declared program `home-prepare <kind> <home> <folder>` (`bin/home-prepare.mjs`), and the start is refused with the error text of the program when the program exits non-zero, so no session opens. For `claude` the program:
 
 - writes the shared settings of the home, as [account homes](#account-homes) states;
 - copies each file below the folders `agents`, `commands` and `skills` of the `.claude` folder of the person to the same relative path in the home, when the content differs; the paths that it copied are listed in `soksak-copied-files.json` of the home;
 - removes a file that an earlier start copied and that the person no longer has, with each folder that the removal leaves empty; a file that the member made itself is not listed and is never removed;
 - writes `CLAUDE.md` of the home as one line, `@<person home>/.claude/CLAUDE.md`, when the person has that file and the content differs, so the instructions of the person are imported by reference. When the person has no such file, it removes the `CLAUDE.md` of the home if that holds exactly the line; any other content of the file is left alone and the program reports it on its output.
 
-The program refuses a symbolic link below the copied folders with its path, writes nothing into the folder of the person and makes no link. For `codex` the program changes nothing.
+The program refuses a symbolic link below the copied folders with its path, writes nothing into the folder of the person and makes no link.
+
+For `codex` the program takes the working folder of the member as its third argument, an absolute folder, and writes its trust into `<home>/config.toml` as the table `[projects."<folder>"]` with `trust_level = "trusted"`, the documented trust key of codex. An existing table of that folder keeps its other keys and only its `trust_level` is set; a missing file is created and the other content of the file is kept. A folder that the file names in another form, such as another quoting of the same path, is refused with an error that names the file and the folder, and the file is left alone, because a second table of one folder makes the file invalid. Reason: codex does not load the instructions of a folder that it does not trust, so a member started in an untrusted folder would miss them.
 
 ## Resolution
 

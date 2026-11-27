@@ -48,14 +48,16 @@ home은 사람의 설정을 받아서, member가 사람이 이미 답한 것, �
 
 ## Home 준비
 
-member를 시작할 때마다 계정 home을 session을 열기 전에 준비한다. 정의의 launch는 선언된 program `home-prepare <kind> <home>`(`bin/home-prepare.mjs`)을 실행하며, program이 0이 아닌 값으로 끝나면 그 오류 text와 함께 시작을 거부하므로 session은 열리지 않는다. `claude`이면 program은 다음을 한다.
+member를 시작할 때마다 계정 home을 session을 열기 전에 준비한다. 정의의 launch는 선언된 program `home-prepare <kind> <home> <folder>`(`bin/home-prepare.mjs`)을 실행하며, program이 0이 아닌 값으로 끝나면 그 오류 text와 함께 시작을 거부하므로 session은 열리지 않는다. `claude`이면 program은 다음을 한다.
 
 - [계정 home](#계정-home)이 정한 대로 home의 공유 설정을 쓴다.
 - 사람의 `.claude` folder 아래 `agents`, `commands`, `skills` folder의 각 file을 내용이 다르면 home의 같은 상대 경로에 복사한다. 복사한 경로는 home의 `soksak-copied-files.json`에 적는다.
 - 이전 시작이 복사했고 사람에게 더는 없는 file을 지운다. 지운 뒤 빈 folder도 지운다. member가 스스로 만든 file은 목록에 없으므로 지우지 않는다.
 - 사람에게 그 file이 있고 내용이 다르면 home의 `CLAUDE.md`를 한 줄 `@<사람의 home>/.claude/CLAUDE.md`로 쓴다. 그래서 사람의 instruction을 참조로 가져온다. 사람에게 그 file이 없으면 home의 `CLAUDE.md`가 정확히 그 줄만 가질 때 지운다. 다른 내용이면 그대로 두고 program 출력에 보고한다.
 
-program은 복사한 folder 아래의 symbolic link를 그 경로와 함께 거부하고, 사람의 folder에는 아무것도 쓰지 않으며 link를 만들지 않는다. `codex`이면 program은 아무것도 바꾸지 않는다.
+program은 복사한 folder 아래의 symbolic link를 그 경로와 함께 거부하고, 사람의 folder에는 아무것도 쓰지 않으며 link를 만들지 않는다.
+
+`codex`이면 program은 세 번째 인자로 member의 작업 folder, 절대 경로 folder를 받고, 그 trust를 `<home>/config.toml`에 `[projects."<folder>"]` table과 `trust_level = "trusted"`로 쓴다. codex가 문서화한 trust 키다. 그 folder의 table이 있으면 다른 key는 두고 `trust_level`만 바꾼다. file이 없으면 만들고, file의 다른 내용은 둔다. file이 같은 경로를 다른 형식, 예를 들어 다른 quoting으로 적었으면 file과 folder를 밝히는 오류로 거부하고 file은 그대로 둔다. 같은 folder의 table이 둘이면 file이 잘못되기 때문이다. 이유: codex는 trust하지 않은 folder의 instruction을 읽지 않으므로, 신뢰되지 않은 folder에서 시작한 member는 그 instruction을 놓친다.
 
 ## 해석
 

@@ -290,12 +290,13 @@ test("plugin.json declares the statuses agents.groups and agents.session.status,
 test("plugin.json declares the programs person-home, account-status, account-login, account-logout and home-prepare, whose arguments stay in the account homes", () => {
   const kind = { pattern: "(claude|codex)" };
   const home = { pattern: "/.+/accounts/[a-z][a-z0-9-]{0,39}" };
+  const folder = { pattern: "/.+" };
   assert.deepEqual(manifest.programs, {
     "person-home": { program: "/usr/bin/printenv", args: ["HOME"] },
     "account-status": { program: "plugin:bin/account-status.mjs", args: [kind, home] },
     "account-login": { program: "plugin:bin/account-login.mjs", args: [kind, home] },
     "account-logout": { program: "plugin:bin/account-logout.mjs", args: [kind, home] },
-    "home-prepare": { program: "plugin:bin/home-prepare.mjs", args: [kind, home] },
+    "home-prepare": { program: "plugin:bin/home-prepare.mjs", args: [kind, home, folder] },
   });
   for (const name of ["account-status", "account-login", "account-logout", "home-prepare"]) {
     const program = manifest.programs[name].program.slice("plugin:".length);

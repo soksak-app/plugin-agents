@@ -29,8 +29,9 @@ const put = (path, text) => {
   writeFileSync(path, text);
 };
 
-const run = (kind, home, person) => new Promise((resolve) => {
-  execFile(PROGRAM, [kind, home], { env: { ...process.env, HOME: person } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+// The arguments are kind, home and the working folder of the member; the working folder is used only by codex.
+const run = (kind, home, person, folder = "/work/project") => new Promise((resolve) => {
+  execFile(PROGRAM, [kind, home, folder], { env: { ...process.env, HOME: person } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
 });
 
 test("home-prepare copies the agents, commands and skills folders of the person into a claude home, per start", async (t) => {
@@ -115,10 +116,47 @@ test("home-prepare refuses a symbolic link in a copied folder of the person, and
   assert.equal(reply.stderr, `home-prepare: ${join(person, ".claude/skills/linked")} is a symbolic link, which a home does not copy\n`);
 });
 
-test("home-prepare of a codex home changes nothing, and the arguments must name a kind and an absolute home", async (t) => {
+// A46 (docs/spec/definitions.md#home-preparation): a codex home receives the trust of the working folder of the member in its
+// config.toml, as the table of the folder with trust_level "trusted", which codex reads as the trust of the folder.
+test("home-prepare of a codex home writes the trust of the working folder into config.toml, once", async (t) => {
   const { person, home } = setup(t);
-  put(join(person, ".claude/agents/reviewer.md"), "agent one\n");
-  assert.equal((await run("codex", home, person)).code, 0);
-  assert.deepEqual(readdirSync(home), []);
-  assert.equal((await run("claude", "relative/home", person)).code, 1);
+  const folder = join(person, "work", "project");
+  assert.equal((await run("codex", home, person, folder)).code, 0);
+  const table = `[projects."${folder}"]\ntrust_level = "trusted"\n`;
+  assert.equal(readFileSync(join(home, "config.toml"), "utf8"), table);
+  assert.equal((await run("codex", home, person, folder)).code, 0);
+  assert.equal(readFileSync(join(home, "config.toml"), "utf8"), table);
+});
+
+test("home-prepare of a codex home keeps the other keys and tables, and sets trust_level of the table of the folder in place", async (t) => {
+  const { person, home } = setup(t);
+  const folder = "/work/project";
+  put(join(home, "config.toml"), `model = "gpt-5"\n\n[projects."/other"]\ntrust_level = "untrusted"\n\n[projects."${folder}"]\ntrust_level = "untrusted"\nnotes = "kept"\n`);
+  assert.equal((await run("codex", home, person, folder)).code, 0);
+  assert.equal(readFileSync(join(home, "config.toml"), "utf8"),
+    `model = "gpt-5"\n\n[projects."/other"]\ntrust_level = "untrusted"\n\n[projects."${folder}"]\ntrust_level = "trusted"\nnotes = "kept"\n`);
+});
+
+test("home-prepare of a codex home refuses a folder that config.toml names in another form, and names the file", async (t) => {
+  const { person, home } = setup(t);
+  put(join(home, "config.toml"), "[projects.'/work/project']\ntrust_level = 'untrusted'\n");
+  const reply = await run("codex", home, person, "/work/project");
+  assert.equal(reply.code, 1);
+  assert.equal(reply.stderr, `home-prepare: ${join(home, "config.toml")} names /work/project in another form than [projects."/work/project"], and is left alone\n`);
+  assert.equal(readFileSync(join(home, "config.toml"), "utf8"), "[projects.'/work/project']\ntrust_level = 'untrusted'\n");
+});
+
+test("home-prepare escapes a folder with a quote or a backslash in the table name", async (t) => {
+  const { person, home } = setup(t);
+  const folder = '/work/with "quote"';
+  assert.equal((await run("codex", home, person, folder)).code, 0);
+  assert.equal(readFileSync(join(home, "config.toml"), "utf8"), `[projects."/work/with \\"quote\\""]\ntrust_level = "trusted"\n`);
+});
+
+test("home-prepare refuses arguments without a working folder, and a folder that is not absolute", async (t) => {
+  const { person, home } = setup(t);
+  const bare = await new Promise((resolve) => execFile(PROGRAM, ["codex", home], { env: { ...process.env, HOME: person } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stderr })));
+  assert.equal(bare.code, 1);
+  assert.equal((await run("codex", home, person, "relative/folder")).code, 1);
+  assert.equal(existsSync(join(home, "config.toml")), false);
 });

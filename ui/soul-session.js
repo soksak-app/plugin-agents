@@ -59,12 +59,12 @@ export async function launchDefinition(data, { group, definition, project, accep
   const target = resolveDefinition(data.definitions, data.accounts, data.accountFolder, id);
   if (!data.terminals.includes(target.plugin)) throw new Error(`plugin ${target.plugin} is not a terminal plugin`);
   const account = data.accounts.find((entry) => entry.id === target.account);
-  // The home of the account receives the current settings, folders and instructions of the person before the session opens
-  // (docs/spec/definitions.md#home-preparation).
-  await data.prepare(account.kind, `${data.accountFolder}/${account.id}`);
-  const args = launchArguments(target.args, account.kind, options);
   // The folder of the session: directory when the caller gives one, else the working folder of the definition.
   const folder = directory === undefined ? target.cwd : directory;
+  // The home of the account receives the current settings, folders, instructions and the trust of the folder of the member before the
+  // session opens (docs/spec/definitions.md#home-preparation).
+  await data.prepare(account.kind, `${data.accountFolder}/${account.id}`, folder);
+  const args = launchArguments(target.args, account.kind, options);
   return { plugin: target.plugin, params: { program: target.program, args, role: target.role, directory: folder }, cwd: folder };
 }
 

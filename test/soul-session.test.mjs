@@ -237,9 +237,9 @@ test("agents.definition.launch refuses a directory that is not an absolute folde
 // failed preparation refuses the start, so no session opens with a home that the person's settings did not reach.
 test("agents.definition.launch prepares the home of the account of the definition before it answers", async () => {
   const prepared = [];
-  await launchDefinition({ ...DATA, prepare: async (kind, home) => { prepared.push([kind, home]); } },
+  await launchDefinition({ ...DATA, prepare: async (kind, home, folder) => { prepared.push([kind, home, folder]); } },
     { group: "alpha", definition: "reviewer", project: "/work/project" });
-  assert.deepEqual(prepared, [["claude", `${ACCOUNT_FOLDER}/claude-main`]]);
+  assert.deepEqual(prepared, [["claude", `${ACCOUNT_FOLDER}/claude-main`, "/work/project"]]);
 });
 
 test("agents.session.start refuses the start, with the text of the preparation, when the home cannot be prepared, and opens no session", async () => {

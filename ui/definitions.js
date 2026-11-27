@@ -161,8 +161,8 @@ const publishSessions = () => { for (const listener of sessionListeners) listene
 
 // Runs the declared program home-prepare for the home of an account before a member starts, so the home receives the current settings,
 // folders and instructions of the person (docs/spec/definitions.md#home-preparation). A non-zero exit is refused with its error text.
-async function prepareHome(kind, home) {
-  const reply = await bridge.runtime.program.run("home-prepare", [kind, home]);
+async function prepareHome(kind, home, folder) {
+  const reply = await bridge.runtime.program.run("home-prepare", [kind, home, folder]);
   if (reply.code !== 0) throw new Error(`home-prepare exited with ${reply.code}: ${reply.stderr.trim()}`);
 }
 
