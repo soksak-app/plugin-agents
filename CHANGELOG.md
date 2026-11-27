@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A74: agents declares the commands `agents.session.start` and `agents.session.end` and the status `agents.session.status`. `agents.session.start {group, definition?, project, message}` opens the owned session of the definition, or of the leader of the group, and submits `message` as its first input; `agents.session.status` holds `running` or `ended` for each session that the page started.
 - A80: The rows of the running agents tree register their element `agents.running.row` with the exposure through `registerTreeElements`, through the `elements` option of `createTreeView`; the rendered tree is not yet checked in the application.
 - A76: The rows, the leader icons and the add buttons of the definitions tree register their elements `agents.definitions.row`, `agents.definitions.leader` and `agents.definitions.add-definition` with the exposure through `registerTreeElements`, so they no longer answer `has not registered element` (1002); the rendered tree is not yet checked in the application.
 - A79: The plugin API pin is the first core commit whose manifest validator accepts the fields `accounts` and `requires` that `plugin.json` declares, so the manifest test passes.

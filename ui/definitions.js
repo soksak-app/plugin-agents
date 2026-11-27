@@ -13,6 +13,7 @@ import { createMakerListing } from "./maker-listing.js";
 import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { definitionIcon, definitionMenu, definitionNodes } from "./tree-paths.js";
 import { createTreeView } from "./tree-view.js";
+import { endSoulSession, sessionStatus, startSoulSession } from "./soul-session.js";
 
 const CREATE = "agents.group.create";
 const DEFINE = "agents.definition.define";
@@ -21,6 +22,9 @@ const REMOVE = "agents.definition.remove";
 const LEADER = "agents.group.leader";
 const OPEN_GROUP = "agents.group.open";
 const OPEN_DEFINITION = "agents.definition.open";
+const SESSION_START = "agents.session.start";
+const SESSION_END = "agents.session.end";
+const SESSION_STATUS = "agents.session.status";
 const KEY = "groups";
 const DEFINITIONS = "definitions";
 // The elements of the rows of the definitions tree, declared in plugin.json under exposes.element (A76).
@@ -142,6 +146,34 @@ async function leader({ group, id }) {
   return null;
 }
 
+// The soul sessions that this page started, in the order of the start, and the owned sessions of core (docs/spec/definitions.md#soul-sessions).
+const started = [];
+let openSessions = null;
+let terminals = null;
+const sessionListeners = new Set();
+const sessionValue = () => (openSessions === null ? null : sessionStatus(started, openSessions));
+const publishSessions = () => { for (const listener of sessionListeners) listener(sessionValue()); };
+
+// The command agents.session.start {group, definition?, project, message}: reads the stored values and the page size, then starts the session.
+async function sessionStart({ group, definition, project, message }) {
+  const data = {
+    groups: (await bridge.runtime.data.get(KEY)) ?? {},
+    definitions: (await bridge.runtime.data.get(DEFINITIONS)) ?? {},
+    accounts: (await bridge.runtime.data.get("accounts")) ?? [],
+    accountFolder: await bridge.runtime.data.get("account-folder"),
+    terminals,
+    project: start.project.root,
+    size: { width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio },
+  };
+  const { session } = await startSoulSession((name, params) => bridge.calls.request(name, params), { group, definition, project, message }, data);
+  started.push(session);
+  publishSessions();
+  return { session };
+}
+
+// The command agents.session.end {session}: ends a session that this page started; the status changes when core.sessions drops it.
+const sessionEnd = (params) => endSoulSession((name, values) => bridge.calls.request(name, values), params, started);
+
 const exposure = createExpose(exposurePort(bridge, "agents.definitions", reportError), () => start.declarations);
 
 // The commands take their values from their caller. The header button and the + of a group row run the commands that open the dialogs
@@ -154,9 +186,23 @@ await Promise.all([
   exposure.command(LEADER, leader), bridge.commands.register(LEADER, leader),
   exposure.command(OPEN_GROUP, openGroup), bridge.commands.register(OPEN_GROUP, openGroup),
   exposure.command(OPEN_DEFINITION, openDefinition), bridge.commands.register(OPEN_DEFINITION, openDefinition),
+  exposure.command(SESSION_START, sessionStart), bridge.commands.register(SESSION_START, sessionStart),
+  exposure.command(SESSION_END, sessionEnd), bridge.commands.register(SESSION_END, sessionEnd),
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
+  exposure.status(SESSION_STATUS, sessionValue, (listener) => { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; }),
 ]);
 bridge.runtime.status.watch("core.roles", (value) => { roles = value; render(); });
+// A value that is neither null nor a list is reported and leaves the last list in place, so the status never reads an invalid value as unknown.
+bridge.runtime.status.watch("core.sessions", (value) => {
+  if (value !== null && !Array.isArray(value)) {
+    reportError("agents.definitions", "core.sessions is not a list; the status keeps its last value");
+    return;
+  }
+  openSessions = value;
+  publishSessions();
+});
+// The terminal plugins of core: the entries of the category terminal (docs/spec/plugins.md#plugin-categories); null while core gives none.
+bridge.runtime.status.watch("core.plugin-categories", (value) => { terminals = Array.isArray(value?.terminal) ? value.terminal.map((entry) => entry?.id) : null; });
 bridge.runtime.data.on(() => { reload(); });
 // The maker groups are listed by every page of the plugin that a window starts (docs/spec/makers.md#listing).
 const listing = createMakerListing({ bridge, reportError, dataFolder: start.dataFolder, root: start.project.root, groupStatus });

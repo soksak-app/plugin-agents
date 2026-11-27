@@ -138,7 +138,7 @@ test("plugin.json declares no sidecar, because a maker group writes no file into
   assert.equal(Object.hasOwn(manifest, "dependencies"), false);
 });
 
-test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select and agents.session.show with their parameters and results", () => {
+test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select, agents.session.start, agents.session.end and agents.session.show with their parameters and results", () => {
   assert.deepEqual(manifest.exposes.commands, [
     {
       name: "agents.group.create",
@@ -174,6 +174,18 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
       name: "agents.running.select",
       description: "Selects the tab of a running agent in the window, the tab that the row of the running agents section names.",
       params: { type: "object", properties: { tab: { type: "string" } }, required: ["tab"] },
+      result: { type: "null" },
+    },
+    {
+      name: "agents.session.start",
+      description: "Opens the owned session of a definition of the group, or of the leader of the group without a definition, and submits the message as its first input. Returns the session. The rules are in docs/spec/definitions.md#soul-sessions.",
+      params: { type: "object", properties: { group: { type: "string" }, definition: { type: "string" }, project: { type: "string" }, message: { type: "string" } }, required: ["group", "project", "message"] },
+      result: { type: "object", properties: { session: { type: "string" } }, required: ["session"] },
+    },
+    {
+      name: "agents.session.end",
+      description: "Ends a session that the page started, with core.session.end.",
+      params: { type: "object", properties: { session: { type: "string" } }, required: ["session"] },
       result: { type: "null" },
     },
     {
@@ -247,11 +259,16 @@ test("package.json declares the core range of the plugin, the files of its relea
 });
 
 // The statuses of the settings view and of the definition dialog accounts are removed: the room reads the stored definitions and
-// accounts (F1075), and the settings window draws the accounts through core. The one status of the plugin is agents.groups, which each
-// section publishes with the maker groups it last read (A77, docs/spec/makers.md#status).
-test("plugin.json declares the one status agents.groups, whose schema is an array of text or null", () => {
-  assert.deepEqual(manifest.exposes.status.map((entry) => entry.name), ["agents.groups"]);
+// accounts (F1075), and the settings window draws the accounts through core. The statuses of the plugin are agents.groups, which each
+// section publishes with the maker groups it last read (A77, docs/spec/makers.md#status), and agents.session.status, the state of the
+// sessions that the section started (docs/spec/definitions.md#soul-sessions).
+test("plugin.json declares the statuses agents.groups and agents.session.status, with their schemas", () => {
+  assert.deepEqual(manifest.exposes.status.map((entry) => entry.name), ["agents.groups", "agents.session.status"]);
   assert.deepEqual(manifest.exposes.status[0].schema, { type: ["array", "null"], items: { type: "string" } });
+  assert.deepEqual(manifest.exposes.status[1].schema, {
+    type: ["array", "null"],
+    items: { type: "object", properties: { session: { type: "string" }, state: { type: "string", enum: ["running", "ended"] } }, required: ["session", "state"] },
+  });
 });
 
 // The programs of the account homes (docs/spec/definitions.md#account-homes): the person home and the three programs of the accounts.

@@ -1,0 +1,142 @@
+// Checks the soul sessions of the definitions section (A74): the command agents.session.start opens the session of a definition, or of the
+// leader of a group, and sends the message as its first input; the status agents.session.status reads running while core lists the session
+// and ended after it does not. The rules are those of ui/soul-session.js; the core call is a recording function that answers the declared
+// shapes (docs/spec/definitions.md#soul-sessions).
+import assert from "node:assert/strict";
+import test from "node:test";
+import { endSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
+
+const ACCOUNT_FOLDER = "/config/plugin-data/agents/accounts";
+const ACCOUNTS = [{ id: "claude-main", name: "Work Claude", kind: "claude" }];
+const SIZE = { width: 320, height: 640, scale: 2 };
+const DEFINITIONS = {
+  reviewer: { name: "Reviewer", account: "claude-main", plugin: "terminal", role: "reviewer", cwd: "/work/project" },
+  planner: { name: "Planner", account: "claude-main", plugin: "other-terminal", role: "planner", cwd: "/work/project" },
+  stray: { name: "Stray", account: "claude-main", plugin: "terminal", role: "stray", cwd: "/work/project" },
+};
+const GROUPS = {
+  alpha: { name: "Alpha", members: ["reviewer", "planner"], leader: "reviewer" },
+  empty: { name: "Empty", members: [], leader: null },
+};
+const DATA = {
+  groups: GROUPS,
+  definitions: DEFINITIONS,
+  accounts: ACCOUNTS,
+  accountFolder: ACCOUNT_FOLDER,
+  terminals: ["terminal"],
+  project: "/work/project",
+  size: SIZE,
+};
+
+// A call function that records each core command and answers with reply(name, params).
+function recorder(reply = () => null) {
+  const calls = [];
+  const call = async (name, params) => {
+    calls.push({ name, params });
+    return reply(name, params);
+  };
+  return { call, calls };
+}
+
+const opened = (session = "s-1") => (name) => (name === "core.session.open" ? { session } : {});
+
+test("agents.session.start with a definition opens its session and submits the message as its first input", async () => {
+  const { call, calls } = recorder(opened());
+  const result = await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Review the plan" }, DATA);
+  assert.deepEqual(result, { session: "s-1" });
+  assert.deepEqual(calls, [
+    {
+      name: "core.session.open",
+      params: {
+        plugin: "terminal",
+        params: { program: "env", args: [`CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`, "claude"], role: "reviewer", directory: "/work/project" },
+        size: SIZE,
+      },
+    },
+    { name: "core.session.submit", params: { session: "s-1", text: "Review the plan" } },
+  ]);
+});
+
+test("agents.session.start without a definition opens the session of the leader of the group", async () => {
+  const { call, calls } = recorder(opened());
+  await startSoulSession(call, { group: "alpha", project: "/work/project", message: "Start" }, DATA);
+  assert.equal(calls[0].name, "core.session.open");
+  assert.equal(calls[0].params.params.role, "reviewer");
+});
+
+test("agents.session.start refuses an unknown group with the text of the rule and opens no session", async () => {
+  const { call, calls } = recorder(opened());
+  await assert.rejects(startSoulSession(call, { group: "missing", project: "/work/project", message: "Start" }, DATA), /group missing is not defined/);
+  assert.deepEqual(calls, []);
+});
+
+test("agents.session.start refuses a group with no leader, a definition outside the group and a definition that is not stored", async () => {
+  const { call, calls } = recorder(opened());
+  await assert.rejects(startSoulSession(call, { group: "empty", project: "/work/project", message: "Start" }, DATA), /group empty has no leader/);
+  await assert.rejects(startSoulSession(call, { group: "alpha", definition: "stray", project: "/work/project", message: "Start" }, DATA), /role stray is not a member of group alpha/);
+  const orphan = { ...DATA, groups: { alpha: { name: "Alpha", members: ["ghost"], leader: "ghost" } } };
+  await assert.rejects(startSoulSession(call, { group: "alpha", project: "/work/project", message: "Start" }, orphan), /definition ghost is not defined/);
+  assert.deepEqual(calls, []);
+});
+
+test("agents.session.start refuses a plugin that is not a terminal plugin, before any session opens", async () => {
+  const { call, calls } = recorder(opened());
+  await assert.rejects(startSoulSession(call, { group: "alpha", definition: "planner", project: "/work/project", message: "Start" }, DATA), /plugin other-terminal is not a terminal plugin/);
+  assert.deepEqual(calls, []);
+});
+
+test("agents.session.start refuses a project other than the project of its page, and a message with CR or LF, before any session opens", async () => {
+  const { call, calls } = recorder(opened());
+  await assert.rejects(startSoulSession(call, { group: "alpha", project: "/elsewhere", message: "Start" }, DATA), /project \/elsewhere is not the project of this page/);
+  await assert.rejects(startSoulSession(call, { group: "alpha", project: "/work/project", message: "one\ntwo" }, DATA), /message must not contain CR or LF/);
+  await assert.rejects(startSoulSession(call, { group: "alpha", project: "/work/project", message: "one\rtwo" }, DATA), /message must not contain CR or LF/);
+  assert.deepEqual(calls, []);
+});
+
+test("agents.session.start ends the session when its message is refused, and fails with the refusal text", async () => {
+  const { call, calls } = recorder((name) => {
+    if (name === "core.session.submit") throw new Error("session s-2 is not open");
+    return name === "core.session.open" ? { session: "s-2" } : {};
+  });
+  await assert.rejects(startSoulSession(call, { group: "alpha", project: "/work/project", message: "Start" }, DATA), /session s-2 is not open; session s-2 ended/);
+  assert.deepEqual(calls.map((entry) => entry.name), ["core.session.open", "core.session.submit", "core.session.end"]);
+  assert.deepEqual(calls[2].params, { session: "s-2" });
+});
+
+test("agents.session.start refuses a session reply that names no session", async () => {
+  const { call } = recorder(() => ({}));
+  await assert.rejects(startSoulSession(call, { group: "alpha", project: "/work/project", message: "Start" }, DATA), /core.session.open reply has no session/);
+});
+
+test("agents.session.start refuses a size that is not positive, before any session opens", async () => {
+  const { call, calls } = recorder(opened());
+  await assert.rejects(startSoulSession(call, { group: "alpha", project: "/work/project", message: "Start" }, { ...DATA, size: { width: 0, height: 640, scale: 2 } }), /size width, height and scale must be positive numbers/);
+  assert.deepEqual(calls, []);
+});
+
+test("agents.session.status reads running while core lists the session and ended after it no longer does", () => {
+  assert.deepEqual(sessionStatus(["s-1"], [{ session: "s-1", plugin: "terminal" }]), [{ session: "s-1", state: "running" }]);
+  assert.deepEqual(sessionStatus(["s-1"], []), [{ session: "s-1", state: "ended" }]);
+});
+
+test("agents.session.status holds one entry per started session in the order of the start, and [] before any start", () => {
+  const open = [{ session: "s-2", plugin: "terminal" }];
+  assert.deepEqual(sessionStatus(["s-1", "s-2"], open), [{ session: "s-1", state: "ended" }, { session: "s-2", state: "running" }]);
+  assert.deepEqual(sessionStatus([], open), []);
+});
+
+test("agents.session.status refuses a value of core.sessions that is not a list", () => {
+  assert.throws(() => sessionStatus(["s-1"], null), /core.sessions is not a list/);
+});
+
+test("agents.session.end ends a session that the page started with core.session.end", async () => {
+  const { call, calls } = recorder();
+  assert.equal(await endSoulSession(call, { session: "s-1" }, ["s-1"]), null);
+  assert.deepEqual(calls, [{ name: "core.session.end", params: { session: "s-1" } }]);
+});
+
+test("agents.session.end refuses a session that the page did not start, and ends none", async () => {
+  const { call, calls } = recorder();
+  await assert.rejects(endSoulSession(call, { session: "s-9" }, ["s-1"]), /session s-9 was not started by agents/);
+  assert.deepEqual(calls, []);
+});
