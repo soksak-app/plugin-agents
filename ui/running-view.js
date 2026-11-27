@@ -5,6 +5,7 @@ import { createExpose } from "@soksak/plugin-api";
 import { createViewBridge } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
 import { createMakerListing } from "./maker-listing.js";
+import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { runningTree } from "./running.js";
 import { showSession } from "./sessions.js";
 import { iconProgram, runningNodes } from "./tree-paths.js";
@@ -31,6 +32,8 @@ const list = document.getElementById("tree");
 const empty = document.getElementById("empty");
 
 const exposure = createExpose(exposurePort(bridge, "agents.running", reportError), () => start.declarations);
+// The status agents.groups of this section: the groups that its listing last read or stored (docs/spec/makers.md#status).
+const groupStatus = createGroupStatus();
 
 // The values of the two statuses, each replaced when its watch delivers a new one.
 let grid = null;
@@ -87,10 +90,11 @@ async function showAgentSession({ session }) {
 await Promise.all([
   exposure.command(SELECT, select), bridge.commands.register(SELECT, select),
   exposure.command(SHOW, showAgentSession), bridge.commands.register(SHOW, showAgentSession),
+  exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
 ]);
 bridge.runtime.status.watch("core.grid", (value) => { grid = value; render(); });
 bridge.runtime.status.watch("core.activity", (value) => { activity = value?.tabs ?? {}; render(); });
 bridge.runtime.status.watch("core.sessions", (value) => { sessions = value; render(); });
 // Every page of the plugin that a window starts lists the connected maker groups (docs/spec/makers.md#listing), so the groups do not depend on
 // the sections that the sidebars show.
-await createMakerListing({ bridge, reportError, dataFolder: start.dataFolder, root: start.project.root }).start();
+await createMakerListing({ bridge, reportError, dataFolder: start.dataFolder, root: start.project.root, groupStatus }).start();

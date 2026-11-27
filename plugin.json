@@ -69,6 +69,7 @@
   },
   "exposes": {
     "status": [
+      { "name": "agents.groups", "description": "The identifiers of the maker groups that the section last read from the stored groups or stored in a listing, sorted; null before the first read.", "schema": { "type": ["array", "null"], "items": { "type": "string" } } }
     ],
     "element": [
       { "name": "agents.running.row", "description": "One visible row of the running agents tree, as the tree library draws it: a group, a card or a running agent CLI.", "many": true },

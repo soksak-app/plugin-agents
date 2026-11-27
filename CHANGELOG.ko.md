@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A77: plugin의 각 section이 마지막으로 읽거나 저장한 maker group을 정렬한 identifier로 status `agents.groups`에 발행하며, 첫 읽기 전에는 `null`이다.
 - A73: plugin data key를 `plugin.json`과 모든 reader·writer, plugin의 메시지에서 `account-folder`로 바꿨다. test `plugin.json passes validateManifest of core with the data key account-folder`는 rename 전에 `invalid data key accountFolder`로 실패하고 rename 후 통과한다.
 - A72: 창이 시작한 plugin의 모든 page가 maker group을 나열하므로 definitions section이 없는 창도 maker group을 저장한다. 한 project의 나열은 Web Lock agents.listing:<project root>로 하나씩 실행된다.
 - A71: plugin이 category `terminal`의 plugin을 요구하고, 설정 `terminalPlugin`은 기본값 없이 그 category의 plugin이다. 값이 없으면 `setting terminalPlugin names no terminal plugin; choose one in the settings tab`으로 거절한다.

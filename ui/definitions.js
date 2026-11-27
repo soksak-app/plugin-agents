@@ -10,6 +10,7 @@ import { parseDefinitions, removeDefinition } from "./definition-records.js";
 import { removeMember, roleRows, setLeader } from "./roles.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord } from "./definition-commands.js";
 import { createMakerListing } from "./maker-listing.js";
+import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { definitionIcon, definitionMenu, definitionNodes } from "./tree-paths.js";
 import { createTreeView } from "./tree-view.js";
 
@@ -44,6 +45,8 @@ const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.r
 // The values of the reads, each replaced when its watch delivers a new one: the groups of the project and core.roles.
 let groups = {};
 let records = {};
+// The status agents.groups of this section: the groups that the section last read (docs/spec/makers.md#status).
+const groupStatus = createGroupStatus();
 let roles = null;
 
 // The tree of the groups and their definitions, drawn by the tree library (tree-view.js) once the binder exists. A right click on a
@@ -79,6 +82,7 @@ function render() {
 async function reload() {
   try {
     groups = parseGroups((await bridge.runtime.data.get(KEY)) ?? {});
+    groupStatus.publish(groups);
     records = parseDefinitions((await bridge.runtime.data.get(DEFINITIONS)) ?? {});
     render();
   } catch (error) {
@@ -145,10 +149,11 @@ await Promise.all([
   exposure.command(LEADER, leader), bridge.commands.register(LEADER, leader),
   exposure.command(OPEN_GROUP, openGroup), bridge.commands.register(OPEN_GROUP, openGroup),
   exposure.command(OPEN_DEFINITION, openDefinition), bridge.commands.register(OPEN_DEFINITION, openDefinition),
+  exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
 ]);
 bridge.runtime.status.watch("core.roles", (value) => { roles = value; render(); });
 bridge.runtime.data.on(() => { reload(); });
 // The maker groups are listed by every page of the plugin that a window starts (docs/spec/makers.md#listing).
-const listing = createMakerListing({ bridge, reportError, dataFolder: start.dataFolder, root: start.project.root });
+const listing = createMakerListing({ bridge, reportError, dataFolder: start.dataFolder, root: start.project.root, groupStatus });
 await reload();
 await listing.start();

@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A77: Each section of the plugin publishes the status `agents.groups` with the maker groups it last read or stored, as the sorted identifiers, or `null` before its first read.
 - A73: The plugin data key is `account-folder` in `plugin.json`, in every reader and writer, and in the messages of the plugin; the test `plugin.json passes validateManifest of core with the data key account-folder` fails with `invalid data key accountFolder` before the rename and passes after it.
 - A72: Every page of the plugin that a window starts lists the maker groups, so a window without the definitions section stores them; the listings of a project run one at a time through the Web Lock agents.listing:<project root>.
 - A71: The plugin requires a plugin of the category `terminal`, and the setting `terminalPlugin` is a plugin of that category with no default; a missing value is refused with `setting terminalPlugin names no terminal plugin; choose one in the settings tab`.

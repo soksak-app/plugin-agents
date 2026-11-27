@@ -70,3 +70,7 @@ The listings of one project run one at a time across the pages and windows of th
   "required": ["id", "name", "plugin", "clis", "agents", "variables", "folders", "rules"]
 }
 ```
+
+## Status
+
+The page of each section that a window starts publishes the status `agents.groups` (A77). It is declared in `plugin.json` `exposes` with the schema `{"type": ["array", "null"], "items": {"type": "string"}}`. Its value is the sorted identifiers of the maker groups that the page last read from the stored `groups` key or stored in a listing, and it is `null` before the page's first read. Each page registers its own status, so the running agents section and the definitions section of one window, and the sections of each window of a project, publish the values of their own pages. A page publishes a value only when its identifiers differ from the value it published last, so a listing that stores no change publishes nothing.

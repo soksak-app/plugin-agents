@@ -70,3 +70,7 @@ Group을 기여하는 maker plugin은 moai(`.moai/`, claude 전용, agent마다 
   "required": ["id", "name", "plugin", "clis", "agents", "variables", "folders", "rules"]
 }
 ```
+
+## 상태
+
+window가 시작하는 각 section의 page는 status `agents.groups`(A77)를 발행한다. `plugin.json`의 `exposes`에 schema `{"type": ["array", "null"], "items": {"type": "string"}}`로 선언한다. 값은 page가 마지막으로 stored `groups` key에서 읽었거나 listing이 저장한 maker group의 identifier를 정렬한 배열이며, page가 처음 읽기 전에는 `null`이다. 각 page가 자기 status를 등록하므로, 한 window의 실행 중인 에이전트 section과 정의 section, 그리고 project의 각 window의 section이 각자 page의 값을 발행한다. page는 identifier가 마지막으로 발행한 값과 다를 때만 값을 발행하므로, 변경을 저장하지 않은 listing은 아무것도 발행하지 않는다.

@@ -247,9 +247,11 @@ test("package.json declares the core range of the plugin, the files of its relea
 });
 
 // The statuses of the settings view and of the definition dialog accounts are removed: the room reads the stored definitions and
-// accounts (F1075), and the settings window draws the accounts through core, so the plugin declares no status.
-test("plugin.json declares no status", () => {
-  assert.deepEqual(manifest.exposes.status, []);
+// accounts (F1075), and the settings window draws the accounts through core. The one status of the plugin is agents.groups, which each
+// section publishes with the maker groups it last read (A77, docs/spec/makers.md#status).
+test("plugin.json declares the one status agents.groups, whose schema is an array of text or null", () => {
+  assert.deepEqual(manifest.exposes.status.map((entry) => entry.name), ["agents.groups"]);
+  assert.deepEqual(manifest.exposes.status[0].schema, { type: ["array", "null"], items: { type: "string" } });
 });
 
 // The programs of the account homes (docs/spec/definitions.md#account-homes): the person home and the three programs of the accounts.

@@ -22,7 +22,7 @@ export function withProjectListing(root, task) {
 
 // A listing driver of one page. bridge is the view bridge of the page, reportError writes an error to the application log, dataFolder is the
 // data folder of the plugin and root is the project root of the window.
-export function createMakerListing({ bridge, reportError, dataFolder, root }) {
+export function createMakerListing({ bridge, reportError, dataFolder, root, groupStatus }) {
   // The rules of the commands that the listing calls take the same values as the commands of the page.
   const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings, program: bridge.runtime.program, dataFolder };
   // The connected maker groups of agents.makers, read on load and on each change of core.contributions.
@@ -30,8 +30,10 @@ export function createMakerListing({ bridge, reportError, dataFolder, root }) {
 
   // The stored values that a listing reads: the groups, the definitions, the accounts of the plugin and the folder of their homes.
   async function readStored() {
+    const groups = parseGroups((await bridge.runtime.data.get(KEY)) ?? {});
+    groupStatus.publish(groups);
     return {
-      groups: parseGroups((await bridge.runtime.data.get(KEY)) ?? {}),
+      groups,
       definitions: parseDefinitions((await bridge.runtime.data.get(DEFINITIONS)) ?? {}),
       accounts: parseAccounts((await bridge.runtime.data.get(ACCOUNTS)) ?? []),
       accountFolder: parseAccountFolder((await bridge.runtime.data.get(ACCOUNT_FOLDER)) ?? null),
@@ -63,6 +65,7 @@ export function createMakerListing({ bridge, reportError, dataFolder, root }) {
       if (next.missing.length > 0) throw new Error(`accounts of the clis ${next.missing.join(", ")} are not defined after core.accounts.add`);
     }
     for (const key of storedChanges(stored, next)) await bridge.runtime.data.change(key, () => next[key]);
+    groupStatus.publish(next.groups);
     // core.role.define of an equal definition writes nothing, so every listing defines the roles of the group (core docs/spec/agent-roles.md).
     for (const role of next.roles) await bridge.calls.request("core.role.define", role);
   }
