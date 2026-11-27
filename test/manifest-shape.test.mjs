@@ -114,12 +114,12 @@ test("plugin.json declares the setting terminalPlugin as a plugin of the categor
 });
 
 // accounts is a plugin key, the same in every project and in a window without a project (A60, docs/spec/definitions.md#keys).
-test("plugin.json declares the project data keys groups of format 2 and definitions and the plugin keys accounts and accountFolder, whose defaults are empty", () => {
+test("plugin.json declares the project data keys groups of format 2 and definitions and the plugin keys accounts and account-folder, whose defaults are empty", () => {
   assert.deepEqual(manifest.data, {
     groups: { schema: { type: "object" }, default: {}, format: 2 },
     definitions: { schema: { type: "object" }, default: {} },
     accounts: { schema: { type: "array" }, default: [], scope: "plugin" },
-    accountFolder: { schema: { type: ["string", "null"] }, default: null, scope: "plugin" },
+    "account-folder": { schema: { type: ["string", "null"] }, default: null, scope: "plugin" },
   });
 });
 

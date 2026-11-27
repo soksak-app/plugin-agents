@@ -7,7 +7,7 @@ The agents plugin stores three data keys (`plugin.json` `data`) in the stored fo
 ## Keys
 
 - `accounts`: the accounts of the plugin in the form that core defines, an array of `{id, name, kind}` with the kind `claude` or `codex` ([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#accounts)). Core stores and checks the records and creates and removes the home of each account; the plugin reads them.
-- `accountFolder`: a plugin key, the absolute folder that holds the homes of the accounts, `<dataFolder>/accounts`, or `null` before the view `agents.definitions` first starts. The view stores it at its start when the stored value differs, because only a view of this plugin has the data folder of the plugin in its start values and the clubhouse room starts a member in the home of its account ([readers](#readers)).
+- `account-folder`: a plugin key, the absolute folder that holds the homes of the accounts, `<dataFolder>/accounts`, or `null` before the view `agents.definitions` first starts. The view stores it at its start when the stored value differs, because only a view of this plugin has the data folder of the plugin in its start values and the clubhouse room starts a member in the home of its account ([readers](#readers)).
 - `definitions`: an object, default `{}`, of definition identifier to `{name, account, plugin, role, cwd}` with the optional members `maker` and `launch`. `name` is 1 to 40 characters; `account` names an account of `accounts`; `plugin` is the plugin that runs the session, the value of the setting `terminalPlugin` when the definition was made ([terminal plugin](#terminal-plugin)); `role` is the core role identifier, equal to the definition identifier; `cwd` is an absolute path. `maker`, when present, is the identifier of the maker group whose listing stored the definition ([makers](makers.md#listing)); a definition that the person defines has no `maker`, and defining an identifier again keeps its `maker`. `launch`, present exactly when `maker` is, is `{args, env}`: `args` an array of text and `env` an object of variable name, matching `^[A-Za-z_][A-Za-z0-9_]{0,127}$`, to text, the arguments and variables that the listing gives a session of the maker folder ([makers](makers.md#listing)). Changing a definition keeps its `launch`.
 - `groups`: an object, default `{}`, of group identifier to `{name, members, leader}`. The identifier matches `^[a-z][a-z0-9-]{0,39}$`; `name` is 1 to 40 characters and unique among the groups; `members` is an array of definition identifiers, each in one group at most; `leader` is a member of the group, and `null` exactly when `members` is empty ([leader](#leader)). A group of another form, such as the format 1 form `{name, members}`, is refused with the identifier of the group and the members it found.
 
@@ -25,7 +25,7 @@ When a maker group is listed ([makers](makers.md#listing)) and no account has th
 
 ## Account homes
 
-An agent CLI keeps its login and settings in a configuration home, so two accounts of one CLI hold two logins only when each has its own home. The home of an account is `<accountFolder>/<id>`, which core creates with the account and removes with it. `claude` reads its home from the variable `CLAUDE_CONFIG_DIR` and `codex` from `CODEX_HOME`, and the program of a kind is its name, `claude` or `codex`, which the `PATH` of the session resolves.
+An agent CLI keeps its login and settings in a configuration home, so two accounts of one CLI hold two logins only when each has its own home. The home of an account is `<account-folder>/<id>`, which core creates with the account and removes with it. `claude` reads its home from the variable `CLAUDE_CONFIG_DIR` and `codex` from `CODEX_HOME`, and the program of a kind is its name, `claude` or `codex`, which the `PATH` of the session resolves.
 
 `plugin.json` declares `accounts` with the kinds `claude` (label `Claude Code`) and `codex` (label `Codex`) and the programs `account-status`, `account-login` and `account-logout`, `plugin:bin/account-status.mjs`, `plugin:bin/account-login.mjs` and `plugin:bin/account-logout.mjs` with the arguments `<kind> <home>`. Each program runs the documented commands of the CLI with the variable of the home set to the home, prints no secret and reads no file of a token:
 
@@ -48,7 +48,7 @@ A home receives the settings of the person, so a member does not ask what the pe
 
 ## Resolution
 
-A definition's program and arguments are not stored. A reader resolves them from its account and the stored `accountFolder`: `program` is `env` and `args` is `["<variable>=<accountFolder>/<id>", <kind>, ...]`, so the CLI starts in the home of the account and uses its login. A definition with `launch` adds the entries of `launch.env`, sorted by name, as `<name>=<value>` after the home variable, and appends `launch.args`. A definition whose account is not defined, or a resolution while `accountFolder` is `null`, is refused, not resolved to a default.
+A definition's program and arguments are not stored. A reader resolves them from its account and the stored `account-folder`: `program` is `env` and `args` is `["<variable>=<account-folder>/<id>", <kind>, ...]`, so the CLI starts in the home of the account and uses its login. A definition with `launch` adds the entries of `launch.env`, sorted by name, as `<name>=<value>` after the home variable, and appends `launch.args`. A definition whose account is not defined, or a resolution while `account-folder` is `null`, is refused, not resolved to a default.
 
 ## Refusals
 
@@ -56,7 +56,7 @@ A reader refuses a stored value of another form with an error that names `agents
 
 ## Readers
 
-The clubhouse room reads the keys `accounts`, `accountFolder` and `definitions` through `runtime.data.get {key, plugin: "agents"}` (core F1075) and applies the resolution above. It holds a copy of the resolution rule because no clause lets a dependency import this plugin's module.
+The clubhouse room reads the keys `accounts`, `account-folder` and `definitions` through `runtime.data.get {key, plugin: "agents"}` (core F1075) and applies the resolution above. It holds a copy of the resolution rule because no clause lets a dependency import this plugin's module.
 
 ## Settings page
 

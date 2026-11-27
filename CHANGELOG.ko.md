@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A73: plugin data key를 `plugin.json`과 모든 reader·writer, plugin의 메시지에서 `account-folder`로 바꿨다. test `plugin.json passes validateManifest of core with the data key account-folder`는 rename 전에 `invalid data key accountFolder`로 실패하고 rename 후 통과한다.
 - A72: 창이 시작한 plugin의 모든 page가 maker group을 나열하므로 definitions section이 없는 창도 maker group을 저장한다. 한 project의 나열은 Web Lock agents.listing:<project root>로 하나씩 실행된다.
 - A71: plugin이 category `terminal`의 plugin을 요구하고, 설정 `terminalPlugin`은 기본값 없이 그 category의 plugin이다. 값이 없으면 `setting terminalPlugin names no terminal plugin; choose one in the settings tab`으로 거절한다.
 - A70: settings window의 agents plugin page는 core의 accounts 선언으로 계정을 보인다. 각 계정은 kind claude 또는 codex의 `{id, name, kind}`이고, home은 plugin data folder의 `accounts/<id>`이며, program `account-status`, `account-login`, `account-logout`이 login과 사용량을 읽고, 시스템 기본 브라우저로 login하고, logout한다. settings view와 명령 `agents.account.*`, `agents.settings.*`를 지웠고, 정의 대화상자는 계정을 이름으로 나열한다.

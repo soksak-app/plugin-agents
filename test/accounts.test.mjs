@@ -1,5 +1,5 @@
 // Checks the agent accounts of the plugin (docs/spec/definitions.md#accounts): one value per plugin key accounts, a list of {id, name, kind}
-// with the kind claude or codex, and the plugin key accountFolder. The rules are those of ui/accounts.js; the literal values are the
+// with the kind claude or codex, and the plugin key account-folder. The rules are those of ui/accounts.js; the literal values are the
 // expectations (docs/spec/definitions.md#account-homes).
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -25,8 +25,8 @@ test("accountFolderOf gives the accounts folder under the data folder of the plu
 test("parseAccountFolder accepts null and an absolute folder and refuses another value, naming the key", () => {
   assert.equal(parseAccountFolder(null), null);
   assert.equal(parseAccountFolder(ACCOUNTS_FOLDER), ACCOUNTS_FOLDER);
-  assert.throws(() => parseAccountFolder("accounts"), /plugins\.agents\.accountFolder: "accounts" is not null or an absolute folder/);
-  assert.throws(() => parseAccountFolder(3), /plugins\.agents\.accountFolder: 3 is not null or an absolute folder/);
+  assert.throws(() => parseAccountFolder("accounts"), /plugins\.agents\.account-folder: "accounts" is not null or an absolute folder/);
+  assert.throws(() => parseAccountFolder(3), /plugins\.agents\.account-folder: 3 is not null or an absolute folder/);
 });
 
 test("homeOf gives an account the folder of its identifier and the variable of its kind", () => {
@@ -34,8 +34,8 @@ test("homeOf gives an account the folder of its identifier and the variable of i
   assert.deepEqual(homeOf(CODEX, ACCOUNTS_FOLDER), { variable: "CODEX_HOME", folder: `${ACCOUNTS_FOLDER}/codex-main` });
 });
 
-test("homeOf refuses a resolution before accountFolder is stored", () => {
-  assert.throws(() => homeOf(CLAUDE, null), /agents accountFolder is not stored yet/);
+test("homeOf refuses a resolution before account-folder is stored", () => {
+  assert.throws(() => homeOf(CLAUDE, null), /agents account-folder is not stored yet/);
 });
 
 test("parseAccounts accepts an empty list and a list of accounts, and returns the value", () => {

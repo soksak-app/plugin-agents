@@ -129,12 +129,12 @@ test("listRecords lists the cli of an account of the other kind as missing, beca
   });
 });
 
-test("listRecords refuses an agent whose account has no home folder because accountFolder is not stored yet", () => {
-  assert.throws(() => listRecords(listing({ accountFolder: null })), /agent Backend Expert: agents accountFolder is not stored yet/);
+test("listRecords refuses an agent whose account has no home folder because account-folder is not stored yet", () => {
+  assert.throws(() => listRecords(listing({ accountFolder: null })), /agent Backend Expert: agents account-folder is not stored yet/);
 });
 
-test("listRecords refuses an accountFolder that is neither null nor an absolute folder", () => {
-  assert.throws(() => listRecords(listing({ accountFolder: "accounts" })), /plugins.agents.accountFolder: "accounts" is not null or an absolute folder/);
+test("listRecords refuses an account-folder that is neither null nor an absolute folder", () => {
+  assert.throws(() => listRecords(listing({ accountFolder: "accounts" })), /plugins.agents.account-folder: "accounts" is not null or an absolute folder/);
 });
 
 test("listRecords keeps the members the person added, a listing of an equal group changes nothing, and a new folder changes the launch", () => {

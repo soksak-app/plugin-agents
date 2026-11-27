@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A73: The plugin data key is `account-folder` in `plugin.json`, in every reader and writer, and in the messages of the plugin; the test `plugin.json passes validateManifest of core with the data key account-folder` fails with `invalid data key accountFolder` before the rename and passes after it.
 - A72: Every page of the plugin that a window starts lists the maker groups, so a window without the definitions section stores them; the listings of a project run one at a time through the Web Lock agents.listing:<project root>.
 - A71: The plugin requires a plugin of the category `terminal`, and the setting `terminalPlugin` is a plugin of that category with no default; a missing value is refused with `setting terminalPlugin names no terminal plugin; choose one in the settings tab`.
 - A70: The plugin page of agents in the settings window shows the accounts through the accounts declaration of core: each account is `{id, name, kind}` with the kind claude or codex, its home is `accounts/<id>` of the data folder of the plugin, and the programs `account-status`, `account-login` and `account-logout` read the login and the usage, log in through the default browser of the system and log out. The settings view and the commands `agents.account.*` and `agents.settings.*` are removed, and the definition dialog lists the accounts by name.

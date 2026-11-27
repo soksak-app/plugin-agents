@@ -1,7 +1,7 @@
 // The definition records of the definitions section (A5 in docs/features.md): one value per project under the key definitions
 // (plugin.json data), an object of definition identifier to {name, account, plugin, role, cwd}. role is the core role identifier,
 // equal to the definition identifier. plugin is the value of the setting terminalPlugin when the definition is made. program and
-// args are not stored: they are resolved from the account and the accountFolder (docs/spec/definitions.md#resolution), so a change of
+// args are not stored: they are resolved from the account and the account-folder (docs/spec/definitions.md#resolution), so a change of
 // the account applies to every definition that names it.
 // maker is optional: the identifier of the maker group whose listing stored the definition (docs/spec/makers.md#listing), and launch,
 // present exactly with maker, is {args, env}: the arguments and variables of a session of the maker folder. A definition the person defines
@@ -91,7 +91,7 @@ export function definitionsUsingAccount(definitions, accountId) {
 // The definition with program and args of its account (docs/spec/definitions.md#resolution): the start values of an agent session. The program
 // is env, and its arguments are the home variable of the account, the variables of launch sorted by name, the kind of the account as the
 // program, and the arguments of launch. Refuses a missing definition, a definition whose account the accounts do not define, and an
-// accountFolder that is not stored yet.
+// account-folder that is not stored yet.
 export function resolveDefinition(definitions, accounts, accountFolder, id) {
   parseDefinitions(definitions);
   parseAccounts(accounts);

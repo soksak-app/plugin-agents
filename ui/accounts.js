@@ -1,5 +1,5 @@
 // The agent accounts (A70 in docs/features.md): the plugin key accounts in the form that core defines, a list of {id, name, kind} with the
-// kind claude or codex, and the plugin key accountFolder, the folder of their homes (docs/spec/definitions.md#keys). Core stores the
+// kind claude or codex, and the plugin key account-folder, the folder of their homes (docs/spec/definitions.md#keys). Core stores the
 // records and creates and removes each home; the plugin reads them.
 
 const ACCOUNT_ID = /^[a-z][a-z0-9-]{0,39}$/;
@@ -32,10 +32,10 @@ export function parseAccounts(value) {
 // The accounts in the order of their names by code point, as core lists them.
 export const byName = (accounts) => [...accounts].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
-// Throws when the stored accountFolder is neither null nor an absolute folder.
+// Throws when the stored account-folder is neither null nor an absolute folder.
 export function parseAccountFolder(value) {
   if (value === null) return null;
-  if (typeof value !== "string" || !value.startsWith("/")) throw new Error(`plugin-data.json plugins.agents.accountFolder: ${JSON.stringify(value)} is not null or an absolute folder`);
+  if (typeof value !== "string" || !value.startsWith("/")) throw new Error(`plugin-data.json plugins.agents.account-folder: ${JSON.stringify(value)} is not null or an absolute folder`);
   return value;
 }
 
@@ -45,8 +45,8 @@ export function accountFolderOf(dataFolder) {
   return `${dataFolder}/accounts`;
 }
 
-// The home of the account with the identifier, {variable, folder}; a resolution before accountFolder is stored is refused.
+// The home of the account with the identifier, {variable, folder}; a resolution before account-folder is stored is refused.
 export function homeOf(account, accountFolder) {
-  if (accountFolder === null) throw new Error("agents accountFolder is not stored yet");
+  if (accountFolder === null) throw new Error("agents account-folder is not stored yet");
   return { variable: KINDS[account.kind].variable, folder: `${accountFolder}/${account.id}` };
 }

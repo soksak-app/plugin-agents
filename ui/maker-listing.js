@@ -11,7 +11,7 @@ import { MAKERS_POINT, parseMakerGroup } from "./makers.js";
 const KEY = "groups";
 const DEFINITIONS = "definitions";
 const ACCOUNTS = "accounts";
-const ACCOUNT_FOLDER = "accountFolder";
+const ACCOUNT_FOLDER = "account-folder";
 const WHERE = "agents.listing";
 
 // Runs task while it holds the Web Lock of the project root (docs/spec/makers.md#listing). The lock manager grants the requests of every
@@ -105,7 +105,7 @@ export function createMakerListing({ bridge, reportError, dataFolder, root }) {
         const folder = accountFolderOf(dataFolder);
         if (parseAccountFolder((await bridge.runtime.data.get(ACCOUNT_FOLDER)) ?? null) !== folder) await bridge.runtime.data.change(ACCOUNT_FOLDER, () => folder);
       } catch (error) {
-        reportError(WHERE, `accountFolder could not be stored: ${error?.message ?? error}`);
+        reportError(WHERE, `account-folder could not be stored: ${error?.message ?? error}`);
       }
       bridge.runtime.status.watch("core.contributions", () => { reloadMakers(); });
       await reloadMakers();

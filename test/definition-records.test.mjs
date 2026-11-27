@@ -64,11 +64,11 @@ test("resolveDefinition starts the kind of an account through env with the home 
   assert.deepEqual(resolveDefinition(definitions, codex, ACCOUNTS_FOLDER, "reviewer").args, [`CODEX_HOME=${ACCOUNTS_FOLDER}/claude-main`, "codex"]);
 });
 
-test("resolveDefinition refuses a missing definition, an account that is not defined, and an accountFolder that is not stored yet", () => {
+test("resolveDefinition refuses a missing definition, an account that is not defined, and an account-folder that is not stored yet", () => {
   const definitions = defineDefinition({}, ACCOUNTS, { id: "reviewer", ...FIELDS });
   assert.throws(() => resolveDefinition(definitions, ACCOUNTS, ACCOUNTS_FOLDER, "other"), /definition other is not defined/);
   assert.throws(() => resolveDefinition(definitions, [], ACCOUNTS_FOLDER, "reviewer"), /definition reviewer uses account claude-main that is not defined/);
-  assert.throws(() => resolveDefinition(definitions, ACCOUNTS, null, "reviewer"), /agents accountFolder is not stored yet/);
+  assert.throws(() => resolveDefinition(definitions, ACCOUNTS, null, "reviewer"), /agents account-folder is not stored yet/);
 });
 
 test("resolveDefinition refuses an account of the form of an earlier release, with the text of the rule", () => {

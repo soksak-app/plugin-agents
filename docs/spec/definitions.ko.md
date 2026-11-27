@@ -7,7 +7,7 @@ Agents plugin은 data key 세 개를 workbench가 쓰는 저장 형식 `{format,
 ## Key
 
 - `accounts`: core가 정한 형식의 plugin 계정이며, kind `claude` 또는 `codex`를 가진 `{id, name, kind}`의 배열이다([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.ko.md#accounts)). core가 record를 저장하고 검사하며 각 계정의 home을 만들고 지운다. plugin은 record를 읽는다.
-- `accountFolder`: plugin key이며, 계정 home들을 담는 절대 폴더 `<dataFolder>/accounts`이거나, view `agents.definitions`가 처음 시작하기 전에는 `null`이다. view는 시작할 때 저장된 값이 다르면 이 값을 저장한다. 이 plugin의 view만 시작 값에서 plugin의 data folder를 알고, clubhouse room은 member를 그 계정의 home에서 시작하기 때문이다([읽는 쪽](#읽는-쪽)).
+- `account-folder`: plugin key이며, 계정 home들을 담는 절대 폴더 `<dataFolder>/accounts`이거나, view `agents.definitions`가 처음 시작하기 전에는 `null`이다. view는 시작할 때 저장된 값이 다르면 이 값을 저장한다. 이 plugin의 view만 시작 값에서 plugin의 data folder를 알고, clubhouse room은 member를 그 계정의 home에서 시작하기 때문이다([읽는 쪽](#읽는-쪽)).
 - `definitions`: 기본값 `{}`인 객체이며, 정의 식별자에서 `{name, account, plugin, role, cwd}`로 가는 매핑이며, 선택 member `maker`와 `launch`를 가질 수 있다. `name`은 1자 이상 40자 이하다. `account`는 `accounts`의 계정 이름이다. `plugin`은 session을 실행하는 plugin이며, 정의할 때의 setting `terminalPlugin` 값이다([터미널 plugin](#터미널-plugin)). `role`은 core role 식별자이며 정의 식별자와 같다. `cwd`는 절대 경로다. `maker`는 있을 때 이 정의를 저장한 목록의 maker group 식별자다([makers](makers.ko.md#목록)). 사람이 정의한 정의에는 `maker`가 없으며, 같은 식별자를 다시 정의해도 `maker`는 유지된다. `launch`는 `maker`가 있을 때만, 그리고 그때 반드시 있으며 `{args, env}`다. `args`는 text 배열이고 `env`는 `^[A-Za-z_][A-Za-z0-9_]{0,127}$`에 맞는 변수 이름에서 text로 가는 객체이며, 목록이 maker folder의 session에 주는 인자와 변수다([makers](makers.ko.md#목록)). 정의를 바꿔도 `launch`는 유지된다.
 - `groups`: 기본값 `{}`인 객체이며, group 식별자에서 `{name, members, leader}`로 가는 매핑이다. 식별자는 `^[a-z][a-z0-9-]{0,39}$`에 맞는다. `name`은 1자 이상 40자 이하이고 group 사이에서 유일하다. `members`는 정의 식별자의 배열이며 각 식별자는 많아야 한 group에 속한다. `leader`는 그 group의 member이고, `members`가 비어 있을 때만 `null`이다([leader](#leader)). format 1 형식 `{name, members}` 같은 다른 형식의 group은 group 식별자와 찾은 member를 밝혀 거부한다.
 
@@ -25,7 +25,7 @@ Maker group을 목록에 올릴 때([makers](makers.ko.md#목록)) 에이전트 
 
 ## 계정 home
 
-Agent CLI는 login과 설정을 configuration home에 두므로, 한 CLI의 두 계정은 각자 home을 가질 때만 두 login을 가진다. 계정의 home은 `<accountFolder>/<id>`이며, core가 계정과 함께 만들고 계정과 함께 지운다. `claude`는 변수 `CLAUDE_CONFIG_DIR`에서, `codex`는 `CODEX_HOME`에서 home을 읽고, kind의 program은 그 이름 `claude` 또는 `codex`이며 session의 `PATH`에서 찾는다.
+Agent CLI는 login과 설정을 configuration home에 두므로, 한 CLI의 두 계정은 각자 home을 가질 때만 두 login을 가진다. 계정의 home은 `<account-folder>/<id>`이며, core가 계정과 함께 만들고 계정과 함께 지운다. `claude`는 변수 `CLAUDE_CONFIG_DIR`에서, `codex`는 `CODEX_HOME`에서 home을 읽고, kind의 program은 그 이름 `claude` 또는 `codex`이며 session의 `PATH`에서 찾는다.
 
 `plugin.json`은 kind `claude`(label `Claude Code`)와 `codex`(label `Codex`), 그리고 인자 `<kind> <home>`을 받는 program `account-status`, `account-login`, `account-logout`, 곧 `plugin:bin/account-status.mjs`, `plugin:bin/account-login.mjs`, `plugin:bin/account-logout.mjs`로 `accounts`를 선언한다. 각 program은 home의 변수를 home으로 둔 채 CLI의 문서화된 명령을 실행하며, 비밀을 출력하지 않고 token 파일을 읽지 않는다.
 
@@ -48,7 +48,7 @@ home은 사람의 설정을 받아서, member가 사람이 이미 답한 것, �
 
 ## 해석
 
-정의의 program과 인자는 저장하지 않는다. 읽는 쪽이 계정과 저장된 `accountFolder`로 해석한다. `program`은 `env`이고 `args`는 `["<variable>=<accountFolder>/<id>", <kind>, ...]`이므로, CLI는 계정의 home에서 시작해 그 login을 쓴다. `launch`가 있는 정의는 `launch.env`의 항목을 이름 순서대로 `<name>=<value>`로 home 변수 뒤에 더하고 `launch.args`를 뒤에 붙인다. 계정이 정의되지 않은 정의와 `accountFolder`가 `null`인 동안의 해석은 기본값으로 해석하지 않고 거부한다.
+정의의 program과 인자는 저장하지 않는다. 읽는 쪽이 계정과 저장된 `account-folder`로 해석한다. `program`은 `env`이고 `args`는 `["<variable>=<account-folder>/<id>", <kind>, ...]`이므로, CLI는 계정의 home에서 시작해 그 login을 쓴다. `launch`가 있는 정의는 `launch.env`의 항목을 이름 순서대로 `<name>=<value>`로 home 변수 뒤에 더하고 `launch.args`를 뒤에 붙인다. 계정이 정의되지 않은 정의와 `account-folder`가 `null`인 동안의 해석은 기본값으로 해석하지 않고 거부한다.
 
 ## 거부
 
@@ -56,7 +56,7 @@ Reader는 다른 형식의 저장 값을 `agents project data`, key, 규칙을 �
 
 ## 읽는 쪽
 
-clubhouse room은 key `accounts`, `accountFolder`, `definitions`를 `runtime.data.get {key, plugin: "agents"}`(core F1075)로 읽고 위의 해석을 적용한다. 의존하는 쪽이 이 plugin의 module을 import하게 하는 조항이 없으므로 해석 규칙의 사본을 가진다.
+clubhouse room은 key `accounts`, `account-folder`, `definitions`를 `runtime.data.get {key, plugin: "agents"}`(core F1075)로 읽고 위의 해석을 적용한다. 의존하는 쪽이 이 plugin의 module을 import하게 하는 조항이 없으므로 해석 규칙의 사본을 가진다.
 
 ## Settings page
 

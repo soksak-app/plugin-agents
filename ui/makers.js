@@ -112,7 +112,7 @@ function agentIdentifiers(group) {
 // no account, missing lists those clis in the order of the agents, and definitions and groups are null and roles is empty: the caller
 // adds the accounts through core and lists again (docs/spec/definitions.md#accounts-created-by-a-listing). Otherwise definitions holds the
 // maker member of the group and the launch of the maker folder, groups holds the group record with each agent identifier as a member, and
-// roles holds the role of each agent with the absolute path of its file. folder is the installed folder of the item, and accountFolder the
+// roles holds the role of each agent with the absolute path of its file. folder is the installed folder of the item, and account-folder the
 // stored folder of the homes of the accounts. Throws with the text of the rule before any value is returned when a check fails.
 export function listRecords({ group, folder, personHome, groups, definitions, accounts, accountFolder, plugin, cwd }) {
   parseMakerGroup(group, group.id);
