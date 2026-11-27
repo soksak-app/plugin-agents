@@ -97,8 +97,8 @@
 - [o] A52 — P1: 정의 섹션은 사이드바에서 `혼`(souls)이라는 이름을 갖고, definition dialog와 definitions page의 제목은 `혼`이다.
 - [o] A53 — P0: A52를 0.0.9로 release한다. package는 0.0.9를 선언하고 release run이 the section name of A52를 게시한다.
 - [o] A41 — P1, A36 다음: 계정을 지울 때 home을 지우기 전에 그 home에서 CLI의 문서화된 logout 명령을 실행하고, logout이 실패하면 home을 남기고 오류를 보인다. Result: core F1301: accounts-add-remove가 home 삭제 전에 logout을 확인한다. agents 코드는 삭제 경로에서 실행되지 않는다.
-- [ ] A42 — P1, A39 다음: 환경의 인증 변수가 우선해서 home의 login 방식이 그 home의 구독 login이 아니면, 다른 인증이 계정을 덮고 있다고 보인다. plugin은 그 변수를 지우거나 바꾸지 않는다.
+- [~] A42 — P1, A39 다음: 환경의 인증 변수가 우선해서 home의 login 방식이 그 home의 구독 login이 아니면, 다른 인증이 계정을 덮고 있다고 보인다. plugin은 그 변수를 지우거나 바꾸지 않는다. Remains: core F1308을 기다린다. status output이 덮는 원천을 이름 짓는 member를 얻고 row의 설명 줄이 그것을 보인다. 그 뒤 `account-status`가 원천을 보고하며, 계정은 로그인됨 badge로 표시된다.
 - [~] A43 — P1, A39 다음: 계정 select는 읽을 수 없는 login(status program이 실패했거나 끝나지 않음)과 login 없음을 나누고, 계정을 고를 때, member가 시작할 때, login이 끝날 때 status를 읽는다. Remains: 정의 대화상자가 `core.accounts`를 받아 status가 실패한 계정의 오류를 보이는지 window check가 필요하며, 실행하지 않았다. Result: `test/account-status.test.mjs`는 오류를 돌려주지 않는 stub에서 4개 중 2개가 실패했고, lookup을 넣은 뒤 4개 모두 통과한다.
-- [ ] A44 — P2, A43 다음: status가 login의 끝을 알려 주는 계정은 그 끝을 미리 보이고, login의 끝을 알리는 event가 없으므로 그 시각의 timer 하나가 status를 다시 읽는다.
+- [-] A44 — P2, A43 다음: status가 login의 끝을 알려 주는 계정은 그 끝을 미리 보이고, login의 끝을 알리는 event가 없으므로 그 시각의 timer 하나가 status를 다시 읽는다. Closed: core F1307로 옮겼다. core가 로그인 row를 그리고 status를 읽으므로 core의 status에서 login의 끝을 보인다.
 - [ ] A45 — P1, A36 다음: home은 member가 시작할 때마다 사람의 문서화된 설정을 받는다. 기본 home의 문서화된 설정 파일과 폴더를 인증 키 없이 복사하고, 원본에서 바뀐 키만 home의 키를 바꾸며, home의 memory 파일은 사람 파일의 import 한 줄이다. 기본 home에는 아무것도 쓰지 않고 link도 만들지 않는다.
 - [ ] A46 — P2, A36 다음: codex home은 member가 시작하기 전에 설정 파일의 문서화된 trust 키로 member 작업 폴더의 trust를 받는다.
