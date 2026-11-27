@@ -25,7 +25,7 @@ test("plugin.json declares the identifier agents and a description of one to two
   assert.ok(manifest.description.length >= 1 && manifest.description.length <= 200, "description length is outside 1 to 200");
 });
 
-test("plugin.json declares the running agents and the agent definitions as view sections, the definitions with the action that adds a group, and no accounts section", () => {
+test("plugin.json declares the running agents and the agent definitions as view sections, the definitions without section actions, and no accounts section", () => {
   assert.deepEqual(manifest.sections, [
     {
       id: "agents.running",
@@ -38,7 +38,6 @@ test("plugin.json declares the running agents and the agent definitions as view 
       name: "혼",
       composition: { kind: "view", page: "ui/definitions.html" },
       height: "fill",
-      actions: [{ icon: "plus", label: "그룹 추가", command: "agents.group.open" }],
     },
   ]);
 });

@@ -19,10 +19,7 @@
         "kind": "view",
         "page": "ui/definitions.html"
       },
-      "height": "fill",
-      "actions": [
-        { "icon": "plus", "label": "그룹 추가", "command": "agents.group.open" }
-      ]
+      "height": "fill"
     }
   ],
   "dialogs": {
