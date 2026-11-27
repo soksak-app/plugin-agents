@@ -144,7 +144,7 @@ test("plugin.json declares no sidecar, because a maker group writes no file into
   assert.equal(Object.hasOwn(manifest, "dependencies"), false);
 });
 
-test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select, agents.session.start, agents.session.end and agents.session.show with their parameters and results", () => {
+test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select, agents.session.start, agents.definition.launch, agents.session.end and agents.session.show with their parameters and results", () => {
   assert.deepEqual(manifest.exposes.commands, [
     {
       name: "agents.group.create",
@@ -184,9 +184,15 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     },
     {
       name: "agents.session.start",
-      description: "Opens the owned session of a definition of the group, or of the leader of the group without a definition, and submits the message as its first input. Returns the session. The rules are in docs/spec/definitions.md#soul-sessions.",
-      params: { type: "object", properties: { group: { type: "string" }, definition: { type: "string" }, project: { type: "string" }, message: { type: "string" } }, required: ["group", "project", "message"] },
+      description: "Opens the owned session of a definition of the group, or of the leader of the group without a definition. Submits the message as its first input when it is given. The options acceptAll, agent and resume add to the arguments of the session. Returns the session. The rules are in docs/spec/definitions.md#soul-sessions.",
+      params: { type: "object", properties: { group: { type: "string" }, definition: { type: "string" }, project: { type: "string" }, message: { type: "string" }, acceptAll: { type: "boolean" }, agent: { type: "string" }, resume: { type: "array", items: { type: "string" } } }, required: ["group", "project"] },
       result: { type: "object", properties: { session: { type: "string" } }, required: ["session"] },
+    },
+    {
+      name: "agents.definition.launch",
+      description: "Resolves the session of a definition as agents.session.start opens it, and returns {plugin, params, cwd} without opening a session: plugin is the terminal plugin of the definition, params {program, args, role, directory} the session parameters, cwd the working folder. It takes the options of agents.session.start; isolation true adds the isolation arguments of claude, which only the caller that asks for them receives. The rules are in docs/spec/definitions.md#soul-sessions.",
+      params: { type: "object", properties: { group: { type: "string" }, definition: { type: "string" }, project: { type: "string" }, acceptAll: { type: "boolean" }, agent: { type: "string" }, resume: { type: "array", items: { type: "string" } }, isolation: { type: "boolean" } }, required: ["group", "project"] },
+      result: { type: "object", properties: { plugin: { type: "string" }, params: { type: "object" }, cwd: { type: "string" } }, required: ["plugin", "params", "cwd"] },
     },
     {
       name: "agents.session.end",

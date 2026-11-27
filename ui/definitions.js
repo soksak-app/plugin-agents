@@ -13,7 +13,7 @@ import { createMakerListing } from "./maker-listing.js";
 import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { definitionIcon, definitionMenu, definitionNodes } from "./tree-paths.js";
 import { createTreeView } from "./tree-view.js";
-import { endSoulSession, sessionStatus, startSoulSession } from "./soul-session.js";
+import { endSoulSession, launchDefinition, sessionStatus, startSoulSession } from "./soul-session.js";
 import { iconButtonContent } from "./icon.js";
 
 const CREATE = "agents.group.create";
@@ -24,6 +24,7 @@ const LEADER = "agents.group.leader";
 const OPEN_GROUP = "agents.group.open";
 const OPEN_DEFINITION = "agents.definition.open";
 const SESSION_START = "agents.session.start";
+const DEFINITION_LAUNCH = "agents.definition.launch";
 const SESSION_END = "agents.session.end";
 const SESSION_STATUS = "agents.session.status";
 const KEY = "groups";
@@ -158,22 +159,34 @@ const sessionListeners = new Set();
 const sessionValue = () => (openSessions === null ? null : sessionStatus(started, openSessions));
 const publishSessions = () => { for (const listener of sessionListeners) listener(sessionValue()); };
 
-// The command agents.session.start {group, definition?, project, message}: reads the stored values and the page size, then starts the session.
-async function sessionStart({ group, definition, project, message }) {
-  const data = {
+// The stored values that a session starts from, without the page size.
+async function soulData() {
+  return {
     groups: (await bridge.runtime.data.get(KEY)) ?? {},
     definitions: (await bridge.runtime.data.get(DEFINITIONS)) ?? {},
     accounts: (await bridge.runtime.data.get("accounts")) ?? [],
     accountFolder: await bridge.runtime.data.get("account-folder"),
     terminals,
     project: start.project.root,
+  };
+}
+
+// The command agents.session.start {group, definition?, project, message?, acceptAll?, agent?, resume?}: reads the stored values and the
+// page size, then starts the session.
+async function sessionStart({ group, definition, project, message, acceptAll, agent, resume }) {
+  const data = {
+    ...(await soulData()),
     size: { width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio },
   };
-  const { session } = await startSoulSession((name, params) => bridge.calls.request(name, params), { group, definition, project, message }, data);
+  const { session } = await startSoulSession((name, params) => bridge.calls.request(name, params), { group, definition, project, message, acceptAll, agent, resume }, data);
   started.push(session);
   publishSessions();
   return { session };
 }
+
+// The command agents.definition.launch {group, definition?, project, acceptAll?, agent?, resume?, isolation?}: returns the session parameters of
+// the definition without opening a session, so a caller that owns its sessions opens them itself (docs/spec/definitions.md#soul-sessions).
+const definitionLaunch = async (params) => launchDefinition(await soulData(), params);
 
 // The command agents.session.end {session}: ends a session that this page started; the status changes when core.sessions drops it.
 const sessionEnd = (params) => endSoulSession((name, values) => bridge.calls.request(name, values), params, started);
@@ -191,6 +204,7 @@ await Promise.all([
   exposure.command(OPEN_GROUP, openGroup), bridge.commands.register(OPEN_GROUP, openGroup),
   exposure.command(OPEN_DEFINITION, openDefinition), bridge.commands.register(OPEN_DEFINITION, openDefinition),
   exposure.command(SESSION_START, sessionStart), bridge.commands.register(SESSION_START, sessionStart),
+  exposure.command(DEFINITION_LAUNCH, definitionLaunch), bridge.commands.register(DEFINITION_LAUNCH, definitionLaunch),
   exposure.command(SESSION_END, sessionEnd), bridge.commands.register(SESSION_END, sessionEnd),
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
   exposure.status(SESSION_STATUS, sessionValue, (listener) => { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; }),

@@ -4,7 +4,7 @@
 // shapes (docs/spec/definitions.md#soul-sessions).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { endSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
+import { endSoulSession, launchDefinition, sessionStatus, startSoulSession } from "../ui/soul-session.js";
 
 const ACCOUNT_FOLDER = "/config/plugin-data/agents/accounts";
 const ACCOUNTS = [{ id: "claude-main", name: "Work Claude", kind: "claude" }];
@@ -51,7 +51,7 @@ test("agents.session.start with a definition opens its session and submits the m
       name: "core.session.open",
       params: {
         plugin: "terminal",
-        params: { program: "env", args: [`CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`, "claude", ...ISOLATION], role: "reviewer", directory: "/work/project" },
+        params: { program: "env", args: [`CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`, "claude"], role: "reviewer", directory: "/work/project" },
         size: SIZE,
       },
     },
@@ -152,14 +152,14 @@ const startedArgs = async (options) => {
 };
 
 test("agents.session.start adds the accept-all flag of claude when acceptAll is true, unless the arguments already hold it", async () => {
-  assert.deepEqual(await startedArgs({ message: "Start", acceptAll: true }), [HOME_VARIABLE, "claude", ...ISOLATION, "--dangerously-skip-permissions"]);
+  assert.deepEqual(await startedArgs({ message: "Start", acceptAll: true }), [HOME_VARIABLE, "claude", "--dangerously-skip-permissions"]);
   const { call, calls } = recorder(opened());
   await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start", acceptAll: false }, DATA);
-  assert.deepEqual(calls[0].params.params.args, [HOME_VARIABLE, "claude", ...ISOLATION]);
+  assert.deepEqual(calls[0].params.params.args, [HOME_VARIABLE, "claude"]);
 });
 
 test("agents.session.start adds --agent with the name and then the resume arguments", async () => {
-  assert.deepEqual(await startedArgs({ message: "Start", agent: "reviewer-x", resume: ["--resume", "s-42"] }), [HOME_VARIABLE, "claude", ...ISOLATION, "--agent", "reviewer-x", "--resume", "s-42"]);
+  assert.deepEqual(await startedArgs({ message: "Start", agent: "reviewer-x", resume: ["--resume", "s-42"] }), [HOME_VARIABLE, "claude", "--agent", "reviewer-x", "--resume", "s-42"]);
 });
 
 test("agents.session.start without message opens the session and submits nothing", async () => {
@@ -183,4 +183,30 @@ test("codex gets no isolation arguments, and acceptAll adds --yolo unless --dang
   const { call, calls } = recorder(opened());
   await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start", acceptAll: true }, codex);
   assert.deepEqual(calls[0].params.params.args, [`CODEX_HOME=${ACCOUNT_FOLDER}/codex-main`, "codex", "--yolo"]);
+});
+
+// A82-1 (docs/spec/definitions.md#soul-sessions): a soul session carries no isolation arguments, because isolation is a room policy that
+// the room asks for with the isolation option of agents.definition.launch.
+test("agents.session.start opens a soul session of claude with no isolation arguments", async () => {
+  assert.deepEqual(await startedArgs({ message: "Start" }), [HOME_VARIABLE, "claude"]);
+});
+
+test("agents.definition.launch returns the plugin, the params and the working folder of the definition", async () => {
+  const launch = await launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project" });
+  assert.deepEqual(launch, {
+    plugin: "terminal",
+    params: { program: "env", args: [HOME_VARIABLE, "claude"], role: "reviewer", directory: "/work/project" },
+    cwd: "/work/project",
+  });
+});
+
+test("agents.definition.launch adds the isolation arguments of claude only when isolation is true", async () => {
+  const launch = await launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project", isolation: true });
+  assert.deepEqual(launch.params.args, [HOME_VARIABLE, "claude", ...ISOLATION]);
+  const plain = await launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project", isolation: false });
+  assert.deepEqual(plain.params.args, [HOME_VARIABLE, "claude"]);
+});
+
+test("agents.definition.launch refuses an isolation that is not a boolean", async () => {
+  await assert.rejects(async () => launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project", isolation: "yes" }), /isolation must be a boolean/);
 });
