@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A84: The manifest shape test lists the maker member that plugin.json declares, as core requires it since F1250-6.
 - F1250-6: `plugin.json` declares `maker` as `soksak`, the publisher of the release organisation.
 - A81: `plugin.json` no longer declares the section `actions`; the definitions page draws the button `그룹 추가` itself as the element `agents.definitions.add-group`, because core removed section actions (F1290-14-4b). The test `plugin.json declares the running agents and the agent definitions as view sections` pins the sections without actions.
 - A42: `account-status` prints `{login, source, until, usage}`. `source` names the authentication that covers a claude login: the `apiKeySource` of an `api_key` login, else the `authMethod` the CLI reports, such as `oauth_token`; it is `null` for the subscription login and for codex, whose status names no covering authentication. A claude status without `authMethod` is an error.
