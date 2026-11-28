@@ -67,12 +67,13 @@ A definition's program and arguments are not stored. A reader resolves them from
 
 A `launch.secrets` entry names a variable whose value is a secret setting of a plugin ([makers](makers.md#group-object)). The record stores only `plugin` and `key`. The value leaves core for a session through these steps, and no step writes it to a record, a layout, a status, a log or an argument list:
 
-1. agents reads it with `core.settings.secret.read {plugin, key}`. Core returns the value to agents only, because agents is the consumer of the setting, and agents holds it in memory until step 2 returns.
-2. agents stages the variables of the session with a command of the terminal plugin, which declares the variable values as secret parameters so that the command runtime records none of them. The command returns a handle. The handle is 128 random bits and names the staged variables in the page of the terminal tab.
-3. The tab starts with `handle` among its start parameters. The terminal redeems the handle once, and the open request to the vt sidecar carries the variables as `env`.
-4. The vt sidecar sets the variables in the environment of the process of the program only: not in its argument vector and not in the environment of the service.
+1. agents reads it with `core.settings.secret.read {plugin, key}`. Core returns the value to agents only, because agents is the consumer of the setting, and agents holds it in memory until step 3 returns.
+2. agents opens the tab of the session with the terminal plugin and the start parameters `program`, `args`, `role` and `deferred: true`, so that the tab opens no session before its variables are staged, the deferred start of the terminal plugin's session environment specification.
+3. agents calls the declared command `terminal.session.stage {variables}` on the page of that tab. The command declares its variable values as secret parameters, so the command runtime records none of them, and it returns a handle of 128 random bits that the page of the tab keeps.
+4. agents calls `terminal.session.start {handle}` on the same page. The terminal redeems the handle once, and the open request to the vt sidecar carries the variables as `env`.
+5. The vt sidecar sets the variables in the environment of the process of the program only: not in its argument vector and not in the environment of the service.
 
-A staged handle that no session redeems expires after 60 seconds. The page clears its handles when the surface closes or the page unloads. The environment of a process is readable by the processes of the same user, as the environment of any CLI is.
+A staged handle that no start redeems expires after 60 seconds. The page clears its handles and its variables when the surface closes or the page unloads. The environment of a process is readable by the processes of the same user, as the environment of any CLI is.
 
 ## Soul sessions
 

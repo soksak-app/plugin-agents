@@ -67,12 +67,13 @@ program은 복사한 folder 아래의 symbolic link를 그 경로와 함께 거�
 
 `launch.secrets`의 항목은 plugin의 secret 설정 값인 변수를 이름 붙인다([makers](makers.ko.md#group-object)). 기록은 `plugin`과 `key`만 저장한다. 값은 session마다 다음 단계로 core를 떠나며, 어느 단계도 값을 기록, 레이아웃, 상태, 로그, 인자 목록에 쓰지 않는다.
 
-1. agents가 `core.settings.secret.read {plugin, key}`로 읽는다. core는 설정의 consumer가 agents이므로 값을 agents에게만 돌려주며, agents는 2단계가 돌아올 때까지 값을 메모리에 둔다.
-2. agents가 terminal plugin의 명령으로 session의 변수를 스테이지한다. 그 명령은 변수 값을 secret 매개변수로 선언하므로 명령 런타임은 값을 하나도 기록하지 않는다. 명령은 핸들을 돌려준다. 핸들은 128비트 난수이며, terminal 탭의 page에 스테이지된 변수를 가리킨다.
-3. 탭은 시작 매개변수 가운데 `handle`로 시작한다. terminal은 핸들을 한 번 리딤하고, vt 사이드카로 보내는 open 요청은 변수를 `env`로 담는다.
-4. vt 사이드카는 변수를 프로그램 프로세스의 환경에만 설정한다. 인자 벡터에도, 서비스의 환경에도 넣지 않는다.
+1. agents가 `core.settings.secret.read {plugin, key}`로 읽는다. core는 설정의 consumer가 agents이므로 값을 agents에게만 돌려주며, agents는 3단계가 돌아올 때까지 값을 메모리에 둔다.
+2. agents가 terminal plugin으로 session의 탭을 연다. 시작 매개변수는 `program`, `args`, `role`과 `deferred: true`이며, 변수가 스테이지되기 전에는 세션을 열지 않는다이며, terminal plugin의 세션 환경 명세의 지연 시작을 따른다.
+3. agents가 그 탭의 page에서 선언된 명령 `terminal.session.stage {variables}`를 호출한다. 명령은 변수 값을 secret 매개변수로 선언하므로 명령 런타임은 값을 하나도 기록하지 않는다. 명령은 128비트 난수 핸들을 돌려주며, 탭의 page가 그 핸들을 보관한다.
+4. agents가 같은 page에서 `terminal.session.start {handle}`를 호출한다. terminal은 핸들을 한 번 리딤하며, vt 사이드카로 보내는 open 요청은 변수를 `env`로 담는다.
+5. vt 사이드카는 변수를 프로그램 프로세스의 환경에만 설정한다. 인자 벡터에도, 서비스의 환경에도 넣지 않는다.
 
-리딤되지 않은 스테이지된 핸들은 60초 뒤 만료된다. 페이지는 표면이 닫히거나 언로드될 때 핸들을 지운다. 프로세스의 환경은 같은 사용자의 프로세스가 읽을 수 있으며, 이는 CLI의 모든 환경 변수와 같다.
+어떤 시작도 리딤하지 않은 스테이지된 핸들은 60초 뒤 만료된다. 페이지는 표면이 닫히거나 언로드될 때 핸들과 변수를 지운다. 프로세스의 환경은 같은 사용자의 프로세스가 읽을 수 있으며, 이는 CLI의 모든 환경 변수와 같다.
 
 ## Soul session
 
