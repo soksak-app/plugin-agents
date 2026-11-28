@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- F1250-6: `plugin.json`이 `maker`를 `soksak`으로 선언한다. 배포 조직의 publisher다.
 - A81: `plugin.json`은 섹션 `actions`를 더 이상 선언하지 않는다. 정의 페이지가 버튼 `그룹 추가`를 element `agents.definitions.add-group`으로 직접 그린다. core가 섹션 action을 제거했기 때문이다(F1290-14-4b). 테스트 `plugin.json declares the running agents and the agent definitions as view sections`는 action 없는 섹션을 고정한다.
 - A42: `account-status`는 `{login, source, until, usage}`를 출력한다. `source`는 claude login을 덮는 인증을 이름 짓는다. `api_key` login이면 `apiKeySource`, 그 밖에는 CLI가 보고하는 `authMethod`(예: `oauth_token`)다. 구독 login과 codex는 덮는 인증을 이름 짓지 않으므로 `null`이다. `authMethod`가 없는 claude status는 오류다.
 - A82-1: `agents.definition.launch {group, definition?, project, acceptAll?, agent?, resume?, isolation?}`는 정의의 session 인자를 session을 열지 않고 `{plugin, params, cwd}`로 답한다. claude의 격리 인자는 `isolation`이 `true`일 때만 더해지므로 `agents.session.start`의 session은 격리 인자를 받지 않는다. `agents.session.start`의 manifest params는 `message`, `acceptAll`, `agent`, `resume`을 선언하며 `message`는 선택이다.

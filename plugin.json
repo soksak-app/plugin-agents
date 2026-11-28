@@ -2,6 +2,7 @@
   "id": "agents",
   "name": "에이전트",
   "description": "실행 중인 에이전트와 혼을 사이드바에 보여 준다. 카드 표면은 없다.",
+  "maker": "soksak",
   "sections": [
     {
       "id": "agents.running",
