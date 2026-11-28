@@ -2,7 +2,7 @@
 // running agents section and the definitions section each create one driver with their view bridge. The rules of the records are those of
 // makers-import.js and makers.js; the driver only reads the stored values, writes the planned ones and defines the roles.
 import { parseGroups } from "./groups.js";
-import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
+import { accountAddOf, accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { parseDefinitions } from "./definition-records.js";
 import { terminalPlugin } from "./definition-commands.js";
 import { listGroup, storedChanges } from "./makers-import.js";
@@ -59,7 +59,7 @@ export function createMakerListing({ bridge, reportError, dataFolder, root, grou
     const plan = async () => listGroup({ group: contributed, folder: entry.folder, personHome, stored, accountFolder: stored.accountFolder, plugin: await terminalPlugin(api), root });
     let next = await plan();
     if (next.missing.length > 0) {
-      for (const cli of next.missing) await bridge.calls.request("core.accounts.add", { plugin: "agents", name: cli, kind: cli });
+      for (const cli of next.missing) await bridge.calls.request("core.accounts.add", accountAddOf(cli));
       stored = await readStored();
       next = await plan();
       if (next.missing.length > 0) throw new Error(`accounts of the clis ${next.missing.join(", ")} are not defined after core.accounts.add`);

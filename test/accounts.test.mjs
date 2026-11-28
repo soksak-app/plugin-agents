@@ -1,14 +1,14 @@
-// Checks the agent accounts of the plugin (docs/spec/definitions.md#accounts): one value per plugin key accounts, a list of {id, name, kind}
+// Checks the agent accounts of the plugin (docs/spec/definitions.md#accounts): one value per plugin key accounts, a list of {id, kind}
 // with the kind claude or codex, and the plugin key account-folder. The rules are those of ui/accounts.js; the literal values are the
 // expectations (docs/spec/definitions.md#account-homes).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { KINDS, accountFolderOf, byName, homeOf, parseAccountFolder, parseAccounts } from "../ui/accounts.js";
+import { KINDS, accountAddOf, accountFolderOf, homeOf, parseAccountFolder, parseAccounts } from "../ui/accounts.js";
 
 const DATA = "/config/plugin-data/agents";
 const ACCOUNTS_FOLDER = `${DATA}/accounts`;
-const CLAUDE = { id: "claude-main", name: "Work Claude", kind: "claude" };
-const CODEX = { id: "codex-main", name: "Work Codex", kind: "codex" };
+const CLAUDE = { id: "claude-main", kind: "claude" };
+const CODEX = { id: "codex-main", kind: "codex" };
 
 test("KINDS names the configuration variable and the label of claude and codex", () => {
   assert.deepEqual(KINDS, {
@@ -48,23 +48,26 @@ test("parseAccounts refuses a value that is not a list, naming the file and the 
   assert.throws(() => parseAccounts(null), /plugin-data\.json plugins\.agents\.accounts: the value is not a list of accounts/);
 });
 
-test("parseAccounts refuses an account whose members are not exactly id, name and kind", () => {
-  const form = /plugin-data\.json plugins\.agents\.accounts: account 0 must be \{id, name, kind\}/;
-  assert.throws(() => parseAccounts([{ id: "a", name: "A" }]), form);
+test("parseAccounts refuses an account whose members are not exactly id and kind", () => {
+  const form = /plugin-data\.json plugins\.agents\.accounts: account 0 must be \{id, kind\}/;
+  assert.throws(() => parseAccounts([{ id: "a" }]), form);
   assert.throws(() => parseAccounts([{ ...CLAUDE, extra: true }]), form);
-  assert.throws(() => parseAccounts([{ id: "a", name: "A", kind: "claude", cli: "claude", args: [], env: [], home: null }]), form);
+  assert.throws(() => parseAccounts([{ ...CLAUDE, name: "Work Claude" }]), form);
+  assert.throws(() => parseAccounts([{ id: "a", kind: "claude", cli: "claude", args: [], env: [], home: null }]), form);
   assert.throws(() => parseAccounts(["claude-main"]), form);
   assert.throws(() => parseAccounts([[]]), form);
 });
 
-test("parseAccounts refuses an identifier outside the form of an identifier, with the text of the rule", () => {
-  assert.throws(() => parseAccounts([{ ...CLAUDE, id: "Bad Id" }]), /account 0 id "Bad Id" must match/);
-  assert.throws(() => parseAccounts([{ ...CLAUDE, id: "" }]), /account 0 id "" must match/);
+test("parseAccounts accepts each identifier of the form that the person enters", () => {
+  for (const id of ["work", "9", "_", "-", "work_2-b", "a".repeat(40)]) assert.deepEqual(parseAccounts([{ id, kind: "claude" }]), [{ id, kind: "claude" }]);
 });
 
-test("parseAccounts refuses a name that is not a non-empty text", () => {
-  assert.throws(() => parseAccounts([{ ...CLAUDE, name: "" }]), /account 0 name must be a text/);
-  assert.throws(() => parseAccounts([{ ...CLAUDE, name: 1 }]), /account 0 name must be a text/);
+test("parseAccounts refuses an identifier outside the form of an identifier, with the text of the rule", () => {
+  const rule = "must match \\^\\[a-z0-9_-\\]\\{1,40\\}\\$";
+  for (const id of ["Bad Id", "", "a.b", "Work", "a".repeat(41)]) {
+    assert.throws(() => parseAccounts([{ ...CLAUDE, id }]), new RegExp(`account 0 id ${JSON.stringify(id).replace(/\./g, "\\.")} ${rule}`));
+  }
+  assert.throws(() => parseAccounts([{ ...CLAUDE, id: 1 }]), new RegExp(`account 0 id 1 ${rule}`));
 });
 
 test("parseAccounts refuses a kind other than claude or codex", () => {
@@ -72,13 +75,12 @@ test("parseAccounts refuses a kind other than claude or codex", () => {
   assert.throws(() => parseAccounts([{ ...CLAUDE, kind: "toString" }]), /account 0 kind "toString" must be claude or codex/);
 });
 
-test("parseAccounts refuses a repeated identifier and a repeated name", () => {
+test("parseAccounts refuses a repeated identifier and keeps the stored order", () => {
   assert.throws(() => parseAccounts([CLAUDE, { ...CODEX, id: "claude-main" }]), /plugin-data\.json plugins\.agents\.accounts: account identifier claude-main repeats/);
-  assert.throws(() => parseAccounts([CLAUDE, { ...CODEX, name: "Work Claude" }]), /plugin-data\.json plugins\.agents\.accounts: account name Work Claude repeats/);
+  assert.deepEqual(parseAccounts([CODEX, CLAUDE]), [CODEX, CLAUDE]);
 });
 
-test("byName orders the accounts by name by code point and keeps the input unchanged", () => {
-  const input = [CODEX, { id: "alpha", name: "Alpha", kind: "claude" }, CLAUDE];
-  assert.deepEqual(byName(input).map((account) => account.name), ["Alpha", "Work Claude", "Work Codex"]);
-  assert.deepEqual(input.map((account) => account.name), ["Work Codex", "Alpha", "Work Claude"]);
+test("accountAddOf gives the parameters of core.accounts.add for the account of a cli", () => {
+  assert.deepEqual(accountAddOf("claude"), { plugin: "agents", id: "claude", kind: "claude" });
+  assert.deepEqual(accountAddOf("codex"), { plugin: "agents", id: "codex", kind: "codex" });
 });

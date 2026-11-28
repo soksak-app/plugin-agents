@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A86: An account is read as `{id, kind}`, the identifier `^[a-z0-9_-]{1,40}$` that the person enters, in the order in which the accounts were added; a record with `name` is refused. A listing runs `core.accounts.add {plugin: "agents", id: <cli>, kind: <cli>}` and takes the first stored account of a cli, and the account select of the definition dialog lists the accounts in their stored order, labeled `<id> (<kind label>)`.
 - A85: `agents.session.send {session, text}` submits a text to a session that the definitions page started, with `core.session.submit`; another session, a text that is not a text and a text with CR or LF are refused before any submit.
 - A84: The manifest shape test lists the maker member that plugin.json declares, as core requires it since F1250-6.
 - F1250-6: `plugin.json` declares `maker` as `soksak`, the publisher of the release organisation.

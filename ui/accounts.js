@@ -1,36 +1,34 @@
-// The agent accounts (A70 in docs/features.md): the plugin key accounts in the form that core defines, a list of {id, name, kind} with the
+// The agent accounts (A70 in docs/features.md): the plugin key accounts in the form that core defines, a list of {id, kind} with the
 // kind claude or codex, and the plugin key account-folder, the folder of their homes (docs/spec/definitions.md#keys). Core stores the
 // records and creates and removes each home; the plugin reads them.
 
-const ACCOUNT_ID = /^[a-z][a-z0-9-]{0,39}$/;
-const MEMBERS = ["id", "kind", "name"];
+const ACCOUNT_ID = /^[a-z0-9_-]{1,40}$/;
+const MEMBERS = ["id", "kind"];
 // The variable through which each kind reads its configuration home, and the label of the kind in plugin.json.
 export const KINDS = { claude: { variable: "CLAUDE_CONFIG_DIR", label: "Claude Code" }, codex: { variable: "CODEX_HOME", label: "Codex" } };
 const WHERE = "plugin-data.json plugins.agents.accounts";
 
-// Throws with the text of the rule when the value is not a list of {id, name, kind} with no repeated identifier or name.
+// Throws with the text of the rule when the value is not a list of {id, kind} with no repeated identifier. The list keeps the order in
+// which the accounts were added.
 export function parseAccounts(value) {
   if (!Array.isArray(value)) throw new Error(`${WHERE}: the value is not a list of accounts`);
   const ids = new Set();
-  const names = new Set();
   value.forEach((account, index) => {
     const keys = account !== null && typeof account === "object" && !Array.isArray(account) ? Object.keys(account).sort() : null;
     if (keys === null || keys.length !== MEMBERS.length || keys.some((key, i) => key !== MEMBERS[i])) {
-      throw new Error(`${WHERE}: account ${index} must be {id, name, kind}`);
+      throw new Error(`${WHERE}: account ${index} must be {id, kind}`);
     }
     if (typeof account.id !== "string" || !ACCOUNT_ID.test(account.id)) throw new Error(`${WHERE}: account ${index} id ${JSON.stringify(account.id)} must match ${ACCOUNT_ID.source}`);
-    if (typeof account.name !== "string" || account.name.length === 0) throw new Error(`${WHERE}: account ${index} name must be a text`);
     if (!Object.hasOwn(KINDS, account.kind)) throw new Error(`${WHERE}: account ${index} kind ${JSON.stringify(account.kind)} must be claude or codex`);
     if (ids.has(account.id)) throw new Error(`${WHERE}: account identifier ${account.id} repeats`);
-    if (names.has(account.name)) throw new Error(`${WHERE}: account name ${account.name} repeats`);
     ids.add(account.id);
-    names.add(account.name);
   });
   return value;
 }
 
-// The accounts in the order of their names by code point, as core lists them.
-export const byName = (accounts) => [...accounts].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+// The parameters of core.accounts.add for the account that a listing creates for a cli: the identifier is the name of the cli
+// (docs/spec/definitions.md#accounts-created-by-a-listing).
+export const accountAddOf = (cli) => ({ plugin: "agents", id: cli, kind: cli });
 
 // Throws when the stored account-folder is neither null nor an absolute folder.
 export function parseAccountFolder(value) {

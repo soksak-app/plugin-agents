@@ -6,7 +6,7 @@
 import { createExpose } from "@soksak/plugin-api";
 import { createViewBridge } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
-import { KINDS, byName, parseAccounts } from "./accounts.js";
+import { KINDS, parseAccounts } from "./accounts.js";
 import { parseDefinitions } from "./definition-records.js";
 import { definitionFormValues, definitionParams } from "./dialog-rules.js";
 import { changeDefinitionRecord, defineDefinitionRecord, newDefinitionId } from "./definition-commands.js";
@@ -85,11 +85,11 @@ async function saveDefinition(values) {
   return result;
 }
 
-// Reads the accounts and fills the account select with one option per account, in the order of the names, labeled with the name and the
+// Reads the accounts and fills the account select with one option per account, in their stored order, labeled with the identifier and the
 // kind of the account (docs/spec/definitions.md#controls-and-dialogs).
 async function showAccounts() {
-  const accounts = byName(parseAccounts((await bridge.runtime.data.get(ACCOUNTS)) ?? []));
-  accountField.replaceChildren(...accounts.map((account) => new Option(`${account.name} (${KINDS[account.kind].label})`, account.id)));
+  const accounts = parseAccounts((await bridge.runtime.data.get(ACCOUNTS)) ?? []);
+  accountField.replaceChildren(...accounts.map((account) => new Option(`${account.id} (${KINDS[account.kind].label})`, account.id)));
 }
 
 // The status core.accounts (null until core publishes one) and the error that the dialog shows for the selected account (A43,

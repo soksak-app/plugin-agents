@@ -6,7 +6,7 @@ import test from "node:test";
 import { defineDefinition, definitionsUsingAccount, parseDefinitions, parseTerminalPlugin, removeDefinition, resolveDefinition } from "../ui/definition-records.js";
 
 const ACCOUNTS_FOLDER = "/config/plugin-data/agents/accounts";
-const ACCOUNTS = [{ id: "claude-main", name: "Work Claude", kind: "claude" }];
+const ACCOUNTS = [{ id: "claude-main", kind: "claude" }];
 const FIELDS = { name: "Reviewer", account: "claude-main", plugin: "terminal", cwd: "/work/project" };
 
 test("defineDefinition adds the record with role equal to the identifier and keeps the input unchanged", () => {
@@ -60,7 +60,7 @@ test("resolveDefinition starts the kind of an account through env with the home 
     id: "reviewer", name: "Reviewer", account: "claude-main", plugin: "terminal", program: "env",
     args: [`CLAUDE_CONFIG_DIR=${ACCOUNTS_FOLDER}/claude-main`, "claude"], role: "reviewer", cwd: "/work/project",
   });
-  const codex = [{ id: "claude-main", name: "Work Codex", kind: "codex" }];
+  const codex = [{ id: "claude-main", kind: "codex" }];
   assert.deepEqual(resolveDefinition(definitions, codex, ACCOUNTS_FOLDER, "reviewer").args, [`CODEX_HOME=${ACCOUNTS_FOLDER}/claude-main`, "codex"]);
 });
 
@@ -73,14 +73,16 @@ test("resolveDefinition refuses a missing definition, an account that is not def
 
 test("resolveDefinition refuses an account of the form of an earlier release, with the text of the rule", () => {
   const definitions = defineDefinition({}, ACCOUNTS, { id: "reviewer", ...FIELDS });
-  const earlier = [{ id: "claude-main", cli: "claude", args: [], env: [], home: null }];
-  assert.throws(() => resolveDefinition(definitions, earlier, ACCOUNTS_FOLDER, "reviewer"), /plugin-data\.json plugins\.agents\.accounts: account 0 must be \{id, name, kind\}/);
+  const form = /plugin-data\.json plugins\.agents\.accounts: account 0 must be \{id, kind\}/;
+  for (const earlier of [[{ id: "claude-main", cli: "claude", args: [], env: [], home: null }], [{ id: "claude-main", name: "Work Claude", kind: "claude" }]]) {
+    assert.throws(() => resolveDefinition(definitions, earlier, ACCOUNTS_FOLDER, "reviewer"), form);
+  }
 });
 
 test("definitionsUsingAccount lists the identifiers of the definitions that name the account", () => {
   const definitions = defineDefinition(
     defineDefinition({}, ACCOUNTS, { id: "reviewer", ...FIELDS }),
-    [...ACCOUNTS, { id: "codex-main", name: "Work Codex", kind: "codex" }],
+    [...ACCOUNTS, { id: "codex-main", kind: "codex" }],
     { id: "writer", ...FIELDS, account: "codex-main" },
   );
   assert.deepEqual(definitionsUsingAccount(definitions, "claude-main"), ["reviewer"]);

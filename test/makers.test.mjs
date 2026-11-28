@@ -11,7 +11,7 @@ const ACCOUNT_FOLDER = `${DATA}/accounts`;
 const FOLDER = "/config/plugins/moai/0.0.6";
 const MAKER = `${FOLDER}/plugin`;
 const HOME = `${ACCOUNT_FOLDER}/claude`;
-const CLAUDE = { id: "claude", name: "claude", kind: "claude" };
+const CLAUDE = { id: "claude", kind: "claude" };
 const group = (overrides = {}) => ({
   id: "moai",
   name: "MoAI",
@@ -102,14 +102,15 @@ test("listRecords stores each definition with its maker and launch, the group re
   }]);
 });
 
-test("listRecords uses the first account of the agent cli in the order of the names, not the first one stored", () => {
+test("listRecords uses the first stored account of the agent cli", () => {
   const accounts = [
-    { id: "zeta", name: "Zeta", kind: "claude" },
-    { id: "work", name: "Work", kind: "claude" },
+    { id: "codex", kind: "codex" },
+    { id: "zeta", kind: "claude" },
+    { id: "work", kind: "claude" },
   ];
   const stored = listRecords(listing({ accounts }));
-  assert.equal(stored.definitions["moai-backend-expert"].account, "work");
-  assert.equal(stored.definitions["moai-backend-expert"].launch.env.MOAI_HOME, `${ACCOUNT_FOLDER}/work/.moai`);
+  assert.equal(stored.definitions["moai-backend-expert"].account, "zeta");
+  assert.equal(stored.definitions["moai-backend-expert"].launch.env.MOAI_HOME, `${ACCOUNT_FOLDER}/zeta/.moai`);
 });
 
 test("listRecords lists the clis that have no account, once each in the order of the agents, and changes no stored value", () => {
@@ -120,11 +121,11 @@ test("listRecords lists the clis that have no account, once each in the order of
   ];
   const plain = group({ clis: ["claude", "codex"], variables: {}, agents });
   assert.deepEqual(listRecords(listing({ group: plain, accounts: [] })), { missing: ["codex", "claude"], definitions: null, groups: null, roles: [] });
-  assert.deepEqual(listRecords(listing({ group: plain, accounts: [{ id: "codex", name: "codex", kind: "codex" }] })).missing, ["claude"]);
+  assert.deepEqual(listRecords(listing({ group: plain, accounts: [{ id: "codex", kind: "codex" }] })).missing, ["claude"]);
 });
 
 test("listRecords lists the cli of an account of the other kind as missing, because the account has another kind", () => {
-  assert.deepEqual(listRecords(listing({ accounts: [{ id: "codex", name: "codex", kind: "claude" }], group: group({ clis: ["codex"], variables: {}, agents: [{ name: "Coder", path: ".codex/coder.md", cli: "codex" }] }) })), {
+  assert.deepEqual(listRecords(listing({ accounts: [{ id: "codex", kind: "claude" }], group: group({ clis: ["codex"], variables: {}, agents: [{ name: "Coder", path: ".codex/coder.md", cli: "codex" }] }) })), {
     missing: ["codex"], definitions: null, groups: null, roles: [],
   });
 });

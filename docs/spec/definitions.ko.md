@@ -6,9 +6,9 @@ Agents plugin은 data key 세 개를 workbench가 쓰는 저장 형식 `{format,
 
 ## Key
 
-- `accounts`: core가 정한 형식의 plugin 계정이며, kind `claude` 또는 `codex`를 가진 `{id, name, kind}`의 배열이다([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.ko.md#accounts)). core가 record를 저장하고 검사하며 각 계정의 home을 만들고 지운다. plugin은 record를 읽는다.
+- `accounts`: core가 정한 형식의 plugin 계정이며, kind `claude` 또는 `codex`를 가진 `{id, kind}`의 배열이며, 계정이 추가된 순서다. `id`는 사람이 입력한 식별자 `^[a-z0-9_-]{1,40}$`이고 계정의 이름이다([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.ko.md#accounts)). core가 record를 저장하고 검사하며 각 계정의 home을 만들고 지운다. plugin은 record를 읽는다.
 - `account-folder`: plugin key이며, 계정 home들을 담는 절대 폴더 `<dataFolder>/accounts`이거나, view `agents.definitions`가 처음 시작하기 전에는 `null`이다. view는 시작할 때 저장된 값이 다르면 이 값을 저장한다. 이 plugin의 view만 시작 값에서 plugin의 data folder를 알고, clubhouse room은 member를 그 계정의 home에서 시작하기 때문이다([읽는 쪽](#읽는-쪽)).
-- `definitions`: 기본값 `{}`인 객체이며, 정의 식별자에서 `{name, account, plugin, role, cwd}`로 가는 매핑이며, 선택 member `maker`와 `launch`를 가질 수 있다. `name`은 1자 이상 40자 이하다. `account`는 `accounts`의 계정 이름이다. `plugin`은 session을 실행하는 plugin이며, 정의할 때의 setting `terminalPlugin` 값이다([터미널 plugin](#터미널-plugin)). `role`은 core role 식별자이며 정의 식별자와 같다. `cwd`는 절대 경로다. `maker`는 있을 때 이 정의를 저장한 목록의 maker group 식별자다([makers](makers.ko.md#목록)). 사람이 정의한 정의에는 `maker`가 없으며, 같은 식별자를 다시 정의해도 `maker`는 유지된다. `launch`는 `maker`가 있을 때만, 그리고 그때 반드시 있으며 `{args, env}`다. `args`는 text 배열이고 `env`는 `^[A-Za-z_][A-Za-z0-9_]{0,127}$`에 맞는 변수 이름에서 text로 가는 객체이며, 목록이 maker folder의 session에 주는 인자와 변수다([makers](makers.ko.md#목록)). 정의를 바꿔도 `launch`는 유지된다.
+- `definitions`: 기본값 `{}`인 객체이며, 정의 식별자에서 `{name, account, plugin, role, cwd}`로 가는 매핑이며, 선택 member `maker`와 `launch`를 가질 수 있다. `name`은 1자 이상 40자 이하다. `account`는 `accounts`의 계정을 가리킨다. `plugin`은 session을 실행하는 plugin이며, 정의할 때의 setting `terminalPlugin` 값이다([터미널 plugin](#터미널-plugin)). `role`은 core role 식별자이며 정의 식별자와 같다. `cwd`는 절대 경로다. `maker`는 있을 때 이 정의를 저장한 목록의 maker group 식별자다([makers](makers.ko.md#목록)). 사람이 정의한 정의에는 `maker`가 없으며, 같은 식별자를 다시 정의해도 `maker`는 유지된다. `launch`는 `maker`가 있을 때만, 그리고 그때 반드시 있으며 `{args, env}`다. `args`는 text 배열이고 `env`는 `^[A-Za-z_][A-Za-z0-9_]{0,127}$`에 맞는 변수 이름에서 text로 가는 객체이며, 목록이 maker folder의 session에 주는 인자와 변수다([makers](makers.ko.md#목록)). 정의를 바꿔도 `launch`는 유지된다.
 - `groups`: 기본값 `{}`인 객체이며, group 식별자에서 `{name, members, leader}`로 가는 매핑이다. 식별자는 `^[a-z][a-z0-9-]{0,39}$`에 맞는다. `name`은 1자 이상 40자 이하이고 group 사이에서 유일하다. `members`는 정의 식별자의 배열이며 각 식별자는 많아야 한 group에 속한다. `leader`는 그 group의 member이고, `members`가 비어 있을 때만 `null`이다([leader](#leader)). format 1 형식 `{name, members}` 같은 다른 형식의 group은 group 식별자와 찾은 member를 밝혀 거부한다.
 
 ## 터미널 plugin
@@ -21,7 +21,7 @@ Plugin은 `plugin.json`의 `requires`로 선언한 category `terminal`의 plugin
 
 ## 목록이 만든 계정
 
-Maker group을 목록에 올릴 때([makers](makers.ko.md#목록)) 에이전트 `cli`의 kind를 가진 계정이 없으면, 목록은 `core.accounts.add {plugin: "agents", name: <cli>, kind: <cli>}`를 실행하고 정의를 저장하기 전에 계정을 다시 읽는다. 다른 kind의 계정이 가진 이름 같은 core의 거부는 그 문구로 목록을 실패시킨다. 목록은 다른 계정을 만들지 않는다.
+Maker group을 목록에 올릴 때([makers](makers.ko.md#목록)) 에이전트 `cli`의 kind를 가진 계정이 없으면, 목록은 `core.accounts.add {plugin: "agents", id: <cli>, kind: <cli>}`를 실행하고 정의를 저장하기 전에 계정을 다시 읽는다. 다른 kind의 계정이 가진 식별자 같은 core의 거부는 그 문구로 목록을 실패시킨다. 목록은 다른 계정을 만들지 않는다.
 
 ## 계정 home
 
@@ -102,7 +102,7 @@ settings window의 agents plugin page는 core의 선언으로 계정을 보인�
 - 그룹 행 오른쪽 끝의 `+`(element `agents.definitions.add-definition`)는 `agents.definition.open {group}`을 실행하며, 이 command는 식별자 없이 대화상자 `definition`을 열어 그룹에 정의를 추가하게 한다.
 - 정의 행의 아이콘(element `agents.definitions.leader`)은 로봇 이모지나 그 program의 아이콘을 보이고, 그 group leader의 행에서는 별 이모지(U+2B50)를 보인다. 아이콘을 누르면 그 행의 group과 식별자로 `agents.group.leader {group, id}`가 실행되고 행은 선택되지 않는다. 그래서 다른 member의 아이콘을 누르면 별이 그 행으로 옮겨 간다.
 - 정의 행을 더블클릭하면 `agents.definition.open {group, id}`가 실행되며, 대화상자 `definition`이 그 식별자로 열린다. 대화상자는 저장된 record와 `core.roles`에서 그 식별자의 role을 보인다. 보이는 값은 이름, 계정, 작업 폴더, role 텍스트, 한국어 role 텍스트, role 파일이다. 저장은 `agents.definition.change`를 실행하고 대화상자를 닫는다.
-- 대화상자 `definition`의 필드는 이름, 계정(저장된 계정을 이름 순서대로 담은 select이며, 각 option은 `<name> (<kind label>)`을 보인다), 작업 폴더, role 텍스트, 한국어 role 텍스트, role 파일(한 줄에 절대 경로 하나)이다. 저장 버튼은 `agents.definition.save {group, id, name, account, cwd, text, ko, files}`을 실행하며, `id`는 대화상자가 열릴 때 만든 새 식별자다. 이 command는 `agents.definition.define`을, 저장된 정의면 `agents.definition.change`를 실행한 뒤 식별자와 함께 대화상자를 닫는다. 계정은 여기서 고르고, 추가, login, 삭제는 [settings page](#settings-page)에서 한다.
+- 대화상자 `definition`의 필드는 이름, 계정(저장된 계정을 저장된 순서대로 담은 select이며, 각 option은 `<id> (<kind label>)`을 보인다), 작업 폴더, role 텍스트, 한국어 role 텍스트, role 파일(한 줄에 절대 경로 하나)이다. 저장 버튼은 `agents.definition.save {group, id, name, account, cwd, text, ko, files}`을 실행하며, `id`는 대화상자가 열릴 때 만든 새 식별자다. 이 command는 `agents.definition.define`을, 저장된 정의면 `agents.definition.change`를 실행한 뒤 식별자와 함께 대화상자를 닫는다. 계정은 여기서 고르고, 추가, login, 삭제는 [settings page](#settings-page)에서 한다.
 - 저장이나 추가의 거부는 대화상자 page, 곧 그 page의 error display에 거부 문구와 함께 보이고, 그 순간 `runtime.error`로 기록된다. 대화상자는 열린 채로 있고 저장된 값은 바뀌지 않는다. 각 필드는 자기가 주는 parameter와 함께 저장 command를 표시하므로, 필드는 연결된 control이다. 취소 버튼과 Escape는 `agents.dialog.cancel`을 실행하며, 이 command는 아무것도 바꾸지 않고 대화상자를 닫는다. 대화상자 page는 parameter 읽기, composition, 저장된 값 읽기 같은 다른 모든 시작 단계보다 먼저 취소 버튼, Escape, `agents.dialog.cancel`을 등록한다. 실패한 시작 단계는 거부로 보이고 기록되며, 취소 버튼과 Escape는 그래도 대화상자를 닫는다.
 
 `agents.definition.change`는 `agents.definition.define`의 검사를 실행하고, 식별자가 그룹의 member이고 저장된 정의여야 한다고 요구한다. 같은 식별자로 `core.role.define`을 호출해 role을 다시 정의하며, 이름, 계정, 작업 폴더를 저장한다. record의 plugin, maker, launch는 그대로 둔다.
@@ -115,4 +115,4 @@ command는 그것을 바인딩한 대화상자의 document에서 실행된다. �
 
 - 대화상자는 선택된 계정의 `error`를 거부를 보이는 error 표시, 즉 오류 표시 element에 보이며, 텍스트가 나타날 때 `runtime.error`로 기록한다. 표시는 현재 상태만 보여 준다. `error`가 `null`인 계정은 로그인이 없는 경우를 포함해 표시를 지우며, 선택된 계정이 상태에 없으면 아무것도 보이지 않는다.
 - `plugin`이 `agents`가 아닌 상태는 같은 표시에 `core.accounts status is for plugin <plugin>, not agents` 텍스트로 보인다.
-- 대화상자는 status program을 직접 실행하지 않으므로, 계정 상태가 바뀌는 시점은 core의 읽기가 정한다. 그 읽기는 plugin 페이지, 추가, 로그인, 로그아웃, 이름 변경, 창의 key window 전환이다([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#accounts)). 대화상자는 member를 시작하지 않으므로 member 시작 시점의 상태 읽기는 없다.
+- 대화상자는 status program을 직접 실행하지 않으므로, 계정 상태가 바뀌는 시점은 core의 읽기가 정한다. 그 읽기는 plugin 페이지, 추가, 로그인, 로그아웃, 창의 key window 전환이다([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#accounts)). 대화상자는 member를 시작하지 않으므로 member 시작 시점의 상태 읽기는 없다.

@@ -5,7 +5,7 @@ import test from "node:test";
 import { accountStatusError } from "../ui/account-status.js";
 
 const status = (accounts, plugin = "agents") => ({ plugin, accounts });
-const entry = (id, login, error) => ({ id, name: id, kind: "claude", login, until: null, usage: [], running: false, error });
+const entry = (id, login, error) => ({ id, kind: "claude", login, until: null, usage: [], running: false, error });
 
 test("the dialog shows the error of the selected account, the text of its last status run that failed", () => {
   const value = status([entry("account-1", null, "account-status exited with 1: token refused"), entry("account-2", true, null)]);

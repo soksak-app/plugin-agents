@@ -7,7 +7,7 @@ import test from "node:test";
 import { endSoulSession, launchDefinition, sendSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
 
 const ACCOUNT_FOLDER = "/config/plugin-data/agents/accounts";
-const ACCOUNTS = [{ id: "claude-main", name: "Work Claude", kind: "claude" }];
+const ACCOUNTS = [{ id: "claude-main", kind: "claude" }];
 const SIZE = { width: 320, height: 640, scale: 2 };
 const ISOLATION = ["--setting-sources", "project,local", "--settings", '{"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}'];
 const HOME_VARIABLE = `CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`;
@@ -196,7 +196,7 @@ test("agents.session.start refuses acceptAll, agent, resume and message values o
 });
 
 test("codex gets no isolation arguments, and acceptAll adds --yolo unless --dangerously-bypass-approvals-and-sandbox is held", async () => {
-  const codex = { ...DATA, accounts: [{ id: "codex-main", name: "Work Codex", kind: "codex" }], definitions: { ...DATA.definitions, reviewer: { ...DATA.definitions.reviewer, account: "codex-main" } } };
+  const codex = { ...DATA, accounts: [{ id: "codex-main", kind: "codex" }], definitions: { ...DATA.definitions, reviewer: { ...DATA.definitions.reviewer, account: "codex-main" } } };
   const { call, calls } = recorder(opened());
   await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start", acceptAll: true }, codex);
   assert.deepEqual(calls[0].params.params.args, [`CODEX_HOME=${ACCOUNT_FOLDER}/codex-main`, "codex", "--yolo"]);

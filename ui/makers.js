@@ -4,7 +4,7 @@
 // The rules of the stored values are those of groups.js, roles.js, accounts.js and definition-records.js.
 import { parseGroups } from "./groups.js";
 import { addMember } from "./roles.js";
-import { byName, homeOf, parseAccountFolder, parseAccounts } from "./accounts.js";
+import { homeOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { defineDefinition, parseDefinitions } from "./definition-records.js";
 
 // The extension point of the maker groups as the provider names it: the local name that plugin.json declares in extends. The
@@ -108,7 +108,7 @@ function agentIdentifiers(group) {
 }
 
 // Plans the stored records of a listing of a checked group (docs/spec/makers.md#listing). Returns {missing, definitions, groups, roles}.
-// The account of an agent is the first account in the order of the names whose kind is the cli of the agent. When a cli of the agents has
+// The account of an agent is the first stored account whose kind is the cli of the agent. When a cli of the agents has
 // no account, missing lists those clis in the order of the agents, and definitions and groups are null and roles is empty: the caller
 // adds the accounts through core and lists again (docs/spec/definitions.md#accounts-created-by-a-listing). Otherwise definitions holds the
 // maker member of the group and the launch of the maker folder, groups holds the group record with each agent identifier as a member, and
@@ -122,14 +122,13 @@ export function listRecords({ group, folder, personHome, groups, definitions, ac
   parseAccountFolder(accountFolder);
   const agents = agentIdentifiers(group);
   const maker = makerFolder(group, folder);
-  const byOrder = byName(accounts);
-  const missing = [...new Set(agents.map(({ agent }) => agent.cli))].filter((cli) => !byOrder.some((account) => account.kind === cli));
+  const missing = [...new Set(agents.map(({ agent }) => agent.cli))].filter((cli) => !accounts.some((account) => account.kind === cli));
   if (missing.length > 0) return { missing, definitions: null, groups: null, roles: [] };
   // The definitions: each agent with its account, the plugin of the terminal setting, the project root, its identifier as role and the group as maker.
   let nextDefinitions = definitions;
   for (const { agent, id } of agents) {
     try {
-      const account = byOrder.find((entry) => entry.kind === agent.cli);
+      const account = accounts.find((entry) => entry.kind === agent.cli);
       const home = homeOf(account, accountFolder).folder;
       const launch = launchOf(group, agent, { maker, home, account: account.id, personHome });
       nextDefinitions = defineDefinition(nextDefinitions, accounts, { id, name: agent.name, account: account.id, plugin, cwd, maker: group.id, launch });
