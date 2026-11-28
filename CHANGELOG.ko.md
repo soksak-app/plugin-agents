@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A85: `agents.session.send {session, text}`가 definitions page가 시작한 세션에 `core.session.submit`으로 글을 submit한다. 다른 세션, 글이 아닌 text, CR이나 LF를 담은 text는 submit 전에 거부한다.
 - A84: manifest 모양 테스트가 plugin.json이 선언하는 maker member를 목록에 담는다. core가 F1250-6 이후 이를 요구한다.
 - F1250-6: `plugin.json`이 `maker`를 `soksak`으로 선언한다. 배포 조직의 publisher다.
 - A81: `plugin.json`은 섹션 `actions`를 더 이상 선언하지 않는다. 정의 페이지가 버튼 `그룹 추가`를 element `agents.definitions.add-group`으로 직접 그린다. core가 섹션 action을 제거했기 때문이다(F1290-14-4b). 테스트 `plugin.json declares the running agents and the agent definitions as view sections`는 action 없는 섹션을 고정한다.

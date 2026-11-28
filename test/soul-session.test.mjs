@@ -4,7 +4,7 @@
 // shapes (docs/spec/definitions.md#soul-sessions).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { endSoulSession, launchDefinition, sessionStatus, startSoulSession } from "../ui/soul-session.js";
+import { endSoulSession, launchDefinition, sendSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
 
 const ACCOUNT_FOLDER = "/config/plugin-data/agents/accounts";
 const ACCOUNTS = [{ id: "claude-main", name: "Work Claude", kind: "claude" }];
@@ -142,6 +142,21 @@ test("agents.session.end ends a session that the page started with core.session.
 test("agents.session.end refuses a session that the page did not start, and ends none", async () => {
   const { call, calls } = recorder();
   await assert.rejects(endSoulSession(call, { session: "s-9" }, ["s-1"]), /session s-9 was not started by agents/);
+  assert.deepEqual(calls, []);
+});
+
+// A85: agents.session.send submits a text to a session that the page started, so a maker surface sends a later message to its soul.
+test("agents.session.send submits the text to a session that the page started with core.session.submit", async () => {
+  const { call, calls } = recorder();
+  assert.equal(await sendSoulSession(call, { session: "s-1", text: "make the cat jump higher" }, ["s-1"]), null);
+  assert.deepEqual(calls, [{ name: "core.session.submit", params: { session: "s-1", text: "make the cat jump higher" } }]);
+});
+
+test("agents.session.send refuses a session that the page did not start, a text that is not a text and a text with CR or LF, and submits nothing", async () => {
+  const { call, calls } = recorder();
+  await assert.rejects(sendSoulSession(call, { session: "s-9", text: "hi" }, ["s-1"]), /session s-9 was not started by agents/);
+  await assert.rejects(sendSoulSession(call, { session: "s-1", text: 3 }, ["s-1"]), /text must be a text/);
+  await assert.rejects(sendSoulSession(call, { session: "s-1", text: "one\ntwo" }, ["s-1"]), /text must not contain CR or LF/);
   assert.deepEqual(calls, []);
 });
 

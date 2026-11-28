@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A85: `agents.session.send {session, text}` submits a text to a session that the definitions page started, with `core.session.submit`; another session, a text that is not a text and a text with CR or LF are refused before any submit.
 - A84: The manifest shape test lists the maker member that plugin.json declares, as core requires it since F1250-6.
 - F1250-6: `plugin.json` declares `maker` as `soksak`, the publisher of the release organisation.
 - A81: `plugin.json` no longer declares the section `actions`; the definitions page draws the button `그룹 추가` itself as the element `agents.definitions.add-group`, because core removed section actions (F1290-14-4b). The test `plugin.json declares the running agents and the agent definitions as view sections` pins the sections without actions.

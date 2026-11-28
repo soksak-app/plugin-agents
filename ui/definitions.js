@@ -13,7 +13,7 @@ import { createMakerListing } from "./maker-listing.js";
 import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { definitionIcon, definitionMenu, definitionNodes } from "./tree-paths.js";
 import { createTreeView } from "./tree-view.js";
-import { endSoulSession, launchDefinition, sessionStatus, startSoulSession } from "./soul-session.js";
+import { endSoulSession, launchDefinition, sendSoulSession, sessionStatus, startSoulSession } from "./soul-session.js";
 import { iconButtonContent } from "./icon.js";
 
 const CREATE = "agents.group.create";
@@ -26,6 +26,7 @@ const OPEN_DEFINITION = "agents.definition.open";
 const SESSION_START = "agents.session.start";
 const DEFINITION_LAUNCH = "agents.definition.launch";
 const SESSION_END = "agents.session.end";
+const SESSION_SEND = "agents.session.send";
 const SESSION_STATUS = "agents.session.status";
 const KEY = "groups";
 const DEFINITIONS = "definitions";
@@ -199,6 +200,9 @@ const definitionLaunch = async (params) => launchDefinition(await soulData(), pa
 // The command agents.session.end {session}: ends a session that this page started; the status changes when core.sessions drops it.
 const sessionEnd = (params) => endSoulSession((name, values) => bridge.calls.request(name, values), params, started);
 
+// The command agents.session.send {session, text}: submits the text to a session that this page started (A85).
+const sessionSend = (params) => sendSoulSession((name, values) => bridge.calls.request(name, values), params, started);
+
 const exposure = createExpose(exposurePort(bridge, "agents.definitions", reportError), () => start.declarations);
 
 // The commands take their values from their caller. The header button and the + of a group row run the commands that open the dialogs
@@ -214,6 +218,7 @@ await Promise.all([
   exposure.command(SESSION_START, sessionStart), bridge.commands.register(SESSION_START, sessionStart),
   exposure.command(DEFINITION_LAUNCH, definitionLaunch), bridge.commands.register(DEFINITION_LAUNCH, definitionLaunch),
   exposure.command(SESSION_END, sessionEnd), bridge.commands.register(SESSION_END, sessionEnd),
+  exposure.command(SESSION_SEND, sessionSend), bridge.commands.register(SESSION_SEND, sessionSend),
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
   exposure.status(SESSION_STATUS, sessionValue, (listener) => { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; }),
   // The button 그룹 추가 of the header runs agents.group.open (A81), so the page draws it as the element agents.definitions.add-group.

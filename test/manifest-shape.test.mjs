@@ -198,6 +198,12 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
       result: { type: "null" },
     },
     {
+      name: "agents.session.send",
+      description: "Submits the text to a session that the page started, with core.session.submit. A text with CR or LF is refused.",
+      params: { type: "object", properties: { session: { type: "string" }, text: { type: "string" } }, required: ["session", "text"] },
+      result: { type: "null" },
+    },
+    {
       name: "agents.session.show",
       description: "Shows a session that core.sessions lists as open in the current card of the window, with core.layout.open, so that the tab attaches to the session.",
       params: { type: "object", properties: { session: { type: "string" } }, required: ["session"] },

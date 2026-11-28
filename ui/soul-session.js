@@ -131,3 +131,15 @@ export async function endSoulSession(call, { session }, started) {
   await call("core.session.end", { session });
   return null;
 }
+
+/**
+ * Submits a text to a session that the page started, with core.session.submit (A85). A session that the page did not start is refused,
+ * and so is a text that is not a text or that holds CR or LF, which core.session.submit refuses only after a call; nothing is submitted then.
+ */
+export async function sendSoulSession(call, { session, text }, started) {
+  if (!started.includes(session)) throw new Error(`session ${session} was not started by agents`);
+  if (typeof text !== "string") throw new Error("text must be a text");
+  if (LINE_BREAK.test(text)) throw new Error("text must not contain CR or LF");
+  await call("core.session.submit", { session, text });
+  return null;
+}
