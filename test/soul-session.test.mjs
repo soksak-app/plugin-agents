@@ -55,8 +55,11 @@ test("agents.session.start with a definition opens its session and submits the m
         plugin: "terminal",
         params: { program: "env", args: [`CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`, "claude"], role: "reviewer", directory: "/work/project" },
         size: SIZE,
+        env: [],
+        deferred: true,
       },
     },
+    { name: "core.session.start", params: { session: "s-1" } },
     { name: "core.session.submit", params: { session: "s-1", text: "Review the plan" } },
   ]);
 });
@@ -103,8 +106,8 @@ test("agents.session.start ends the session when its message is refused, and fai
     return name === "core.session.open" ? { session: "s-2" } : {};
   });
   await assert.rejects(startSoulSession(call, { group: "alpha", project: "/work/project", message: "Start" }, DATA), /session s-2 is not open; session s-2 ended/);
-  assert.deepEqual(calls.map((entry) => entry.name), ["core.session.open", "core.session.submit", "core.session.end"]);
-  assert.deepEqual(calls[2].params, { session: "s-2" });
+  assert.deepEqual(calls.map((entry) => entry.name), ["core.session.open", "core.session.start", "core.session.submit", "core.session.end"]);
+  assert.deepEqual(calls[3].params, { session: "s-2" });
 });
 
 test("agents.session.start refuses a session reply that names no session", async () => {
@@ -182,7 +185,7 @@ test("agents.session.start adds --agent with the name and then the resume argume
 test("agents.session.start without message opens the session and submits nothing", async () => {
   const { call, calls } = recorder(opened());
   assert.deepEqual(await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project" }, DATA), { session: "s-1" });
-  assert.deepEqual(calls.map((entry) => entry.name), ["core.session.open"]);
+  assert.deepEqual(calls.map((entry) => entry.name), ["core.session.open", "core.session.start"]);
 });
 
 test("agents.session.start refuses acceptAll, agent, resume and message values of another form, before any session opens", async () => {
@@ -263,4 +266,63 @@ test("agents.session.start refuses the start, with the text of the preparation, 
   await assert.rejects(startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start" }, failing),
     /home-prepare exited with 1: HOME is not an absolute folder/);
   assert.deepEqual(calls, []);
+});
+
+// A87 (docs/spec/definitions.md#secrets): a member launch reads each secret variable from core, opens the session deferred with the values
+// in env only, and starts it. No other request, and no error text, carries a value.
+test("a member launch with a secret variable opens deferred with the value in env and then starts the session", async () => {
+  const SECRET = "sk-test-a87-value";
+  const launch = { args: [], env: {}, secrets: { MOAI_KEY: { plugin: "moai-plugin", key: "api-key" } } };
+  const data = { ...DATA, definitions: { ...DEFINITIONS, reviewer: { ...DEFINITIONS.reviewer, maker: "moai", launch } } };
+  const { call, calls } = recorder((name) => {
+    if (name === "core.settings.secret.read") return { value: SECRET };
+    if (name === "core.session.open") return { session: "s-1" };
+    return {};
+  });
+  const result = await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Review the plan" }, data);
+  assert.deepEqual(result, { session: "s-1" });
+  assert.deepEqual(calls, [
+    { name: "core.settings.secret.read", params: { plugin: "moai-plugin", key: "api-key" } },
+    {
+      name: "core.session.open",
+      params: {
+        plugin: "terminal",
+        params: { program: "env", args: [`CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`, "claude"], role: "reviewer", directory: "/work/project" },
+        size: SIZE,
+        env: [{ name: "MOAI_KEY", value: SECRET }],
+        deferred: true,
+      },
+    },
+    { name: "core.session.start", params: { session: "s-1" } },
+    { name: "core.session.submit", params: { session: "s-1", text: "Review the plan" } },
+  ]);
+  const others = calls.filter((entry) => entry.name !== "core.session.open").map((entry) => JSON.stringify(entry.params));
+  assert.equal(others.some((text) => text.includes(SECRET)), false);
+  assert.equal(JSON.stringify(calls[1].params.params).includes(SECRET), false);
+});
+
+test("a member launch whose secret has no stored value refuses the start and opens no session", async () => {
+  const launch = { args: [], env: {}, secrets: { MOAI_KEY: { plugin: "moai-plugin", key: "api-key" } } };
+  const data = { ...DATA, definitions: { ...DEFINITIONS, reviewer: { ...DEFINITIONS.reviewer, maker: "moai", launch } } };
+  const { call, calls } = recorder((name) => (name === "core.settings.secret.read" ? { value: null } : {}));
+  await assert.rejects(startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project" }, data),
+    /secret moai-plugin\.api-key has no stored value/);
+  assert.deepEqual(calls.map((entry) => entry.name), ["core.settings.secret.read"]);
+});
+
+test("a deferred session whose start is refused ends with that session, and the refusal names no secret value", async () => {
+  const SECRET = "sk-test-a87-refused";
+  const launch = { args: [], env: {}, secrets: { MOAI_KEY: { plugin: "moai-plugin", key: "api-key" } } };
+  const data = { ...DATA, definitions: { ...DEFINITIONS, reviewer: { ...DEFINITIONS.reviewer, maker: "moai", launch } } };
+  const { call, calls } = recorder((name) => {
+    if (name === "core.settings.secret.read") return { value: SECRET };
+    if (name === "core.session.open") return { session: "s-3" };
+    if (name === "core.session.start") throw new Error("session s-3 has no process to start");
+    return {};
+  });
+  await assert.rejects(startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start" }, data),
+    /session s-3 did not start: session s-3 has no process to start; session s-3 ended/);
+  assert.deepEqual(calls.map((entry) => entry.name), ["core.settings.secret.read", "core.session.open", "core.session.start", "core.session.end"]);
+  assert.equal(JSON.stringify(calls).includes(SECRET) && calls.filter((entry) => entry.name !== "core.session.open" && entry.name !== "core.settings.secret.read")
+    .some((entry) => JSON.stringify(entry.params).includes(SECRET)), false);
 });

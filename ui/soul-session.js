@@ -51,7 +51,13 @@ function launchOptions({ acceptAll, agent, resume, isolation, directory }) {
  * plugins of core.plugin-categories and the project of the page. Refuses what resolveSoulTarget refuses, a project other than the page's,
  * and a plugin that is not a terminal plugin.
  */
-export async function launchDefinition(data, { group, definition, project, acceptAll, agent, resume, isolation, directory }) {
+export async function launchDefinition(data, options) {
+  const { secrets, ...launch } = await resolveLaunch(data, options);
+  return launch;
+}
+
+// The launch of a definition with the secret variables that the session reads from core before it opens (definitions.md#secrets).
+async function resolveLaunch(data, { group, definition, project, acceptAll, agent, resume, isolation, directory }) {
   const id = resolveSoulTarget(data.groups, group, definition);
   if (project !== data.project) throw new Error(`project ${project} is not the project of this page`);
   const options = launchOptions({ acceptAll, agent, resume, isolation, directory });
@@ -65,7 +71,7 @@ export async function launchDefinition(data, { group, definition, project, accep
   // session opens (docs/spec/definitions.md#home-preparation).
   await data.prepare(account.kind, `${data.accountFolder}/${account.id}`, folder);
   const args = launchArguments(target.args, account.kind, options);
-  return { plugin: target.plugin, params: { program: target.program, args, role: target.role, directory: folder }, cwd: folder };
+  return { plugin: target.plugin, params: { program: target.program, args, role: target.role, directory: folder }, cwd: folder, secrets: target.secrets };
 }
 
 /**
@@ -85,31 +91,60 @@ export function resolveSoulTarget(groupsValue, group, definition) {
 
 /**
  * Starts the session of the target and sends the message to it. data holds the stored groups, definitions, accounts and accountFolder,
- * the terminal plugins of core.plugin-categories, the project of the page and the size of the page. Returns {session}. A message that
- * core refuses after the session opened ends that session, and the command fails with the refusal text.
+ * the terminal plugins of core.plugin-categories, the project of the page and the size of the page. Returns {session}.
+ *
+ * The session opens deferred with the secret variables of the launch as env (docs/spec/definitions.md#secrets): each value is read with
+ * core.settings.secret.read, held in memory until the open request, and sent in no other request or error text. Then the session starts,
+ * and the message is submitted. A start or a message that core refuses after the session opened ends that session, and the command fails
+ * with the refusal text.
  */
 export async function startSoulSession(call, { group, definition, project, message, acceptAll, agent, resume }, data) {
-  const launch = await launchDefinition(data, { group, definition, project, acceptAll, agent, resume });
+  const launch = await resolveLaunch(data, { group, definition, project, acceptAll, agent, resume });
   if (message !== undefined && typeof message !== "string") throw new Error("message must be a text");
   if (typeof message === "string" && LINE_BREAK.test(message)) throw new Error("message must not contain CR or LF");
   const { width, height, scale } = data.size;
   if (![width, height, scale].every(positive)) throw new Error("size width, height and scale must be positive numbers");
-  const reply = await call("core.session.open", { plugin: launch.plugin, params: launch.params, size: { width, height, scale } });
+  const env = [];
+  for (const secret of launch.secrets) env.push({ name: secret.name, value: await readSecret(call, secret) });
+  const reply = await call("core.session.open", {
+    plugin: launch.plugin,
+    params: launch.params,
+    size: { width, height, scale },
+    env,
+    deferred: true,
+  });
   const session = reply?.session;
   if (typeof session !== "string" || session === "") throw new Error("core.session.open reply has no session");
+  try {
+    await call("core.session.start", { session });
+  } catch (error) {
+    await endRefused(call, session, "did not start", error);
+  }
   if (message === undefined) return { session };
   try {
     await call("core.session.submit", { session, text: message });
   } catch (error) {
-    const reason = textOf(error);
-    try {
-      await call("core.session.end", { session });
-    } catch (end) {
-      throw new Error(`session ${session} got no message: ${reason}; core.session.end ${session} failed: ${textOf(end)}`);
-    }
-    throw new Error(`session ${session} got no message: ${reason}; session ${session} ended`);
+    await endRefused(call, session, "got no message", error);
   }
   return { session };
+}
+
+// Reads the value of a secret variable with core.settings.secret.read. A key with no stored value is refused, and the error names the key only.
+async function readSecret(call, { name, plugin, key }) {
+  const reply = await call("core.settings.secret.read", { plugin, key });
+  if (typeof reply?.value !== "string") throw new Error(`secret ${plugin}.${key} has no stored value for variable ${name}`);
+  return reply.value;
+}
+
+// Ends a session that a refused step left open, then throws the refusal with the session identifier. A failed end is named in the error too.
+async function endRefused(call, session, step, error) {
+  const reason = textOf(error);
+  try {
+    await call("core.session.end", { session });
+  } catch (end) {
+    throw new Error(`session ${session} ${step}: ${reason}; core.session.end ${session} failed: ${textOf(end)}`);
+  }
+  throw new Error(`session ${session} ${step}: ${reason}; session ${session} ended`);
 }
 
 /**
