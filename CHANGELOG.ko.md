@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A88: `make check-app`이 window 검사 file마다 자기 일회용 HOME 폴더로 `scripts/check-app-run.mjs`를 통해 실행하므로, 계정 검사 A42와 A43이 각자 필요한 shell profile을 받는다.
 - A75: maker group 변수는 `{"secret": "<key>"}`일 수 있다. launch 기록은 `{args, env, secrets}`이며 비밀마다 `{plugin, key}`를 담고 값은 담지 않는다. 해석은 `secrets`를 돌려주고 인자를 더하지 않는다.
 - A3, A4, A6, A17: 실행 중인 에이전트 section, 정의 section, 소유 세션과 maker 목록의 창 검사를 `e2e/running-section.test.mjs`, `e2e/definitions-groups.test.mjs`, `e2e/owned-session.test.mjs`, `e2e/maker-definitions.test.mjs`로 작성했고 `e2e/project-window.mjs`를 공유한다. dry-check만 했으며 실행하지 않았다.
 - A86: 계정은 사람이 입력한 식별자 `^[a-z0-9_-]{1,40}$`인 `{id, kind}`로, 계정이 추가된 순서대로 읽힌다. `name`이 있는 record는 거부된다. 목록은 `core.accounts.add {plugin: "agents", id: <cli>, kind: <cli>}`를 실행하고 cli의 저장된 첫 계정을 쓰며, 정의 대화상자의 계정 select는 계정을 저장된 순서대로 `<id> (<kind label>)`로 보인다.
