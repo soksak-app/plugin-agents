@@ -11,7 +11,7 @@ const manifest = JSON.parse(read("plugin.json"));
 const pkg = JSON.parse(read("package.json"));
 
 // The members that the manifest of this plugin declares. A member that core lists later is added here with its test.
-const DECLARED_MEMBERS = ["id", "name", "description", "sections", "dialogs", "requires", "settings", "extends", "data", "accounts", "programs", "exposes"];
+const DECLARED_MEMBERS = ["id", "name", "description", "maker", "sections", "dialogs", "requires", "settings", "extends", "data", "accounts", "programs", "exposes"];
 
 test("plugin.json declares only the members of this skeleton, which include accounts and no settingsView", () => {
   assert.deepEqual(Object.keys(manifest).sort(), [...DECLARED_MEMBERS].sort());
