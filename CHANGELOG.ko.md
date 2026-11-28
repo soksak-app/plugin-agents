@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A3, A4, A6, A17: 실행 중인 에이전트 section, 정의 section, 소유 세션과 maker 목록의 창 검사를 `e2e/running-section.test.mjs`, `e2e/definitions-groups.test.mjs`, `e2e/owned-session.test.mjs`, `e2e/maker-definitions.test.mjs`로 작성했고 `e2e/project-window.mjs`를 공유한다. dry-check만 했으며 실행하지 않았다.
 - A86: 계정은 사람이 입력한 식별자 `^[a-z0-9_-]{1,40}$`인 `{id, kind}`로, 계정이 추가된 순서대로 읽힌다. `name`이 있는 record는 거부된다. 목록은 `core.accounts.add {plugin: "agents", id: <cli>, kind: <cli>}`를 실행하고 cli의 저장된 첫 계정을 쓰며, 정의 대화상자의 계정 select는 계정을 저장된 순서대로 `<id> (<kind label>)`로 보인다.
 - A85: `agents.session.send {session, text}`가 definitions page가 시작한 세션에 `core.session.submit`으로 글을 submit한다. 다른 세션, 글이 아닌 text, CR이나 LF를 담은 text는 submit 전에 거부한다.
 - A84: manifest 모양 테스트가 plugin.json이 선언하는 maker member를 목록에 담는다. core가 F1250-6 이후 이를 요구한다.
