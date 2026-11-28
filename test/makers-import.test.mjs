@@ -26,7 +26,7 @@ test("listGroup plans the definitions with their maker and launch, the group rec
   const stored = listed();
   assert.deepEqual(stored.missing, []);
   assert.deepEqual(stored.groups, { moai: { name: "MoAI", members: ["moai-backend-expert"], leader: "moai-backend-expert" } });
-  assert.deepEqual(stored.definitions, { "moai-backend-expert": { name: "Backend Expert", account: "claude", plugin: "terminal", role: "moai-backend-expert", cwd: "/work/project", maker: "moai", launch: { args: ["--plugin-dir", "/config/plugins/moai/0.0.6/plugin", "--add-dir", "/config/plugins/moai/0.0.6/plugin"], env: {} } } });
+  assert.deepEqual(stored.definitions, { "moai-backend-expert": { name: "Backend Expert", account: "claude", plugin: "terminal", role: "moai-backend-expert", cwd: "/work/project", maker: "moai", launch: { args: ["--plugin-dir", "/config/plugins/moai/0.0.6/plugin", "--add-dir", "/config/plugins/moai/0.0.6/plugin"], env: {}, secrets: {} } } });
   assert.deepEqual(stored.roles.map((role) => role.files), [["/config/plugins/moai/0.0.6/plugin/.claude/agents/backend.md"]]);
 });
 

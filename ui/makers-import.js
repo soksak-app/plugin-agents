@@ -10,9 +10,9 @@ function checkRoot(root) {
 // Lists the group and returns {missing, definitions, groups, roles}: the clis that have no account, or null for the groups and definitions
 // when one is missing, and the roles {id, text, ko, files} to define. stored holds the current values of the project, folder the installed
 // folder of the item, account-folder the stored folder of the homes of the accounts and personHome the home of the person.
-export function listGroup({ group, folder, personHome, stored, accountFolder, plugin, root }) {
+export function listGroup({ group, folder, personHome, stored, accountFolder, plugin, root, contributor }) {
   checkRoot(root);
-  return listRecords({ group, folder, personHome, groups: stored.groups, definitions: stored.definitions, accounts: stored.accounts, accountFolder, plugin, cwd: root });
+  return listRecords({ group, folder, personHome, groups: stored.groups, definitions: stored.definitions, accounts: stored.accounts, accountFolder, plugin, cwd: root, contributor });
 }
 
 // The project keys whose stored value a listing changes, in the order of the keys: a value that equals the stored one is not written again.

@@ -70,6 +70,7 @@ test("launchOf gives a claude agent the maker folder as plugin and added directo
   assert.deepEqual(launchOf(group(), group().agents[0], { maker: MAKER, home: HOME, account: "claude", personHome: null }), {
     args: ["--plugin-dir", MAKER, "--add-dir", MAKER],
     env: { MOAI_HOME: `${HOME}/.moai`, MOAI_PLUGIN: MAKER },
+    secrets: {},
   });
   assert.throws(() => launchOf(group(), group().agents[0], { maker: MAKER, home: null, account: "work", personHome: null }), /group moai variable MOAI_HOME needs the home of account work/);
 });
@@ -79,6 +80,7 @@ test("launchOf gives a codex agent the maker folder as HOME and gives its comman
   assert.deepEqual(launchOf(codex, codex.agents[0], { maker: MAKER, home: "/h", account: "codex", personHome: "/Users/me" }), {
     args: ["-c", 'shell_environment_policy.set={HOME="/Users/me"}'],
     env: { HOME: MAKER },
+    secrets: {},
   });
   assert.throws(() => launchOf({ ...codex, variables: { HOME: "/x" } }, codex.agents[0], { maker: MAKER, home: "/h", account: "codex", personHome: "/Users/me" }), /group moai variable HOME is the maker folder of a codex session/);
   assert.throws(() => launchOf(codex, codex.agents[0], { maker: MAKER, home: "/h", account: "codex", personHome: null }), /group moai: the home of the person must be an absolute path/);
@@ -90,7 +92,7 @@ test("listRecords stores each definition with its maker and launch, the group re
   assert.deepEqual(stored.definitions, {
     "moai-backend-expert": {
       name: "Backend Expert", account: "claude", plugin: "terminal", role: "moai-backend-expert", cwd: "/work/project", maker: "moai",
-      launch: { args: ["--plugin-dir", MAKER, "--add-dir", MAKER], env: { MOAI_HOME: `${HOME}/.moai`, MOAI_PLUGIN: MAKER } },
+      launch: { args: ["--plugin-dir", MAKER, "--add-dir", MAKER], env: { MOAI_HOME: `${HOME}/.moai`, MOAI_PLUGIN: MAKER }, secrets: {} },
     },
   });
   assert.deepEqual(stored.groups, { moai: { name: "MoAI", members: ["moai-backend-expert"], leader: "moai-backend-expert" } });

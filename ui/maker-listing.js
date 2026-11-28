@@ -56,7 +56,7 @@ export function createMakerListing({ bridge, reportError, dataFolder, root, grou
   async function listEntry(entry, contributed) {
     let stored = await readStored();
     const personHome = contributed.clis.includes("codex") ? await personHomeOf() : null;
-    const plan = async () => listGroup({ group: contributed, folder: entry.folder, personHome, stored, accountFolder: stored.accountFolder, plugin: await terminalPlugin(api), root });
+    const plan = async () => listGroup({ group: contributed, folder: entry.folder, personHome, stored, accountFolder: stored.accountFolder, plugin: await terminalPlugin(api), root, contributor: entry.plugin });
     let next = await plan();
     if (next.missing.length > 0) {
       for (const cli of next.missing) await bridge.calls.request("core.accounts.add", accountAddOf(cli));

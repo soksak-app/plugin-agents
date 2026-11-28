@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A75: A maker group variable may be `{"secret": "<key>"}`; the launch record holds `{args, env, secrets}` with `{plugin, key}` for each secret and no value, and the resolution returns `secrets` and adds no argument.
 - A3, A4, A6, A17: The window checks of the running agents section, the definitions section, the owned sessions and the maker listing are written as `e2e/running-section.test.mjs`, `e2e/definitions-groups.test.mjs`, `e2e/owned-session.test.mjs` and `e2e/maker-definitions.test.mjs`, sharing `e2e/project-window.mjs`. They are dry-checked, not run.
 - A86: An account is read as `{id, kind}`, the identifier `^[a-z0-9_-]{1,40}$` that the person enters, in the order in which the accounts were added; a record with `name` is refused. A listing runs `core.accounts.add {plugin: "agents", id: <cli>, kind: <cli>}` and takes the first stored account of a cli, and the account select of the definition dialog lists the accounts in their stored order, labeled `<id> (<kind label>)`.
 - A85: `agents.session.send {session, text}` submits a text to a session that the definitions page started, with `core.session.submit`; another session, a text that is not a text and a text with CR or LF are refused before any submit.

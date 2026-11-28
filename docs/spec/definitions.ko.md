@@ -61,7 +61,18 @@ program은 복사한 folder 아래의 symbolic link를 그 경로와 함께 거�
 
 ## 해석
 
-정의의 program과 인자는 저장하지 않는다. 읽는 쪽이 계정과 저장된 `account-folder`로 해석한다. `program`은 `env`이고 `args`는 `["<variable>=<account-folder>/<id>", <kind>, ...]`이므로, CLI는 계정의 home에서 시작해 그 login을 쓴다. `launch`가 있는 정의는 `launch.env`의 항목을 이름 순서대로 `<name>=<value>`로 home 변수 뒤에 더하고 `launch.args`를 뒤에 붙인다. 계정이 정의되지 않은 정의와 `account-folder`가 `null`인 동안의 해석은 기본값으로 해석하지 않고 거부한다.
+정의의 program과 인자는 저장하지 않는다. 읽는 쪽이 계정과 저장된 `account-folder`로 해석한다. `program`은 `env`이고 `args`는 `["<variable>=<account-folder>/<id>", <kind>, ...]`이므로, CLI는 계정의 home에서 시작해 그 login을 쓴다. `launch`가 있는 정의는 `launch.env`의 항목을 이름 순서대로 `<name>=<value>`로 home 변수 뒤에 더하고 `launch.args`를 뒤에 붙인다. 계정이 정의되지 않은 정의와 `account-folder`가 `null`인 동안의 해석은 기본값으로 해석하지 않고 거부한다. `launch.secrets`는 인자를 더하지 않는다. 그 항목은 `secrets`로 돌려주며 각각 `{name, plugin, key}`이고 이름순이다([비밀 값](#비밀-값)).
+
+## 비밀 값
+
+`launch.secrets`의 항목은 plugin의 secret 설정 값인 변수를 이름 붙인다([makers](makers.ko.md#group-object)). 기록은 `plugin`과 `key`만 저장한다. 값은 session마다 다음 단계로 core를 떠나며, 어느 단계도 값을 기록, 레이아웃, 상태, 로그, 인자 목록에 쓰지 않는다.
+
+1. agents가 `core.settings.secret.read {plugin, key}`로 읽는다. core는 설정의 consumer가 agents이므로 값을 agents에게만 돌려주며, agents는 2단계가 돌아올 때까지 값을 메모리에 둔다.
+2. agents가 terminal plugin의 명령으로 session의 변수를 스테이지한다. 그 명령은 변수 값을 secret 매개변수로 선언하므로 명령 런타임은 값을 하나도 기록하지 않는다. 명령은 핸들을 돌려준다. 핸들은 128비트 난수이며, terminal 탭의 page에 스테이지된 변수를 가리킨다.
+3. 탭은 시작 매개변수 가운데 `handle`로 시작한다. terminal은 핸들을 한 번 리딤하고, vt 사이드카로 보내는 open 요청은 변수를 `env`로 담는다.
+4. vt 사이드카는 변수를 프로그램 프로세스의 환경에만 설정한다. 인자 벡터에도, 서비스의 환경에도 넣지 않는다.
+
+리딤되지 않은 스테이지된 핸들은 60초 뒤 만료된다. 페이지는 표면이 닫히거나 언로드될 때 핸들을 지운다. 프로세스의 환경은 같은 사용자의 프로세스가 읽을 수 있으며, 이는 CLI의 모든 환경 변수와 같다.
 
 ## Soul session
 

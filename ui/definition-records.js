@@ -44,10 +44,15 @@ export function parseDefinitions(value) {
 // Throws unless the value is {args, env}: args a list of text and env an object of variable name to text.
 function checkLaunch(launch, where) {
   const shaped = launch !== null && typeof launch === "object" && !Array.isArray(launch)
-    && Object.keys(launch).sort().join(",") === "args,env" && Array.isArray(launch.args) && launch.args.every((arg) => typeof arg === "string")
+    && Object.keys(launch).sort().join(",") === "args,env,secrets" && Array.isArray(launch.args) && launch.args.every((arg) => typeof arg === "string")
     && launch.env !== null && typeof launch.env === "object" && !Array.isArray(launch.env)
-    && Object.entries(launch.env).every(([name, value]) => VARIABLE.test(name) && typeof value === "string");
-  if (!shaped) throw new Error(`${where} launch must be {args, env} with args a list of text and env an object of variable name to text`);
+    && Object.entries(launch.env).every(([name, value]) => VARIABLE.test(name) && typeof value === "string")
+    && launch.secrets !== null && typeof launch.secrets === "object" && !Array.isArray(launch.secrets)
+    && Object.entries(launch.secrets).every(([name, reference]) => VARIABLE.test(name) && reference !== null && typeof reference === "object"
+      && Object.keys(reference).sort().join(",") === "key,plugin" && typeof reference.plugin === "string" && typeof reference.key === "string");
+  if (!shaped) {
+    throw new Error(`${where} launch must be {args, env, secrets} with args a list of text, env an object of variable name to text and secrets an object of variable name to {plugin, key} texts`);
+  }
 }
 
 // Returns a new object with the record of the identifier added, or replaced. The account must be one of the accounts, and the
@@ -106,5 +111,7 @@ export function resolveDefinition(definitions, accounts, accountFolder, id) {
     ...Object.keys(record.launch?.env ?? {}).sort().map((name) => `${name}=${record.launch.env[name]}`),
   ];
   const args = [...variables, account.kind, ...(record.launch?.args ?? [])];
-  return { id, name: record.name, account: record.account, plugin: record.plugin, program: "env", args, role: record.role, cwd: record.cwd };
+  // The secrets are resolved at launch: each names the plugin that contributes the group and the setting key, and no value is stored.
+  const secrets = Object.keys(record.launch?.secrets ?? {}).sort().map((name) => ({ name, ...record.launch.secrets[name] }));
+  return { id, name: record.name, account: record.account, plugin: record.plugin, program: "env", args, role: record.role, cwd: record.cwd, secrets };
 }

@@ -60,7 +60,9 @@ export function parseMakerGroup(group, itemId) {
     throw new Error(`group ${group.id} member variables must be an object`);
   }
   for (const [name, value] of Object.entries(group.variables)) {
-    if (!VARIABLE.test(name) || typeof value !== "string") throw new Error(`group ${group.id} variable ${name} must be a variable name with a text value`);
+    if (!VARIABLE.test(name) || (typeof value !== "string" && secretKeyOf(value) === null)) {
+      throw new Error(`group ${group.id} variable ${name} must be a variable name with a text value or {secret: setting key}`);
+    }
   }
   if (!Array.isArray(group.agents)) throw new Error(`group ${group.id} member agents must be a list`);
   for (const agent of group.agents) {
@@ -80,20 +82,38 @@ export function makerFolder(group, folder) {
   return `${folder}/${group.plugin.replace(/\/$/, "")}`;
 }
 
-// The launch {args, env} of an agent of a checked group (docs/spec/makers.md#listing): the arguments and variables that its session adds to
-// the resolution of its account. home is the home folder of the account or null; personHome is the home of the person, which a codex
-// session gives to the commands that it runs.
-export function launchOf(group, agent, { maker, home, account, personHome }) {
+// The setting key of a secret variable {secret: key}, or null for a text value (docs/spec/makers.md#variables). The key is a settings key
+// of core: letters, digits, dots, dashes and underscores, starting with a letter or a digit.
+const SETTING_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+function secretKeyOf(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== 1 || keys[0] !== "secret" || typeof value.secret !== "string" || !SETTING_KEY.test(value.secret)) return null;
+  return value.secret;
+}
+
+// The launch {args, env, secrets} of an agent of a checked group (docs/spec/makers.md#listing): the arguments and variables that its session
+// adds to the resolution of its account. home is the home folder of the account or null; personHome is the home of the person, which a codex
+// session gives to the commands that it runs. secrets names each secret variable with the plugin that contributes the group and the setting
+// key; the value is read at launch and never stored (docs/spec/makers.md#variables).
+export function launchOf(group, agent, { maker, home, account, personHome, contributor }) {
   const env = {};
+  const secrets = {};
   for (const [name, value] of Object.entries(group.variables)) {
+    const key = secretKeyOf(value);
+    if (key !== null) {
+      if (typeof contributor !== "string" || contributor.length === 0) throw new Error(`group ${group.id} variable ${name} needs the plugin that contributes the group`);
+      secrets[name] = { plugin: contributor, key };
+      continue;
+    }
     if (value.includes("{home}") && home === null) throw new Error(`group ${group.id} variable ${name} needs the home of account ${account}`);
     env[name] = value.replaceAll("{home}", home ?? "").replaceAll("{plugin}", maker);
   }
-  if (agent.cli === "claude") return { args: ["--plugin-dir", maker, "--add-dir", maker], env };
+  if (agent.cli === "claude") return { args: ["--plugin-dir", maker, "--add-dir", maker], env, secrets };
   // codex reads the skills of $HOME/.agents/skills and has no option that names a skill folder for one run (agents A37 (9)).
   if (Object.hasOwn(group.variables, "HOME")) throw new Error(`group ${group.id} variable HOME is the maker folder of a codex session`);
   if (typeof personHome !== "string" || !personHome.startsWith("/")) throw new Error(`group ${group.id}: the home of the person must be an absolute path`);
-  return { args: ["-c", `shell_environment_policy.set={HOME=${JSON.stringify(personHome)}}`], env: { ...env, HOME: maker } };
+  return { args: ["-c", `shell_environment_policy.set={HOME=${JSON.stringify(personHome)}}`], env: { ...env, HOME: maker }, secrets };
 }
 
 // The agents of a checked group with their definition identifiers. Refuses an identifier that repeats within the group, naming the agent.
@@ -114,7 +134,7 @@ function agentIdentifiers(group) {
 // maker member of the group and the launch of the maker folder, groups holds the group record with each agent identifier as a member, and
 // roles holds the role of each agent with the absolute path of its file. folder is the installed folder of the item, and account-folder the
 // stored folder of the homes of the accounts. Throws with the text of the rule before any value is returned when a check fails.
-export function listRecords({ group, folder, personHome, groups, definitions, accounts, accountFolder, plugin, cwd }) {
+export function listRecords({ group, folder, personHome, groups, definitions, accounts, accountFolder, plugin, cwd, contributor }) {
   parseMakerGroup(group, group.id);
   parseGroups(groups);
   parseDefinitions(definitions);
@@ -130,7 +150,7 @@ export function listRecords({ group, folder, personHome, groups, definitions, ac
     try {
       const account = accounts.find((entry) => entry.kind === agent.cli);
       const home = homeOf(account, accountFolder).folder;
-      const launch = launchOf(group, agent, { maker, home, account: account.id, personHome });
+      const launch = launchOf(group, agent, { maker, home, account: account.id, personHome, contributor });
       nextDefinitions = defineDefinition(nextDefinitions, accounts, { id, name: agent.name, account: account.id, plugin, cwd, maker: group.id, launch });
     } catch (error) {
       throw new Error(`agent ${agent.name}: ${error.message}`);

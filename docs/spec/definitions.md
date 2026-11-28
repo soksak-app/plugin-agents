@@ -61,7 +61,18 @@ For `codex` the program takes the working folder of the member as its third argu
 
 ## Resolution
 
-A definition's program and arguments are not stored. A reader resolves them from its account and the stored `account-folder`: `program` is `env` and `args` is `["<variable>=<account-folder>/<id>", <kind>, ...]`, so the CLI starts in the home of the account and uses its login. A definition with `launch` adds the entries of `launch.env`, sorted by name, as `<name>=<value>` after the home variable, and appends `launch.args`. A definition whose account is not defined, or a resolution while `account-folder` is `null`, is refused, not resolved to a default.
+A definition's program and arguments are not stored. A reader resolves them from its account and the stored `account-folder`: `program` is `env` and `args` is `["<variable>=<account-folder>/<id>", <kind>, ...]`, so the CLI starts in the home of the account and uses its login. A definition with `launch` adds the entries of `launch.env`, sorted by name, as `<name>=<value>` after the home variable, and appends `launch.args`. A definition whose account is not defined, or a resolution while `account-folder` is `null`, is refused, not resolved to a default. `launch.secrets` adds no argument: its entries are returned as `secrets`, each `{name, plugin, key}`, sorted by name ([secrets](#secrets)).
+
+## Secrets
+
+A `launch.secrets` entry names a variable whose value is a secret setting of a plugin ([makers](makers.md#group-object)). The record stores only `plugin` and `key`. The value leaves core for a session through these steps, and no step writes it to a record, a layout, a status, a log or an argument list:
+
+1. agents reads it with `core.settings.secret.read {plugin, key}`. Core returns the value to agents only, because agents is the consumer of the setting, and agents holds it in memory until step 2 returns.
+2. agents stages the variables of the session with a command of the terminal plugin, which declares the variable values as secret parameters so that the command runtime records none of them. The command returns a handle. The handle is 128 random bits and names the staged variables in the page of the terminal tab.
+3. The tab starts with `handle` among its start parameters. The terminal redeems the handle once, and the open request to the vt sidecar carries the variables as `env`.
+4. The vt sidecar sets the variables in the environment of the process of the program only: not in its argument vector and not in the environment of the service.
+
+A staged handle that no session redeems expires after 60 seconds. The page clears its handles when the surface closes or the page unloads. The environment of a process is readable by the processes of the same user, as the environment of any CLI is.
 
 ## Soul sessions
 

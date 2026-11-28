@@ -58,7 +58,7 @@ test("resolveDefinition starts the kind of an account through env with the home 
   const definitions = defineDefinition({}, ACCOUNTS, { id: "reviewer", ...FIELDS });
   assert.deepEqual(resolveDefinition(definitions, ACCOUNTS, ACCOUNTS_FOLDER, "reviewer"), {
     id: "reviewer", name: "Reviewer", account: "claude-main", plugin: "terminal", program: "env",
-    args: [`CLAUDE_CONFIG_DIR=${ACCOUNTS_FOLDER}/claude-main`, "claude"], role: "reviewer", cwd: "/work/project",
+    args: [`CLAUDE_CONFIG_DIR=${ACCOUNTS_FOLDER}/claude-main`, "claude"], role: "reviewer", cwd: "/work/project", secrets: [],
   });
   const codex = [{ id: "claude-main", kind: "codex" }];
   assert.deepEqual(resolveDefinition(definitions, codex, ACCOUNTS_FOLDER, "reviewer").args, [`CODEX_HOME=${ACCOUNTS_FOLDER}/claude-main`, "codex"]);
@@ -89,7 +89,7 @@ test("definitionsUsingAccount lists the identifiers of the definitions that name
   assert.deepEqual(definitionsUsingAccount(definitions, "unused"), []);
 });
 
-const LAUNCH = { args: ["--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin"], env: { MOAI_PLUGIN: "/m/plugin", A_FIRST: "1" } };
+const LAUNCH = { args: ["--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin"], env: { MOAI_PLUGIN: "/m/plugin", A_FIRST: "1" }, secrets: {} };
 
 test("parseDefinitions accepts maker with launch, and refuses maker without launch, launch without maker and a launch of another form", () => {
   const record = { name: "A", account: "claude-main", plugin: "terminal", role: "a", cwd: "/work/project" };
@@ -98,10 +98,10 @@ test("parseDefinitions accepts maker with launch, and refuses maker without laun
   assert.throws(() => parseDefinitions({ a: { ...record, maker: "moai" } }), members);
   assert.throws(() => parseDefinitions({ a: { ...record, launch: LAUNCH } }), members);
   assert.throws(() => parseDefinitions({ a: { ...record, maker: 1, launch: LAUNCH } }), members);
-  const form = /definition a launch must be \{args, env\} with args a list of text and env an object of variable name to text/;
-  assert.throws(() => parseDefinitions({ a: { ...record, maker: "moai", launch: { args: [1], env: {} } } }), form);
-  assert.throws(() => parseDefinitions({ a: { ...record, maker: "moai", launch: { args: [], env: { "1X": "a" } } } }), form);
-  assert.throws(() => parseDefinitions({ a: { ...record, maker: "moai", launch: { args: [], env: {}, extra: 1 } } }), form);
+  const form = /definition a launch must be \{args, env, secrets\} with args a list of text, env an object of variable name to text and secrets an object of variable name to \{plugin, key\} texts/;
+  assert.throws(() => parseDefinitions({ a: { ...record, maker: "moai", launch: { args: [1], env: {}, secrets: {} } } }), form);
+  assert.throws(() => parseDefinitions({ a: { ...record, maker: "moai", launch: { args: [], env: { "1X": "a" }, secrets: {} } } }), form);
+  assert.throws(() => parseDefinitions({ a: { ...record, maker: "moai", launch: { args: [], env: {}, secrets: {}, extra: 1 } } }), form);
 });
 
 test("defineDefinition stores maker and launch together when the listing gives them, and a record without maker has neither", () => {
@@ -127,7 +127,7 @@ test("resolveDefinition adds the variables of the launch after the home variable
     args: [
       `CLAUDE_CONFIG_DIR=${ACCOUNTS_FOLDER}/claude-main`, "A_FIRST=1", "MOAI_PLUGIN=/m/plugin", "claude", "--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin",
     ],
-    role: "reviewer", cwd: "/work/project",
+    role: "reviewer", cwd: "/work/project", secrets: [],
   });
 });
 
