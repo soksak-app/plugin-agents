@@ -8,7 +8,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/soksak-app/plugin-agents.git"
+    "url": "https://github.com/soksak-app/plugin-agents"
   },
   "engines": {
     "soksak": "^0.0.61"

@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A89: The package.json repository field is https://github.com/soksak-app/plugin-agents, the form that the registry requires.
 - A88: `make check-app` runs each window check file with its own disposable HOME folder through `scripts/check-app-run.mjs`, so the account checks A42 and A43 each get the shell profile they need.
 - A87: A member launch reads each secret variable of the group with `core.settings.secret.read`, opens the session deferred with the values as `env` of `core.session.open`, starts it with `core.session.start` and submits the message; a refused start or submit ends the session, and no error text carries a value.
 - A75: A maker group variable may be `{"secret": "<key>"}`; the launch record holds `{args, env, secrets}` with `{plugin, key}` for each secret and no value, and the resolution returns `secrets` and adds no argument.
