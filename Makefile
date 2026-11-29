@@ -25,7 +25,7 @@ CHECK_WORK ?= $(TMPDIR)/soksak-agents-check
 check-app:
 	@test -n "$(SOK)" -a -n "$(AGENTS_RELEASE)" -a -n "$(TERMINAL_RELEASE)" -a -n "$(SIDECAR_RELEASE)" || { echo "make check-app SOK=<sok> AGENTS_RELEASE=<tgz> TERMINAL_RELEASE=<tgz> SIDECAR_RELEASE=<tgz>" >&2; exit 2; }
 	node e2e/fixtures/install.mjs --sok "$(SOK)" --config-dir "$(CHECK_WORK)/config" --work "$(CHECK_WORK)" --agents "$(AGENTS_RELEASE)" --terminal "$(TERMINAL_RELEASE)" --sidecar "$(SIDECAR_RELEASE)"
-	node scripts/check-app-run.mjs --work "$(CHECK_WORK)" --config-dir "$(CHECK_WORK)/config"
+	SOKSAK_APP=mygo SOKSAK_BINARY_MYGO="$(abspath $(dir $(SOK)))/sok-mygo" node scripts/check-app-run.mjs --work "$(CHECK_WORK)" --config-dir "$(CHECK_WORK)/config"
 
 pack: check
 	@test -n "$(OUT)" || { echo "make pack OUT=<folder>" >&2; exit 2; }

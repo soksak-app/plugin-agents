@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A72, A78: `make check-app`은 SOK와 같은 bundle에 있는 mygo application을 SOKSAK_APP=mygo와 SOKSAK_BINARY_MYGO로 실행한다. window 검사는 이 변수가 이름 붙인 application을 열고, 변수가 없으면 실패하기 때문이다.
 - A89: package.json의 repository 필드는 registry가 요구하는 https://github.com/soksak-app/plugin-agents 형식이다.
 - A88: `make check-app`이 window 검사 file마다 자기 일회용 HOME 폴더로 `scripts/check-app-run.mjs`를 통해 실행하므로, 계정 검사 A42와 A43이 각자 필요한 shell profile을 받는다.
 - A87: member launch는 group의 비밀 변수를 `core.settings.secret.read`로 읽고, 값을 `core.session.open`의 `env`로 담아 `deferred` session을 연 뒤 `core.session.start`로 시작하고 메시지를 submit한다. start나 submit이 거부되면 session을 끝내며, 오류 텍스트는 값을 담지 않는다.
