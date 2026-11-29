@@ -4,12 +4,14 @@
 // installation.md#sidecar-release). The registry is a local folder that `sok registry build` checks and writes as index.json, and
 // `sok registry use` sets it, so `sok plugin install` reads the releases of this check and no network.
 // Usage: node e2e/fixtures/install.mjs --sok <sok> --config-dir <dir> --work <dir> --agents <tgz> --terminal <tgz> --sidecar <tgz>
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
+import { startGithubStub } from "@soksak/kit/github-stub";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(HERE, "maker");
@@ -35,6 +37,16 @@ const PLATFORM = `${process.platform}-${process.arch}`;
 /** Runs sok with the configuration directory of the check; a failing command throws with its output. */
 function sok(...args) {
   return execFileSync(SOK, ["--config-dir", CONFIG, ...args], { encoding: "utf8" });
+}
+
+/** Runs sok with the environment variables env and resolves with its output; a failing command rejects with its error output. */
+function sokWith(args, env) {
+  return new Promise((resolvePromise, reject) => {
+    execFile(SOK, ["--config-dir", CONFIG, ...args], { encoding: "utf8", env: { ...process.env, ...env } }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`sok ${args.join(" ")} failed: ${stderr || error.message}`));
+      else resolvePromise(stdout);
+    });
+  });
 }
 
 /** The text of one entry of a gzip tar release, read without extraction. */
@@ -116,7 +128,17 @@ for (const [id, release] of Object.entries(releases)) {
 }
 writeFileSync(join(registry, "sidecars", `${sidecar.file}.json`), `${JSON.stringify(sidecar.entry, null, 2)}\n`);
 
-sok("registry", "build", registry);
+// The registry build reads the download counts of the listed releases from the GitHub releases API. The check serves that API locally
+// from the release files of this check (kit github-stub), so the build reads no network: SOK_GITHUB_API names the local server.
+const github = join(WORK, "github");
+mkdirSync(join(github, "releases"), { recursive: true });
+for (const release of [...Object.values(releases), resolve(values.sidecar)]) copyFileSync(release, join(github, "releases", basename(release)));
+const stub = await startGithubStub(github);
+try {
+  await sokWith(["registry", "build", registry], { SOK_GITHUB_API: stub.address });
+} finally {
+  await stub.close();
+}
 sok("registry", "use", join(registry, "index.json"));
 // Each plugin is installed by name: terminal brings its sidecar, agents is the plugin the fixture depends on, and the fixture follows.
 sok("plugin", "install", "terminal");

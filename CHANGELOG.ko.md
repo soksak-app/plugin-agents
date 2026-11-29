@@ -3,6 +3,7 @@
 [English](CHANGELOG.md)
 
 - A72, A78: `make check-app`은 SOK와 같은 bundle에 있는 mygo application을 SOKSAK_APP=mygo와 SOKSAK_BINARY_MYGO로 실행한다. window 검사는 이 변수가 이름 붙인 application을 열고, 변수가 없으면 실패하기 때문이다.
+- A90: check-app 설치 fixture는 registry build의 GitHub releases API를 자기 release 파일로 `@soksak/kit/github-stub`을 통해 제공하고, SOK_GITHUB_API를 그 서버로 두고 build를 실행하므로, build는 네트워크를 읽지 않는다.
 - A91: agents repository의 문서 검사 결과를 kit 기준으로 고쳤다. 용어는 `settings tab`이 되고, core spec link는 GitHub의 core를 가리키며, 두 changelog anchor는 있는 heading을 가리킨다.
 - A89: package.json의 repository 필드는 registry가 요구하는 https://github.com/soksak-app/plugin-agents 형식이다.
 - A88: `make check-app`이 window 검사 file마다 자기 일회용 HOME 폴더로 `scripts/check-app-run.mjs`를 통해 실행하므로, 계정 검사 A42와 A43이 각자 필요한 shell profile을 받는다.

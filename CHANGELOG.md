@@ -3,6 +3,7 @@
 [한국어](CHANGELOG.ko.md)
 
 - A72, A78: `make check-app` runs the mygo application, the one in the sok bundle beside SOK, through SOKSAK_APP=mygo and SOKSAK_BINARY_MYGO, because the window checks open each application that these variables name and fail without them.
+- A90: The check-app install fixture serves the GitHub releases API of its registry build from its own release files through `@soksak/kit/github-stub`, and runs the build with SOK_GITHUB_API set to that server, so the build reads no network.
 - A91: The document findings of the agents repository against the kit are fixed: the term reads `settings tab`, the core spec links name core on GitHub, and two changelog anchors name existing headings.
 - A89: The package.json repository field is https://github.com/soksak-app/plugin-agents, the form that the registry requires.
 - A88: `make check-app` runs each window check file with its own disposable HOME folder through `scripts/check-app-run.mjs`, so the account checks A42 and A43 each get the shell profile they need.
