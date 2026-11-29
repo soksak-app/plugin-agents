@@ -82,7 +82,7 @@ test("plugin.json declares the dialogs group and definition as dialog pages of t
 });
 
 // The elements, statuses and commands of the removed settings view, the account commands and the status of the definition dialog
-// accounts are absent: the settings window draws the accounts through the declaration of core (docs/spec/definitions.md#settings-page).
+// accounts are absent: the settings tab draws the accounts through the declaration of core (docs/spec/definitions.md#settings-page).
 test("plugin.json declares no status, element or command named agents.settings.*, agents.account.* or agents.definition-dialog.accounts", () => {
   const names = [
     ...manifest.exposes.status.map((entry) => entry.name),
@@ -126,7 +126,7 @@ test("plugin.json declares the project data keys groups of format 2 and definiti
   });
 });
 
-// The accounts of the plugin: the kinds of the agent CLIs and the programs that the settings window runs for each account
+// The accounts of the plugin: the kinds of the agent CLIs and the programs that the settings tab runs for each account
 // (docs/spec/definitions.md#settings-page, docs/spec/definitions.md#account-homes).
 test("plugin.json declares the accounts of the kinds claude and codex with the programs status, login and logout", () => {
   assert.deepEqual(manifest.accounts, {
@@ -275,7 +275,7 @@ test("package.json declares the core range of the plugin, the files of its relea
 });
 
 // The statuses of the settings view and of the definition dialog accounts are removed: the room reads the stored definitions and
-// accounts (F1075), and the settings window draws the accounts through core. The statuses of the plugin are agents.groups, which each
+// accounts (F1075), and the settings tab draws the accounts through core. The statuses of the plugin are agents.groups, which each
 // section publishes with the maker groups it last read (A77, docs/spec/makers.md#status), and agents.session.status, the state of the
 // sessions that the section started (docs/spec/definitions.md#soul-sessions).
 test("plugin.json declares the statuses agents.groups and agents.session.status, with their schemas", () => {

@@ -102,7 +102,7 @@ The clubhouse room reads the keys `accounts`, `account-folder` and `definitions`
 
 ## Settings page
 
-The plugin page of agents in the settings window shows the accounts through the declaration of core: the group 계정 with a row per account, its login and usage, and the buttons of core ([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#accounts)). The plugin has no settings view and no command or status of its own for an account.
+The plugin page of agents in the settings tab shows the accounts through the declaration of core: the group 계정 with a row per account, its login and usage, and the buttons of core ([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#accounts)). The plugin has no settings view and no command or status of its own for an account.
 
 ## Controls and dialogs
 

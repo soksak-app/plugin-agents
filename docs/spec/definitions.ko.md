@@ -102,7 +102,7 @@ clubhouse room은 key `accounts`, `account-folder`, `definitions`를 `runtime.da
 
 ## Settings page
 
-settings window의 agents plugin page는 core의 선언으로 계정을 보인다. 계정마다 login과 사용량, core의 버튼을 가진 행이 있는 그룹 계정이다([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.ko.md#accounts)). plugin에는 settings view가 없고, 계정에 대한 자기 명령이나 status가 없다.
+settings tab의 agents plugin page는 core의 선언으로 계정을 보인다. 계정마다 login과 사용량, core의 버튼을 가진 행이 있는 그룹 계정이다([accounts](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.ko.md#accounts)). plugin에는 settings view가 없고, 계정에 대한 자기 명령이나 status가 없다.
 
 ## 컨트롤과 대화상자
 
