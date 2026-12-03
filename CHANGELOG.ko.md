@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A62: version 0.0.13가 릴리즈됐다.
 - A92, A71: `@soksak/plugin-api`와 `@soksak/window-check`는 `engines.soksak` 범위 `^0.0.61`이 가리키는 core release v0.0.61의 release 파일에서 온다.
 - A72, A78: `make check-app`은 SOK와 같은 bundle에 있는 mygo application을 SOKSAK_APP=mygo와 SOKSAK_BINARY_MYGO로 실행한다. window 검사는 이 변수가 이름 붙인 application을 열고, 변수가 없으면 실패하기 때문이다.
 - A90: check-app 설치 fixture는 registry build의 GitHub releases API를 자기 release 파일로 `@soksak/kit/github-stub`을 통해 제공하고, SOK_GITHUB_API를 그 서버로 두고 build를 실행하므로, build는 네트워크를 읽지 않는다.
