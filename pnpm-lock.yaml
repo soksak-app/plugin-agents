@@ -18,11 +18,11 @@ importers:
         specifier: https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz
         version: https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz
       '@soksak/plugin-api':
-        specifier: git+https://github.com/soksak-app/core.git#a70074424f72589dc574f9fc65bb343e8db1c489&path:/packages/plugin-api
-        version: https://codeload.github.com/soksak-app/core/tar.gz/a70074424f72589dc574f9fc65bb343e8db1c489#path:/packages/plugin-api
+        specifier: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz
+        version: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz
       '@soksak/window-check':
-        specifier: https://github.com/soksak-app/core/releases/download/v0.0.60/soksak-window-check-0.0.60.tgz
-        version: https://github.com/soksak-app/core/releases/download/v0.0.60/soksak-window-check-0.0.60.tgz
+        specifier: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz
+        version: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -288,88 +288,6 @@ packages:
   '@lobehub/icons-static-svg@1.105.0':
     resolution: {integrity: sha512-2jlqEGm0N+caqwho/feVsl2njnZ7HKQvmSdyovrPdHEGnmML+3POtusOZ04V0jhQDhyqmTFQ3itrBPU0C4cwBQ==}
 
-  '@parcel/watcher-android-arm64@2.6.0':
-    resolution: {integrity: sha512-trgpLSCKRC/huFjXX/Smh+0sWe4+YtKfktIToiMl59ghz7z+qkH6kMvNnUbLyRs9N11t8l4svSCs1+5B3rOAhA==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [arm64]
-    os: [android]
-
-  '@parcel/watcher-darwin-arm64@2.6.0':
-    resolution: {integrity: sha512-Y3QV0gl7Q1zbfueunkWIERICbEojQFCgpyG7YqOGNFLsckXyI1xu9mAIUpKY9QBYzBtSkN8dBPwd3yiAO9ovMw==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@parcel/watcher-darwin-x64@2.6.0':
-    resolution: {integrity: sha512-Ohv6OpzhUfKYD7Beb8kDvG0jbIxORCYY1JRdZnaBtnjjkJxgD7ZVL0nw2sCYd0yTMKTvz3nnTnOF3cDifK+kvw==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@parcel/watcher-freebsd-x64@2.6.0':
-    resolution: {integrity: sha512-5HmXvDgs8VK+74jF9y9/2FE3/OnlcKmc56tjmSrEuZjpSZOGL+fvAu+HKJBdPs9uwoP2hE6TlSUpXZ/C5jUFmQ==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [x64]
-    os: [freebsd]
-
-  '@parcel/watcher-linux-arm-glibc@2.6.0':
-    resolution: {integrity: sha512-Ps/hui3A+vMbjdqlqAowK2ZL8+BO8dBjxeWXj6npTBs3jx4wWmbPpaLuqwrQrSqIVMCnpWo238bJ1U37GhQOYg==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [arm]
-    os: [linux]
-    libc: [glibc]
-
-  '@parcel/watcher-linux-arm-musl@2.6.0':
-    resolution: {integrity: sha512-9c6AUHgHoG+IY88MRIHupztQiQnrbqHYQjkM2btA+Bf/wQnQMuiD0Wfk1EVv3TlNT3x41uU71rn6E4xh/+zvkw==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [arm]
-    os: [linux]
-    libc: [musl]
-
-  '@parcel/watcher-linux-arm64-glibc@2.6.0':
-    resolution: {integrity: sha512-yHRqS2owEXe6Hic9z6Mh1ECsCd+ODVOGvZDyciqRd21+v+o+DnXMOrw50DSpIG2sb8GPEaPPmfeCAWKPJdq46g==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@parcel/watcher-linux-arm64-musl@2.6.0':
-    resolution: {integrity: sha512-WhB2e/V7rqdHHWZusBSPuy5Ei8S6lSz6FE5TKKQz5h3a0O+C+mhY7vxU9b/stqvMb8beLnPY82ZrFTLKs+SrKA==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@parcel/watcher-linux-x64-glibc@2.6.0':
-    resolution: {integrity: sha512-ulGE6x6Oz6iAwg75T8YQSoguBWasniIbX+QWpaYPcCnDOpdWX3k+4xbEYPZVLxOuoJI+svJJPD3sEj8G7lrQ3A==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@parcel/watcher-linux-x64-musl@2.6.0':
-    resolution: {integrity: sha512-tkBYKt7YQrjIJWYDnto2YgO8MRkjlMTSNoRHzsXinBqbLdeOM3L32wPZJvIZxqaLMfSlS/4sUjH/6STVP/XDLw==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@parcel/watcher-win32-arm64@2.6.0':
-    resolution: {integrity: sha512-gIZAP23jaHjGWasY/TY6yL7NHFClf0Ga7FN+iINvk+KN94rhm94lYZhFsbYFNcA04/onvGD9kKmiJLJB2HbNwQ==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@parcel/watcher-win32-x64@2.6.0':
-    resolution: {integrity: sha512-cA+/pXV2YkfxlIcXOQ5fSWqAzzPyD78/x5qbK/I0vUkrlYHA8TIz+MXjAbGouguKVSI4bOmkTSJ1/poVSsgt+A==}
-    engines: {node: '>= 10.0.0'}
-    cpu: [x64]
-    os: [win32]
-
-  '@parcel/watcher@2.6.0':
-    resolution: {integrity: sha512-7FNeNl8NCE7aINx7WXiKQrPYZWC/hvrTsmk6zmxbI7LTXE7hVek/n8AfVgpe2y82zl3w0HvCHN0bVKMBoJcC0w==}
-    engines: {node: '>= 10.0.0'}
-
   '@pierre/trees@1.0.0-beta.4':
     resolution: {integrity: sha512-OfT1yk9ne8Te5+GB5zUY8yqE6B8BqjBHQJleH4lu8ltwNpoocZl4vXt1AzlEExpxI/pp+AFX5QG+lR3JjtTEag==}
     peerDependencies:
@@ -381,8 +299,8 @@ packages:
     version: 0.0.14
     hasBin: true
 
-  '@soksak/plugin-api@https://codeload.github.com/soksak-app/core/tar.gz/a70074424f72589dc574f9fc65bb343e8db1c489#path:/packages/plugin-api':
-    resolution: {gitHosted: true, integrity: sha512-/16SgSn25ka+bVo4rYAA/crmYzOjeONJ1ZNPs9czES44c/uOBh3FO6i9Pq1Xy4cORFd51wRCnwV+5lxLvmYk8g==, path: /packages/plugin-api, tarball: https://codeload.github.com/soksak-app/core/tar.gz/a70074424f72589dc574f9fc65bb343e8db1c489}
+  '@soksak/plugin-api@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz':
+    resolution: {integrity: sha512-HQXfygsunzVWKYv6vX3CvRft1o0fv22BY6qQ44gBKAJnRaJlbPnxK3mYguN4xZwSTgXVF7F9rjLO8pJPoOOiMw==, tarball: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz}
     version: 0.0.61
     peerDependencies:
       jsdom: ^30.0.1
@@ -390,14 +308,15 @@ packages:
       jsdom:
         optional: true
 
-  '@soksak/window-check@https://github.com/soksak-app/core/releases/download/v0.0.60/soksak-window-check-0.0.60.tgz':
-    resolution: {integrity: sha512-EOjFJ1DGlVb3oBkq7CGFb685fmDp5ecd9ING54tLNNkmtxhlURG4v7Hxl1WPrB5dAoQRLATU/TWLaES8z9nh3Q==, tarball: https://github.com/soksak-app/core/releases/download/v0.0.60/soksak-window-check-0.0.60.tgz}
-    version: 0.0.60
+  '@soksak/window-check@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz':
+    resolution: {integrity: sha512-382o6Zqb2qzlH7sQd9olroOVK6/LJhXVmFS34dlXQYj1kf1VmQPAfd64xzG87XJz0480r3emu2mx/N7wD7ViJw==, tarball: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz}
+    version: 0.0.61
     hasBin: true
     bundledDependencies:
       - '@soksak/client'
       - '@soksak/log-contract'
       - '@soksak/plugin-api'
+      - '@parcel/watcher'
 
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
@@ -433,9 +352,6 @@ packages:
 
   koffi@3.3.7:
     resolution: {integrity: sha512-Vrq4UwAE19HPLMou8m7HGCELiTE3l9D+r1nA7XwVHUTNaRdymPM+kzkkD2VGxlyjI2qZTb9tMDaFn7kfZ72v3Q==}
-
-  node-addon-api@7.1.1:
-    resolution: {integrity: sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ==}
 
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
@@ -611,62 +527,6 @@ snapshots:
 
   '@lobehub/icons-static-svg@1.105.0': {}
 
-  '@parcel/watcher-android-arm64@2.6.0':
-    optional: true
-
-  '@parcel/watcher-darwin-arm64@2.6.0':
-    optional: true
-
-  '@parcel/watcher-darwin-x64@2.6.0':
-    optional: true
-
-  '@parcel/watcher-freebsd-x64@2.6.0':
-    optional: true
-
-  '@parcel/watcher-linux-arm-glibc@2.6.0':
-    optional: true
-
-  '@parcel/watcher-linux-arm-musl@2.6.0':
-    optional: true
-
-  '@parcel/watcher-linux-arm64-glibc@2.6.0':
-    optional: true
-
-  '@parcel/watcher-linux-arm64-musl@2.6.0':
-    optional: true
-
-  '@parcel/watcher-linux-x64-glibc@2.6.0':
-    optional: true
-
-  '@parcel/watcher-linux-x64-musl@2.6.0':
-    optional: true
-
-  '@parcel/watcher-win32-arm64@2.6.0':
-    optional: true
-
-  '@parcel/watcher-win32-x64@2.6.0':
-    optional: true
-
-  '@parcel/watcher@2.6.0':
-    dependencies:
-      detect-libc: 2.1.2
-      is-glob: 4.0.3
-      node-addon-api: 7.1.1
-      picomatch: 4.0.7
-    optionalDependencies:
-      '@parcel/watcher-android-arm64': 2.6.0
-      '@parcel/watcher-darwin-arm64': 2.6.0
-      '@parcel/watcher-darwin-x64': 2.6.0
-      '@parcel/watcher-freebsd-x64': 2.6.0
-      '@parcel/watcher-linux-arm-glibc': 2.6.0
-      '@parcel/watcher-linux-arm-musl': 2.6.0
-      '@parcel/watcher-linux-arm64-glibc': 2.6.0
-      '@parcel/watcher-linux-arm64-musl': 2.6.0
-      '@parcel/watcher-linux-x64-glibc': 2.6.0
-      '@parcel/watcher-linux-x64-musl': 2.6.0
-      '@parcel/watcher-win32-arm64': 2.6.0
-      '@parcel/watcher-win32-x64': 2.6.0
-
   '@pierre/trees@1.0.0-beta.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       preact: 11.0.0-beta.0
@@ -679,16 +539,18 @@ snapshots:
       ajv: 8.20.0
       smol-toml: 1.9.1
 
-  '@soksak/plugin-api@https://codeload.github.com/soksak-app/core/tar.gz/a70074424f72589dc574f9fc65bb343e8db1c489#path:/packages/plugin-api':
+  '@soksak/plugin-api@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz':
     dependencies:
       es-module-lexer: 3.0.5
 
-  '@soksak/window-check@https://github.com/soksak-app/core/releases/download/v0.0.60/soksak-window-check-0.0.60.tgz':
+  '@soksak/window-check@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz':
     dependencies:
-      '@parcel/watcher': 2.6.0
       ajv: 8.20.0
+      detect-libc: 2.1.2
       es-module-lexer: 3.0.5
+      is-glob: 4.0.3
       koffi: 3.3.7
+      picomatch: 4.0.7
 
   ajv@8.20.0:
     dependencies:
@@ -764,8 +626,6 @@ snapshots:
       '@koromix/koffi-win32-arm64': 3.3.7
       '@koromix/koffi-win32-ia32': 3.3.7
       '@koromix/koffi-win32-x64': 3.3.7
-
-  node-addon-api@7.1.1: {}
 
   picomatch@4.0.7: {}
 

@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A92, A71: `@soksak/plugin-api` and `@soksak/window-check` come from the release files of core v0.0.61, the core release that the `engines.soksak` range `^0.0.61` names.
 - A72, A78: `make check-app` runs the mygo application, the one in the sok bundle beside SOK, through SOKSAK_APP=mygo and SOKSAK_BINARY_MYGO, because the window checks open each application that these variables name and fail without them.
 - A90: The check-app install fixture serves the GitHub releases API of its registry build from its own release files through `@soksak/kit/github-stub`, and runs the build with SOK_GITHUB_API set to that server, so the build reads no network.
 - A91: The document findings of the agents repository against the kit are fixed: the term reads `settings tab`, the core spec links name core on GitHub, and two changelog anchors name existing headings.

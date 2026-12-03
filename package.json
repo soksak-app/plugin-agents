@@ -33,8 +33,8 @@
     "@lobehub/icons-static-svg": "1.105.0",
     "@pierre/trees": "1.0.0-beta.4",
     "@soksak/kit": "https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz",
-    "@soksak/window-check": "https://github.com/soksak-app/core/releases/download/v0.0.60/soksak-window-check-0.0.60.tgz",
-    "@soksak/plugin-api": "git+https://github.com/soksak-app/core.git#a70074424f72589dc574f9fc65bb343e8db1c489&path:/packages/plugin-api",
+    "@soksak/window-check": "https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz",
+    "@soksak/plugin-api": "https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz",
     "esbuild": "0.28.2"
   }
 }
