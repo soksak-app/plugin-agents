@@ -1,9 +1,9 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
-- [~] A107 — P0, A106 다음: A106을 0.0.15로 릴리즈한다.
+- [o] A107 — P0, A106 다음: A106을 0.0.15로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.15를 게시했고 registry가 그 버전을 나열한다(registry G175).
   - [o] A107-1 — 버전 0.0.15를 선언해 릴리즈 실행이 A106을 게시하게 한다.
-  - [ ] A107-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.
+  - [o] A107-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다. 결과: 릴리즈 실행이 soksak-plugin-agents-0.0.15.tgz와 함께 성공했고, 게시된 인덱스가 0.0.15를 나열한다.
 - [o] A106 — P2, A99와 A98 다음: 지난 세션에 codex 홈의 thread도 나온다([지난 세션](spec/sessions.ko.md#지난-세션)). 입력: `agents.session.history`가 종류 `codex`를 거부했고, 지난 세션 그룹은 claude 세션만 보였다. 기대: `session codex-history <home> <before>`는 rollout을 새로운 순서로, 서브에이전트 thread 없이, thread 이름을 제목으로 나열하고, 그룹은 두 종류의 가장 새로운 세션을 합친다. Red: 종류 `codex`가 거부됐다. 검증: `test/mock/timelines/codex.jsonl` 재생에서 `test/history.test.mjs`의 codex 사례, `test/session-program.test.mjs`, `test/manifest-shape.test.mjs`가 통과한다.
 - [o] A105 — P0, A94~A104 다음: A94~A104를 0.0.14로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.14를 게시했고 registry가 그 버전을 나열한다(registry G173).
   - [o] A105-1 — 버전 0.0.14를 선언해 릴리즈 실행이 A94~A104를 게시하게 한다.
