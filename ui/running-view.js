@@ -17,7 +17,7 @@ import { answerSession, interruptSession, readSession, resumeSession, sessionCho
 import { terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { HISTORY_KINDS, historyGroup, pastSessions, resumeParams } from "./sessions/history.js";
-import { sessionNotice } from "./sessions/notices.js";
+import { createSessionNotices } from "./sessions/notices.js";
 import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
 const SELECT = "agents.running.select";
@@ -176,6 +176,7 @@ function refreshHistory() {
 }
 
 const listeners = new Set();
+const notices = createSessionNotices(callCore, (error) => reportError("agents.running", `notice: ${error?.message ?? error}`));
 const tracker = createSessionTracker({
   run: runSession,
   homes,
@@ -183,8 +184,10 @@ const tracker = createSessionTracker({
   // A session of a hidden tab that waits for the person or ended its turn gives its card a notice, also as a system notification
   // (docs/spec/sessions.md#notices).
   notify: (notice) => {
-    callCore("core.notices.add", sessionNotice(notice)).catch((error) => reportError("agents.running", `notice: ${error?.message ?? error}`));
+    notices.add(notice);
   },
+  // The waiting notice of a session closes when its wait ends (docs/spec/sessions.md#notices).
+  answered: (end) => notices.answered(end),
   changed: () => {
     render();
     refreshHistory();

@@ -20,3 +20,37 @@ export function sessionNotice({ tab, card, kind: agent, reason, title }) {
     action: { label: "탭 보기", command: "agents.running.select", params: { tab } },
   };
 }
+
+/**
+ * The notices of the sessions of a section: add(notice) gives the card the notice of the tracker with core.notices.add, and answered({tab})
+ * closes the waiting notice of the tab with core.notices.close when its wait ends, so the card and the toast no longer ask for an answer
+ * that the person gave. A notice that is no longer shown, such as one that the person closed, needs no close. report receives the other
+ * errors.
+ */
+export function createSessionNotices(call, report) {
+  const waiting = new Map();
+  return {
+    add(notice) {
+      const sent = call("core.notices.add", sessionNotice(notice))
+        .then((reply) => (typeof reply === "string" ? reply : reply?.id ?? null))
+        .catch((error) => {
+          report(error);
+          return null;
+        });
+      if (notice.reason === "waiting") waiting.set(notice.tab, sent);
+      return sent;
+    },
+    async answered({ tab }) {
+      const sent = waiting.get(tab);
+      if (sent === undefined) return;
+      waiting.delete(tab);
+      const id = await sent;
+      if (typeof id !== "string") return;
+      try {
+        await call("core.notices.close", { id });
+      } catch (error) {
+        if (!/is not shown/u.test(error?.message ?? "")) report(error);
+      }
+    },
+  };
+}

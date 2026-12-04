@@ -68,7 +68,9 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
   let changes = 0;
   // The notices that the tracker gives, as the section adds them with core.notices.add.
   const notices = [];
-  const tracker = createSessionTracker({ run, homes: async () => [replay.home], changed: () => { changes += 1; }, notify: (notice) => notices.push(notice) });
+  // The ends of the waits that the tracker reports, as the section closes their notices with core.notices.close.
+  const answered = [];
+  const tracker = createSessionTracker({ run, homes: async () => [replay.home], changed: () => { changes += 1; }, notify: (notice) => notices.push(notice), answered: (end) => answered.push(end) });
   // The entries that a watch reports: a change of the entry of a process, or of the session file of the followed session or of one of its
   // subagents. A file of a session that its process left, such as the session before a clear, is not followed any more.
   const reported = (entry) => {
@@ -128,6 +130,7 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
     tracker,
     runs,
     notices,
+    answered,
     get changes() {
       return changes;
     },

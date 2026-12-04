@@ -96,7 +96,7 @@ tracker는 세션 파일을 읽을 때마다 `session relay`로 마지막 읽기
 
 ## 알림
 
-따라가는 탭이 카드에서 보이는 탭이 아닐 때 그 program state가 `blocked`가 되거나 `working`에서 `blocked`가 아닌 상태로 바뀌면, 섹션은 `core.notices.add {card, kind, title, text, system: true, action}`으로 탭의 카드에 알림을 준다. 사람을 기다리는 세션은 텍스트 `응답이 필요해요.`의 `warning`, 끝난 턴은 `턴을 마쳤어요.`의 `info`다. 제목은 120자로 자른 세션 제목이고, 없으면 종류다. 동작 `탭 보기`는 `agents.running.select {tab}`을 돌린다. `system`이 있으므로 호스트는 알림을 시스템 알림으로도 올린다. 보이는 탭은 알리지 않으며, 알림은 섹션이 아니라 에이전트 탭의 카드에 속한다.
+따라가는 탭이 카드에서 보이는 탭이 아닐 때 그 program state가 `blocked`가 되거나 `working`에서 `blocked`가 아닌 상태로 바뀌면, 섹션은 `core.notices.add {card, kind, title, text, system: true, action}`으로 탭의 카드에 알림을 준다. 사람을 기다리는 세션은 텍스트 `응답이 필요해요.`의 `warning`, 끝난 턴은 `턴을 마쳤어요.`의 `info`다. 제목은 120자로 자른 세션 제목이고, 없으면 종류다. 동작 `탭 보기`는 `agents.running.select {tab}`을 돌린다. `system`이 있으므로 호스트는 알림을 시스템 알림으로도 올린다. 보이는 탭은 알리지 않으며, 알림은 섹션이 아니라 에이전트 탭의 카드에 속한다. 사람이 탭에서나 `agents.session.answer`로 답해 탭의 program state가 `blocked`를 벗어나면, 섹션은 `core.notices.add`가 돌려준 `id`로 `core.notices.close {id}`를 불러 탭의 기다림 알림을 닫는다. 그래서 카드와 토스트가 더는 답을 청하지 않는다. 알림 센터의 항목은 남고, 사람이 이미 닫은 것처럼 더는 보이지 않는 알림은 그대로 둔다.
 
 ## 행
 

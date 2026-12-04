@@ -28,7 +28,7 @@ const lines = (stdout) => stdout.split("\n").filter((line) => line !== "");
  * person's first; roots(kind) resolves to the folders that session watch follows for the kind, each a home or a folder of homes; changed()
  * is called after each change of a session.
  */
-export function createSessionTracker({ run, homes, roots = homes, changed, notify = () => {} }) {
+export function createSessionTracker({ run, homes, roots = homes, changed, notify = () => {}, answered = () => {} }) {
   // By tab: {tab, pid, app, located, file, offset, reader, state, program, unread, shown, busy, again, error}.
   const tabs = new Map();
 
@@ -157,6 +157,10 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
         if (!shown && (blocked || (ended && program.state !== "blocked"))) {
           const reason = blocked ? "waiting" : "turn";
           Promise.resolve().then(() => notify({ tab: tab.tab, card: card.id, kind: ADAPTERS[entry.app].kind, reason, title: row(tab.tab)?.title ?? null })).catch(() => {});
+        }
+        // The wait of the session ends when the person answered it, in the tab or through a command, so its notice is withdrawn.
+        if (entry.program.state === "blocked" && program.state !== "blocked") {
+          Promise.resolve().then(() => answered({ tab: tab.tab, card: card.id })).catch(() => {});
         }
         if (shown) entry.unread = false;
         const moved = entry.program.state !== program.state;
