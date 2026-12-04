@@ -6,8 +6,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { answerSession, interruptSession, sessionChoices, submitSession } from "../ui/sessions/commands.js";
+import { screenCells, screenRowsReply } from "./mock/terminal-rows.mjs";
 
 const ROWS = JSON.parse(readFileSync(new URL("./mock/screens/codex-approval.json", import.meta.url), "utf8"));
+// The cells of the screen, whose text the terminal gives by its rule (test/mock/terminal-rows.mjs).
+const CELLS = await screenCells(ROWS);
 const grid = {
   cards: [{ id: "c", tabs: [
     { tab: "own", plugin: "terminal", params: { session: "o1" } },
@@ -25,7 +28,7 @@ function terminal() {
     plugin: "terminal",
     command: async (name, params, surface) => {
       runs.push([name, params, surface]);
-      if (name === "terminal.screen.rows") return { screen: params.screen, from: params.from, count: params.count, rows: [], text: ROWS.slice(params.from - 30, params.from - 30 + params.count) };
+      if (name === "terminal.screen.rows") return screenRowsReply(CELLS, params, 30);
       return null;
     },
     session: async (surface) => ({ cols: 120, rows: 40, scrollback: { offset: 0, history: 25, dropped: 5 }, alternate: { active: false, history: 0, dropped: 0 }, surface }),

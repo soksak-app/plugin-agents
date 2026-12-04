@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { clearSession, inputLine } from "../ui/sessions/commands.js";
+import { screenCells, screenRowsReply } from "./mock/terminal-rows.mjs";
 
 const screen = (name) => JSON.parse(readFileSync(new URL(`./mock/screens/${name}.json`, import.meta.url), "utf8"));
 const ERASE = "\u0015";
@@ -78,14 +79,14 @@ test("clearSession erases a line typed into codex, whose composer then shows its
 });
 
 test("clearSession reads and types through the terminal plugin for a tab without an owned session", async () => {
-  const screens = [screen("codex-input-typed"), screen("codex-input-erased"), screen("codex-input-erased")];
+  const screens = await Promise.all(["codex-input-typed", "codex-input-erased", "codex-input-erased"].map((name) => screenCells(screen(name))));
   let at = 0;
   const runs = [];
   const io = {
     plugin: "terminal",
     command: async (name, params, surface) => {
       runs.push([name, surface]);
-      if (name === "terminal.screen.rows") return { text: screens[at] };
+      if (name === "terminal.screen.rows") return screenRowsReply(screens[at], params, 0);
       if (name === "terminal.input" && params.bytes === ERASE) at = Math.min(at + 1, screens.length - 1);
       return null;
     },

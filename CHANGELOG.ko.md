@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A119: 터미널 탭의 테스트는 `<plugin>.screen.rows`를 기록한 화면의 셀과, 빈 셀은 공백으로 두고 넓은 글자 뒤 셀은 빼는 터미널 규칙의 글로 답하며, `choices`와 `clear`가 그 행을 읽는다.
 - A118: 터미널 탭의 세션을 자기 탭에 보여 주는 페이지는 자기 탭이 보일 때와 보이는 동안 행이 미확인이 될 때 터미널 탭으로 `agents.session.seen {tab}`을 실행한다.
 - A117: 트리의 행은 이름을 모든 공백과 함께 보여 주므로, 제목이 `Return PONG`인 세션의 행이 더는 `ReturnPONG`으로 읽히지 않는다.
 - A116: 서비스 `ui/service.html`이 사이드바가 어떤 섹션을 보여 주든 모든 창에서 세션 명령, `agents.session.list`, `agents.session.status`, `agents.groups`, group과 정의의 명령을 제공한다. 재개한 세션과 혼 세션은 서비스가 소유하고 창의 크기로 열린다. plugin은 core 0.0.72를 요구한다.

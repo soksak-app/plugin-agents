@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A119: The tests of a terminal tab answer `<plugin>.screen.rows` with the cells of the recorded screens and their text by the rule of the terminal, a blank cell as a space and no cell after a wide character, and `choices` and `clear` read them.
 - A118: A page that shows the session of a terminal tab in a tab of its own runs `agents.session.seen {tab}` with the terminal tab when its tab is shown and when the row becomes unread while it stays shown.
 - A117: A row of the trees shows its name with every space, so the row of a session titled `Return PONG` no longer reads `ReturnPONG`.
 - A116: The service `ui/service.html` serves the session commands, `agents.session.list`, `agents.session.status`, `agents.groups` and the commands of the groups and definitions in every window, whatever sections the sidebars show; it owns the resumed and the soul sessions, which open with the size of the window. The plugin requires core 0.0.72.
