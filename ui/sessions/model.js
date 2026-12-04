@@ -36,6 +36,7 @@ export function emptyState(agent, session) {
     firstPrompt: null,
     lastPrompt: null,
     lastAnswer: null,
+    lastMessage: null,
     recap: null,
     lastTime: null,
     unknown: {},
@@ -73,6 +74,14 @@ const HANDLERS = {
     state.lastPrompt = event.text;
     if (state.turn === null) state.turn = { start: event.time, prompt: event.id };
   },
+  message(state, event) {
+    push(state, {
+      kind: "message", id: event.id, time: event.time, direction: event.direction, channel: event.channel, from: event.from ?? null,
+      name: event.name ?? null, text: event.text, answers: event.answers ?? null,
+    });
+    state.lastMessage = { name: event.name ?? event.from ?? null, text: event.text, time: event.time };
+    if (state.turn === null) state.turn = { start: event.time, prompt: event.id };
+  },
   assistant(state, event) {
     push(state, { kind: event.block, id: event.id, time: event.time, text: event.text, durationMs: event.durationMs ?? null, model: event.model ?? null });
     if (event.block === "text" && event.text.trim() !== "") state.lastAnswer = event.text;
@@ -84,6 +93,7 @@ const HANDLERS = {
       kind: event.kind,
       input: event.input,
       parent: event.parent ?? null,
+      message: event.message ?? null,
       state: "running",
       start: event.time,
       end: null,

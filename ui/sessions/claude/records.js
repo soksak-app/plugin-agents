@@ -64,9 +64,84 @@ function notification(text, time) {
 }
 
 // The events of the text of a user record: a prompt of the person, a command, the output of a command, or a notification.
+// The attribute of an opening tag.
+const ATTRIBUTE = (tag, name) => {
+  const found = new RegExp(`\\s${name}="([^"]*)"`).exec(tag);
+  return found === null ? null : found[1];
+};
+
+const SOKSAK_MESSAGE = /^\[soksak message from (.*) \((\/[^()]*)\): [^\]]*\]\s*/u;
+const SOKSAK_REPORT = /\s*\(When done, report the result with sok message send --reply \S+ --answers (\S+) "<report>"\)\s*$/u;
+
+/**
+ * The events of a text that another session or the application gave the session, or null for a text of the person: a message of another
+ * Claude session (cross-session-message), a message of an agent of soksak ([soksak message from <title> (<folder>): …]), a request of the
+ * application ([soksak request]) and a notice of the delivery of a message that the session sent.
+ */
+export function messageEvents(text, id, time, origin = null) {
+  const trimmed = text.trimStart();
+  if (origin?.kind === "peer" && typeof origin.body === "string") {
+    return [{ type: "message", id, time, direction: "in", channel: "session", from: origin.from ?? null, name: origin.name ?? null, text: origin.body }];
+  }
+  const cross = /<cross-session-message\b([^>]*)>([\s\S]*?)<\/cross-session-message>/u.exec(text);
+  if (cross !== null) {
+    return [{ type: "message", id, time, direction: "in", channel: "session", from: ATTRIBUTE(cross[1], "from"), name: ATTRIBUTE(cross[1], "from-name"), text: cross[2].trim() }];
+  }
+  const soksak = SOKSAK_MESSAGE.exec(trimmed);
+  if (soksak !== null) {
+    const body = trimmed.slice(soksak[0].length);
+    const report = SOKSAK_REPORT.exec(body);
+    return [{
+      type: "message", id, time, direction: "in", channel: "soksak", from: soksak[2], name: soksak[1],
+      text: report === null ? body.trim() : body.slice(0, report.index).trim(), answers: report === null ? null : report[1],
+    }];
+  }
+  if (trimmed.startsWith("[soksak request]")) {
+    return [{ type: "system", subtype: "request", time, text: trimmed.slice("[soksak request]".length).trim() }];
+  }
+  if (trimmed.startsWith("[Cross-session delivery notice]")) {
+    const recipient = /recipient: ([^;)]+)/u.exec(trimmed);
+    const held = /was held|NOT delivered/u.test(trimmed);
+    return [{ type: "system", subtype: "delivery", time, text: trimmed.slice("[Cross-session delivery notice]".length).trim(), data: { to: recipient?.[1] ?? null, delivered: !held } }];
+  }
+  return null;
+}
+
+// The words of a shell command line, with its quotes removed; null for a line that the split does not read.
+function shellWords(line) {
+  const words = [];
+  const pattern = /'([^']*)'|"((?:[^"\\]|\\.)*)"|(\S+)/gu;
+  for (const found of line.matchAll(pattern)) {
+    if (found[1] !== undefined) words.push(found[1]);
+    else if (found[2] !== undefined) words.push(found[2].replace(/\\(.)/gu, "$1"));
+    else words.push(found[3]);
+  }
+  return words;
+}
+
+/** The message that a shell command sends with sok message send: {channel, to, text, reply, answers}, or null. */
+export function sokMessage(command) {
+  if (typeof command !== "string") return null;
+  const line = command.split(/\n|&&|;/u).map((part) => part.trim()).find((part) => /^sok\s+message\s+send\b/u.test(part));
+  if (line === undefined) return null;
+  const words = shellWords(line).slice(3);
+  let reply = false;
+  let answers = null;
+  const rest = [];
+  for (let index = 0; index < words.length; index += 1) {
+    if (words[index] === "--reply") reply = true;
+    else if (words[index] === "--answers") answers = words[++index] ?? null;
+    else rest.push(words[index]);
+  }
+  if (rest.length < 2) return null;
+  return { channel: "soksak", to: rest[0], text: rest.slice(1).join(" "), reply, answers };
+}
+
 function userText(record, text) {
   const time = record.timestamp;
   if (text.includes("<task-notification>")) return notification(text, time);
+  const message = messageEvents(text, record.uuid, time, record.origin);
+  if (message !== null) return message;
   const command = TAG("command-name", text);
   if (command !== null) return [{ type: "user", id: record.uuid, time, text: `${command} ${TAG("command-args", text) ?? ""}`.trim(), command }];
   const output = TAG("local-command-stdout", text) ?? TAG("local-command-stderr", text);
@@ -167,7 +242,7 @@ function attachmentEvents(record) {
       return [{ type: "task", id: value.taskId, taskKind: value.taskType === "local_agent" ? "agent" : value.taskType === "local_bash" ? "bash" : "other", description: value.description ?? null, state: taskState(value.status), time, output: value.outputFilePath ?? null }];
     case "queued_command":
       if (value.commandMode === "task-notification") return notification(value.prompt ?? "", time);
-      return [{ type: "user", id: record.uuid, time, text: value.prompt ?? "", queued: true }];
+      return messageEvents(value.prompt ?? "", record.uuid, time, value.origin) ?? [{ type: "user", id: record.uuid, time, text: value.prompt ?? "", queued: true }];
     case "plan_mode":
       return [{ type: "system", subtype: "plan-mode", time, data: { plan: value.planFilePath ?? null } }];
     case "plan_mode_exit":
@@ -228,7 +303,12 @@ function assistantEvents(record, calls) {
     else if (block.type === "thinking") events.push({ type: "assistant", block: "thinking", id, time, text: block.thinking ?? "", durationMs: record.thinkingDurationMs ?? null });
     else if (block.type === "tool_use") {
       calls.set(block.id, block.name);
-      events.push({ type: "tool.call", id: block.id, name: block.name, kind: toolKind(block.name), input: block.input ?? {}, time });
+      const input = block.input ?? {};
+      // A message that the session sends: SendMessage to another session, or sok message send in a shell command.
+      const sent = block.name === "SendMessage"
+        ? { channel: "session", to: input.to ?? null, text: input.message ?? "", summary: input.summary ?? null }
+        : block.name === "Bash" ? sokMessage(input.command) : null;
+      events.push({ type: "tool.call", id: block.id, name: block.name, kind: sent === null ? toolKind(block.name) : "message", input, time, ...(sent === null ? {} : { message: sent }) });
     }
   }
   const context = contextOf(message.usage);

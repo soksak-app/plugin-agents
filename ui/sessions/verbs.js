@@ -28,6 +28,8 @@ export function objectOf(tool) {
       return tool.name.split("__")[1] ?? null;
     case "skill":
       return short(input.skill ?? input.name);
+    case "message":
+      return short(tool.message?.summary ?? tool.message?.to ?? input.to);
     default:
       return null;
   }
