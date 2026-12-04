@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A114: `agents.session.clear {tab}` clears the input line of the agent CLI of the tab with Ctrl+U and returns the removed text, so a line submitted after an interrupt is not appended to the prompt that claude puts back.
 - A113: Version 0.0.16 is released.
 - A96-1: `agents.session.submit`, `choices`, `answer` and `interrupt` write to a tab of the terminal plugin of `terminalPlugin` that shows no owned session, through `<plugin>.submit`, `<plugin>.input` and `<plugin>.screen.rows` on the surface of the tab; the plugin requires core 0.0.69.
 - A112: The notice `응답이 필요해요.` of a hidden session closes with `core.notices.close` when its wait ends.

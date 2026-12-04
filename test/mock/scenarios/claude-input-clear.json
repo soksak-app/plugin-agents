@@ -1,0 +1,76 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Run the shell command `sleep 30` with the Bash tool, wait for it to finish, and then reply with the single word done and nothing more at all."
+    },
+    {
+      "type": "sleep",
+      "ms": 1200
+    },
+    {
+      "type": "keys",
+      "keys": "\u001b"
+    },
+    {
+      "type": "sleep",
+      "ms": 5000
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 2500
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 2500
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 2500
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    },
+    {
+      "type": "keys",
+      "keys": "zz"
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    }
+  ]
+}

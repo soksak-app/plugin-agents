@@ -1,6 +1,7 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
+- [o] A114 — P1, A104와 A96-1 다음: `agents.session.clear {tab}`은 탭의 에이전트 CLI 입력 줄을 비운다([명령](spec/sessions.ko.md#명령)). 입력: 페이지가 턴을 중단해 중단된 프롬프트가 입력 줄에 되돌아온 claude 탭, 줄을 입력한 codex 탭과 입력 칸이 빈 codex 탭. 기대: 명령은 화면에서 종류의 입력 줄을 읽고 빌 때까지 Ctrl+U를 친 뒤 지운 프롬프트와 함께 `{cleared: true, text}`를 돌려준다. 빈 줄에는 키를 치지 않고, Ctrl+U로 바뀌지 않는 자리 표시 글은 빈 줄로 읽으며, 다른 쓰기 명령처럼, 그리고 알려진 종류의 에이전트 CLI가 없는 탭, 목록을 보이는 화면, 남는 줄에서 거절한다. Red: 줄을 비우는 명령이 없어 중단 뒤 제출한 줄이 되돌아온 프롬프트 뒤에 붙었고, `clearSession`과 `inputLine`이 없어 `test/sessions-clear.test.mjs`가 실패했다. Verified: `test/sessions-clear.test.mjs`가 claude와 codex의 녹화 화면을 각 Ctrl+U 앞뒤로 녹화 순서대로 재생해 통과한다. 녹화에서 claude는 Ctrl+U마다 줄의 한 행을, codex는 줄 전체를 지웠다.
 - [o] A113 — P0, A108~A112와 A96-1 다음: A108~A112와 A96-1을 0.0.16으로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.16을 게시했고 registry가 그 버전을 나열한다(registry G178).
   - [o] A113-1 — 버전 0.0.16을 선언해 릴리즈 실행이 A108~A112와 A96-1을 게시하게 한다.
   - [o] A113-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다. 결과: 릴리즈 실행이 실행 비트를 가진 `bin/session.mjs`를 담은 soksak-plugin-agents-0.0.16.tgz와 함께 성공했고, 게시된 인덱스가 0.0.16을 나열한다.

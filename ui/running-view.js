@@ -13,7 +13,7 @@ import { createTreeView } from "./tree-view.js";
 import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { decorateTree, rowDetail, sessionStatus } from "./sessions/rows.js";
 import { createSessionTracker } from "./sessions/tracker.js";
-import { answerSession, interruptSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
+import { answerSession, clearSession, interruptSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
 import { terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { HISTORY_KINDS, historyGroup, pastSessions, resumeParams } from "./sessions/history.js";
@@ -239,6 +239,7 @@ const sessionCommands = {
   "agents.session.choices": async (params) => sessionChoices(callCore, grid, params, await terminalWrites()),
   "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
   "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites()),
   "agents.session.resume": async (params) => resumeSession(callCore, {
     ...params,
     defaultHome: (await homes(params.kind))[0] ?? null,

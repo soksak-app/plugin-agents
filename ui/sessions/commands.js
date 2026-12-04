@@ -222,6 +222,99 @@ export async function interruptSession(call, grid, { tab }, terminal = null) {
   return { tab };
 }
 
+// The kind of agent CLI of the app that the terminal reports for the program of a tab: Claude Code reports claude-code.
+const INPUT_KINDS = { "claude-code": "claude", claude: "claude", codex: "codex" };
+
+/** The kind of agent CLI that the tab of grid runs, from the app of its program; refused for a tab that runs no CLI of a known kind. */
+function tabKind(grid, tab) {
+  for (const card of grid?.cards ?? []) {
+    for (const entry of card.tabs ?? []) {
+      if (entry.tab !== tab) continue;
+      const kind = INPUT_KINDS[entry.program?.app];
+      if (kind === undefined) throw new Error(`tab ${tab} runs no agent CLI of a known kind`);
+      return kind;
+    }
+  }
+  throw new Error(`tab ${tab} is not in the window`);
+}
+
+// A rule of the input box of claude: a row of box lines from the first column.
+const RULE = /^─{20,}\s*$/u;
+// The prompt mark of the input line of each kind.
+const PROMPT = { claude: /^❯(?:\s|$)/u, codex: /^›(?:\s|$)/u };
+
+/**
+ * The input line of the agent CLI of kind on the screen rows: {text, rows}, or null when the screen shows none. claude draws its input line
+ * between the last two rules of the screen, from a row that starts with ❯; codex draws its composer at the row nearest the bottom that
+ * starts with ›, above the rows of its status, because the prompts of its history start with the same mark. The rows below the first row
+ * that start with two spaces belong to the line; text joins the rows of the line without their marks and indents with a space, and rows is
+ * the number of rows of the line. A placeholder that a CLI draws on an empty line, such as `Try "…"`, reads as its text.
+ */
+export function inputLine(rows, kind) {
+  const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
+  let first;
+  let end;
+  if (kind === "claude") {
+    const rules = trimmed.flatMap((row, index) => (RULE.test(row) ? [index] : []));
+    if (rules.length < 2) return null;
+    [first, end] = [rules.at(-2) + 1, rules.at(-1)];
+    if (first >= end || !PROMPT.claude.test(trimmed[first])) return null;
+  } else if (kind === "codex") {
+    first = trimmed.findLastIndex((row) => PROMPT.codex.test(row));
+    if (first < 0) return null;
+    end = first + 1;
+    while (end < trimmed.length && /^ {2}\S/u.test(trimmed[end])) end += 1;
+  } else {
+    return null;
+  }
+  const parts = trimmed.slice(first, end).map((row, index) => (index === 0 ? row.replace(PROMPT[kind], "") : row).trim());
+  return { text: parts.filter((part) => part !== "").join(" "), rows: end - first };
+}
+
+// The key that erases the input line of claude and codex, as the person presses Ctrl+U: claude erases one row of the line with each press,
+// codex the whole line. Escape is not used, because on an empty line it can open another screen of the CLI.
+const ERASE = "\u0015";
+// How often and how long clear reads the screen again after a key, until the line changes.
+const ERASE_READS = 20;
+const ERASE_PAUSE = 50;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Clears the input line of the agent CLI of the tab, such as the prompt that claude puts back into it after an interrupt, so that the next
+ * submitted line is not appended to it. It reads the screen as choices does, refuses a screen that shows a list or no input line of the
+ * kind, and types nothing into an empty line. Else it types the erase key and reads the screen again until the line changes, as long as
+ * the line is not empty, at most once more than the rows of the line; a line that the key leaves as it is is the placeholder of an empty
+ * line. Returns {cleared, text}: cleared tells that it removed text, and text is the removed text, else "". A line that still reads text
+ * after the keys is refused. pause waits between the reads.
+ */
+export async function clearSession(call, grid, { tab }, terminal = null, { pause = sleep } = {}) {
+  const target = writeTarget(grid, tab, terminal);
+  const kind = tabKind(grid, tab);
+  const read = async () => {
+    const { rows, width } = await screenRows(call, target, terminal);
+    if (screenChoices(rows, { width }).length > 0) throw new Error(`the session of tab ${tab} shows a list, not its input line`);
+    const line = inputLine(rows, kind);
+    if (line === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
+    return line;
+  };
+  const start = await read();
+  if (start.text === "") return { cleared: false, text: "" };
+  let line = start;
+  let unchanged = false;
+  for (let erase = 0; erase <= start.rows && line.text !== "" && !unchanged; erase += 1) {
+    const before = line.text;
+    await typeInto(call, target, terminal, ERASE);
+    for (let reads = 0; reads < ERASE_READS && line.text === before; reads += 1) {
+      await pause(ERASE_PAUSE);
+      line = await read();
+    }
+    unchanged = line.text === before;
+  }
+  if (line.text !== "" && !unchanged) throw new Error(`the input line of tab ${tab} still reads ${JSON.stringify(line.text)} after the erase keys`);
+  if (unchanged && line.text === start.text) return { cleared: false, text: "" };
+  return { cleared: true, text: start.text };
+}
+
 // The resume arguments of each kind. Codex runs without its daemon, so the resumed process holds its own thread and its commands run in the
 // terminal session (docs/spec/sessions.md#codex).
 const RESUME = {

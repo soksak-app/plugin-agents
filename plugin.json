@@ -190,6 +190,12 @@
         "result": { "type": "object" }
       },
       {
+        "name": "agents.session.clear",
+        "description": "Clears the input line of the agent CLI of the tab, such as the prompt that claude puts back into it after an interrupt: reads the screen as agents.session.choices does, finds the input line of the kind of the tab (claude or codex), and when it is not empty types Ctrl+U until the line reads empty, then reads it again. A line that Ctrl+U leaves as it is is the placeholder of an empty line. Refuses a tab like the other write commands, a tab that runs no agent CLI of a known kind, a screen that shows a list or no input line, and a line that still reads text. Returns {cleared, text} with the removed text.",
+        "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
+        "result": { "type": "object" }
+      },
+      {
         "name": "agents.session.resume",
         "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.",
         "params": { "type": "object", "properties": { "kind": { "type": "string" }, "session": { "type": "string" }, "cwd": { "type": "string" }, "home": { "type": "string" } }, "required": ["kind", "session", "cwd", "home"] },
