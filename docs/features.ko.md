@@ -1,9 +1,9 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
-- [~] A121 — P0, A116~A120 다음: A116~A120을 0.0.18로 릴리즈한다.
+- [o] A121 — P0, A116~A120 다음: A116~A120을 0.0.18로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.18을 게시했고 registry가 그 버전을 나열한다(registry G186).
   - [o] A121-1 — 버전 0.0.18을 선언해 릴리즈 실행이 A116~A120을 게시하게 한다.
-  - [ ] A121-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.
+  - [o] A121-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.
 - [o] A120 — P0, A116과 core F1833 다음: `agents.session.resume`은 재개한 세션을 소유하는 터미널 plugin의 탭을 연다([명령](spec/sessions.ko.md#명령), [소유 세션](spec/service.ko.md#소유-세션)). 입력: 그룹 `지난 세션`에서나 다른 plugin이 재개한 지난 claude나 codex 세션. 기대: 서비스는 `core.layout.open {card: "current", plugin, params: {program, args, directory}}`를 카테고리 `terminal`의 매개변수로, 그 종류의 재개 인자와 `cwd`로 실행하고, 계정의 홈일 때만 `/usr/bin/env CLAUDE_CONFIG_DIR=<home>`이나 `CODEX_HOME=<home>`을 거치며, `{card, tab}`을 돌려준다. 소유 세션을 열지 않으므로 서비스의 소유 세션을 끝내는 서비스 재시작에도 재개한 세션은 계속 돌고, 탭을 닫으면 끝난다. Red: 서비스가 `core.session.open`으로 자기 소유 세션을 열고 `{session}`을 돌려줬다. `core.session.open`이 실행되고 답에 탭이 없어서 `test/service.test.mjs`와 `test/sessions-commands.test.mjs`가 실패했다. 확인: 두 테스트가 통과한다.
 - [o] A119 — P1, A96-1과 A114 다음: 터미널 plugin 탭의 행은 `core.session.read`의 행과 같은 모양이다([명령](spec/sessions.ko.md#명령)). 입력: `<plugin>.screen.rows`가 셀 행과 그 글을 주는, 소유 세션이 없는 터미널 탭에 대한 `agents.session.choices`와 `agents.session.clear`. 기대: 행의 글은 글자가 없는 셀을 공백으로 주고, 넓은 글자 뒤의 너비 0 셀은 더하지 않으며, 마지막 글자에서 끝난다. 기록한 화면은 그 모양의 행이고, claude와 codex의 선택지와 입력 줄 비우기는 소유 세션의 행처럼 그 행을 읽는다. Red: 터미널 탭의 테스트는 기록한 행을 셀 없이 글로만 답했으므로, 행이 터미널이 주는 모양이라는 것을 보이지 못했다. Verified: `test/terminal-rows.test.mjs`가 headless 터미널에서 기록한 화면마다 셀을 만들고 그 규칙으로 글을 주어, 기록한 행이 모두 그 글과 같고 그 행에서 선택지와 비우기가 통과함을 확인한다. `test/sessions-terminal.test.mjs`와 `test/sessions-clear.test.mjs`도 같은 셀로 답한다.
 - [o] A118 — P1, A116 다음: 터미널 탭의 세션을 보여 주는 다른 plugin의 페이지는 `agents.session.seen {tab}`으로 그 세션을 확인한 것으로 표시한다([추적](spec/sessions.ko.md#추적)). 입력: 다른 plugin의 탭이 세션을 보여 주어 카드에서 보이는 탭이 아닌 동안 턴이 끝난 claude 탭. 기대: 그 페이지가 터미널 탭으로 `agents.session.seen {tab}`을 실행할 때까지 행은 미확인이고, 그 뒤 쉼이 된다. 서비스가 따라가지 않는 탭은 거부한다. 명령은 이미 있었다. 이제 서비스가 모든 창에서 제공하고, spec은 그 명령을 실행하는 페이지와 때를 정한다. Red: 실행 중인 에이전트 섹션만 명령을 제공했으므로, 그 섹션이 없는 창은 `owner agents has not registered command agents.session.seen`으로 거부했다. Verified: `test/session-seen.test.mjs`가 test host에서 서비스를 실행하고 통과한다.
