@@ -23,6 +23,9 @@ importers:
       '@soksak/window-check':
         specifier: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz
         version: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz
+      '@xterm/headless':
+        specifier: 5.5.0
+        version: 5.5.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -318,6 +321,9 @@ packages:
       - '@soksak/plugin-api'
       - '@parcel/watcher'
 
+  '@xterm/headless@5.5.0':
+    resolution: {integrity: sha512-5xXB7kdQlFBP82ViMJTwwEc3gKCLGKR/eoxQm4zge7GPBl86tCdI0IdPJjoKd8mUSFXz5V7i/25sfsEkP4j46g==}
+
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
 
@@ -551,6 +557,8 @@ snapshots:
       is-glob: 4.0.3
       koffi: 3.3.7
       picomatch: 4.0.7
+
+  '@xterm/headless@5.5.0': {}
 
   ajv@8.20.0:
     dependencies:

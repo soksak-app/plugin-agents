@@ -1,0 +1,34 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Use the AskUserQuestion tool to ask me which fruit I like, with exactly the options Apple and Banana. Then reply with the fruit in one word."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

@@ -85,19 +85,59 @@ export async function submitSession(call, grid, { tab, text }) {
 // The cursor marks of the selection lists that agent CLIs draw.
 const CURSOR = /^(\s*)[❯›>](\s+)(\S.*)$/u;
 
-/** The choices of the cursor list on the screen rows: {index, text, current}; none when the screen shows no list. */
-export function screenChoices(rows) {
+/**
+ * The choices of the cursor list on the screen rows: {index, text, current}; none when the screen shows no list. The list is the one of the
+ * cursor row nearest the bottom of the screen that has at least two choices, because the rows above it, such as the prompts of the person,
+ * start with the same marks. A choice starts at the text column of the cursor row; a row indented deeper continues the choice above it: it
+ * is a wrap of that choice when its first word did not fit on the row above in width columns, and its text is joined to the choice,
+ * directly after a row that ends with / or -, else with a space; another deeper row, such as a description, is not part of the text. A
+ * row that starts with a number such as `2.` at the text column of a numbered list is a choice. A blank row or a row that starts before the
+ * text column ends the list. width is the number of columns of the screen, by default the
+ * length of its longest row.
+ */
+export function screenChoices(rows, { width } = {}) {
   const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
-  const at = trimmed.findIndex((row) => CURSOR.test(row));
-  if (at === -1) return [];
-  const match = CURSOR.exec(trimmed[at]);
-  const column = match[1].length + 1 + match[2].length;
-  const option = (row) => row !== undefined && row.length > column && /^\s*$/u.test(row.slice(0, column)) && /\S/u.test(row[column]);
-  let first = at;
-  while (option(trimmed[first - 1])) first -= 1;
-  let last = at;
-  while (option(trimmed[last + 1])) last += 1;
-  return trimmed.slice(first, last + 1).map((row, index) => ({ index, text: row.slice(column).trim(), current: first + index === at }));
+  // default: rows of a screen are as long as its columns when the reader keeps their trailing spaces.
+  const columns = width ?? Math.max(0, ...rows.map((row) => row.length));
+  const firstWord = (row) => row.trim().split(/\s/u)[0];
+  const wraps = (above, row) => above.length + 1 + firstWord(row).length > columns;
+  for (let at = trimmed.length - 1; at >= 0; at -= 1) {
+    const match = CURSOR.exec(trimmed[at]);
+    if (match === null) continue;
+    const column = match[1].length + 1 + match[2].length;
+    const blankBefore = (row, end) => /^\s*$/u.test(row.slice(0, end));
+    const inList = (row) => row !== undefined && row.length > column && blankBefore(row, column);
+    let first = at;
+    while (first > 0 && inList(trimmed[first - 1]) && !CURSOR.test(trimmed[first - 1])) first -= 1;
+    let last = at;
+    while (last + 1 < trimmed.length && inList(trimmed[last + 1]) && !CURSOR.test(trimmed[last + 1])) last += 1;
+    // A list whose cursor row is numbered starts a choice at each numbered row of the text column, however long the row above it is.
+    const NUMBERED = /^\d+[.)]\s/u;
+    const numbered = NUMBERED.test(match[3]);
+    const choices = [];
+    // continuing tells whether the deeper rows after the last choice row are wraps of its text.
+    let continuing = true;
+    for (let index = first; index <= last; index += 1) {
+      const row = trimmed[index];
+      const starts = index === at || /\S/u.test(row[column]);
+      const above = index > first ? trimmed[index - 1] : null;
+      const numberedStart = numbered && NUMBERED.test(row.slice(column));
+      if (!numberedStart && above !== null && choices.length > 0 && wraps(above, row) && (continuing || index === at)) {
+        const choice = choices.at(-1);
+        choice.text += /[/-]$/u.test(choice.text) ? row.trim() : ` ${row.trim()}`;
+        if (index === at) choice.current = true;
+        continue;
+      }
+      if (starts) {
+        choices.push({ index: choices.length, text: row.slice(column).trim(), current: index === at });
+        continuing = true;
+      } else {
+        continuing = false;
+      }
+    }
+    if (choices.length >= 2) return choices;
+  }
+  return [];
 }
 
 async function readChoices(call, session) {
