@@ -40,17 +40,6 @@ const STRUCTURAL = new Set([
 // A value of the conversation: the content of a prompt, an answer, a call or a result, kept whole.
 function conversation(record) {
   if (agent === "claude") return record.type === "user" || record.type === "assistant";
-  if (agent === "codex") {
-    const payload = record.payload ?? {};
-    if (record.type === "response_item") {
-      if (payload.type === "message" && payload.role === "user") {
-        const text = JSON.stringify(payload.content ?? "");
-        return !/environment_context|AGENTS\.md|<user_instructions>|<permissions instructions>|<skills_instructions>|<apps_instructions>/u.test(text);
-      }
-      return payload.type !== "message" || payload.role === "assistant";
-    }
-    return record.type === "event_msg" && ["user_message", "agent_message", "agent_reasoning", "exec_command_end", "patch_apply_end", "task_complete"].includes(payload.type);
-  }
   return false;
 }
 
@@ -100,13 +89,129 @@ function promptText(value) {
   return personal(value).replace(/<result>[\s\S]*?<\/result>/gu, (found) => mask(found)).replace(/<summary>[\s\S]*?<\/summary>/gu, (found) => mask(found));
 }
 
-function cleanLine(line) {
+// The records of a Codex rollout. The prompts of the scenario, the calls with their code, commands, patches and paths, and the results of
+// the calls are kept; the words of the model (its answers, its reasoning, the prompts and answers of its subagents, the texts it gives a
+// goal or a plan), the instructions, the environment, the settings, the listings of tools and the account values are masked. A kept text
+// has the letters of Hangul masked, because the model answers in the language of the instructions of the person.
+const CODEX_STRUCTURAL = new Set([
+  "thread_id", "parent_thread_id", "root_turn_id", "phase", "originator", "source", "thread_source", "history_mode", "turn_trigger", "effort",
+  "tool", "sender_thread_id", "receiver_thread_ids", "agent_nickname", "collaboration_mode_kind", "window_id",
+]);
+const hangul = (text) => text.replace(/[ㄱ-ㆎ가-힣]/gu, "가");
+const codexKept = (text) => hangul(personal(text));
+
+function codexScrub(value, key) {
+  if (typeof value === "string") return STRUCTURAL.has(key) || CODEX_STRUCTURAL.has(key) ? personal(value) : mask(personal(value));
+  if (Array.isArray(value)) return value.map((member) => codexScrub(member, key));
+  if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([member, inner]) => [personal(member), codexScrub(inner, member)]));
+  return value;
+}
+
+function codexKeep(value) {
+  if (typeof value === "string") return codexKept(value);
+  if (Array.isArray(value)) return value.map(codexKeep);
+  if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([member, inner]) => [personal(member), codexKeep(inner)]));
+  return value;
+}
+
+// The arguments of the code of a call whose strings the model writes as words: the message and prompt of a subagent, the objective of a
+// goal, the explanation and steps of a plan.
+const PROSE_ARGUMENTS = /\b(message|prompt|objective|explanation|step|description|reason)(\s*:\s*)("(?:[^"\\]|\\.)*")/gu;
+const codeText = (code) => codexKept(code).replace(PROSE_ARGUMENTS, (found, name, colon, literal) => {
+  let text;
+  try {
+    text = JSON.parse(literal);
+  } catch {
+    return `${name}${colon}${mask(literal)}`;
+  }
+  return `${name}${colon}${JSON.stringify(mask(text))}`;
+});
+
+// The calls of the recording by identifier, and whether a call lists the tools of the person, whose result is then masked.
+const codexCalls = new Map();
+
+// The output of a call that lists the tools of the person: its first line, the state of the script, is kept, and the listing is masked.
+function listingOutput(output) {
+  if (!Array.isArray(output)) return codexScrub(output, "output");
+  return output.map((part, index) => (index === 0 && /^Script /u.test(part?.text ?? "") ? codexKeep(part) : codexScrub(part, "output")));
+}
+
+function codexItem(item) {
+  switch (item?.type) {
+    case "UserMessage":
+      return { ...codexScrub({ ...item, content: null }, ""), content: codexKeep(item.content) };
+    case "CommandExecution":
+    case "FileChange":
+    case "McpToolCall":
+    case "WebSearch":
+      return codexKeep(item);
+    case "CollabAgentToolCall":
+      return { ...codexKeep({ ...item, prompt: null, agents_states: null }), prompt: codexScrub(item.prompt ?? null, "prompt"), agents_states: codexScrub(item.agents_states ?? null, "agents_states") };
+    default:
+      return codexScrub(item, "");
+  }
+}
+
+// The rollouts of subagents, whose prompts the model wrote, so they are masked as its words are.
+const subagentFiles = new Set();
+
+function codexRecord(record, path) {
+  const payload = record.payload ?? {};
+  const rest = codexScrub({ ...record, payload: null }, "");
+  if (record.type === "session_meta" && typeof payload.parent_thread_id === "string") subagentFiles.add(path);
+  const subagent = subagentFiles.has(path);
+  if (record.type === "response_item") {
+    const kinds = payload.internal_chat_message_metadata_passthrough?.content_item_kinds ?? [];
+    if (!subagent && payload.type === "message" && payload.role === "user" && kinds.length > 0 && kinds.every((kind) => kind === "user.text")) {
+      return { ...rest, payload: { ...codexScrub({ ...payload, content: null }, ""), content: codexKeep(payload.content) } };
+    }
+    if (payload.type === "custom_tool_call" || payload.type === "function_call") {
+      const code = payload.input ?? payload.arguments ?? "";
+      codexCalls.set(payload.call_id, /ALL_TOOLS/u.test(code));
+      const kept = { ...codexScrub({ ...payload, input: null, arguments: null }, ""), name: payload.name };
+      if (payload.input !== undefined) kept.input = codeText(payload.input);
+      if (payload.arguments !== undefined) kept.arguments = codeText(payload.arguments);
+      return { ...rest, payload: kept };
+    }
+    if ((payload.type === "custom_tool_call_output" || payload.type === "function_call_output") && codexCalls.has(payload.call_id)) {
+      const listing = codexCalls.get(payload.call_id);
+      return { ...rest, payload: { ...codexScrub({ ...payload, output: null }, ""), output: listing ? listingOutput(payload.output) : codexKeep(payload.output) } };
+    }
+    return { ...rest, payload: codexScrub(payload, "") };
+  }
+  if (record.type === "event_msg") {
+    if (payload.type === "item_completed" || payload.type === "item_started") return { ...rest, payload: { ...codexScrub({ ...payload, item: null }, ""), item: subagent && payload.item?.type === "UserMessage" ? codexScrub(payload.item, "") : codexItem(payload.item) } };
+    if (payload.type === "user_message") return { ...rest, payload: { ...codexScrub({ ...payload, message: null }, ""), message: codexKept(payload.message ?? "") } };
+  }
+  return { ...rest, payload: codexScrub(payload, "") };
+}
+
+// A line of the shared files of a Codex home, history.jsonl and session_index.jsonl: kept when it names a thread of the recording, with the
+// prompt of the scenario and the name that the agent gave the thread.
+function codexShared(text) {
+  return text.split("\n").filter((line) => {
+    if (line === "") return true;
+    try {
+      const value = JSON.parse(line);
+      return sessions.has(value.session_id ?? value.id);
+    } catch {
+      return false;
+    }
+  }).map((line) => {
+    if (line === "") return line;
+    const value = JSON.parse(line);
+    return JSON.stringify(Object.fromEntries(Object.entries(value).map(([key, member]) => [key, typeof member === "string" ? codexKept(member) : member])));
+  }).join("\n");
+}
+
+function cleanLine(line, path) {
   let record;
   try {
     record = JSON.parse(line);
   } catch {
     return mask(personal(line));
   }
+  if (agent === "codex") return JSON.stringify(codexRecord(record, path));
   // A prompt that waited in the queue, such as the notification of a task, keeps the text of a prompt.
   if (record?.type === "attachment" && record.attachment?.type === "queued_command" && typeof record.attachment.prompt === "string") {
     const kept = scrub(record, "", false);
@@ -128,7 +233,7 @@ function cleanLine(line) {
 }
 
 function cleanText(path, text) {
-  if (path.endsWith(".jsonl")) return text.split("\n").map((line) => (line === "" ? "" : cleanLine(line))).join("\n");
+  if (path.endsWith(".jsonl")) return text.split("\n").map((line) => (line === "" ? "" : cleanLine(line, path))).join("\n");
   if (/^home:sessions\/\d+\.json$/u.test(path) || path.endsWith(".meta.json") || path.endsWith("custom-title.json")) {
     try {
       return `${JSON.stringify(scrub(JSON.parse(text), "", false))}${text.endsWith("\n") ? "\n" : ""}`;
@@ -156,6 +261,17 @@ for (const row of rows) {
       // A partly written entry names nothing.
     }
   }
+  // A Codex thread names its working folder in the first record of its rollout.
+  if (agent === "codex" && row.op === "append" && /^home:sessions\/.*rollout-[^/]*\.jsonl$/u.test(row.path ?? "")) {
+    for (const line of row.text.split("\n")) {
+      try {
+        const value = JSON.parse(line);
+        if (value.type === "session_meta" && value.payload?.cwd === begin.project) sessions.add(value.payload.id);
+      } catch {
+        // A line that is not whole names nothing.
+      }
+    }
+  }
   if (row.op === "append" && (row.path ?? "").includes(slug)) {
     for (const line of row.text.split("\n")) {
       const found = /"(?:sessionId|session_id|id)":"([0-9a-f-]{36})"/u.exec(line);
@@ -176,12 +292,22 @@ function ours(path) {
   return false;
 }
 
+// The files of a Codex home that every thread of the person appends to.
+const SHARED = /^home:(history|session_index)\.jsonl$/u;
+
 const kept = [];
 for (const row of rows) {
   if (row.path === undefined) {
     if (row.op === "begin") kept.push({ ...row, project: "/mock/project", home: "/mock/home" });
     else if (row.op === "stopped") kept.push({ ...row, screen: mask(personal(row.screen ?? "")) });
     else kept.push(row);
+    continue;
+  }
+  if (agent === "codex" && SHARED.test(row.path)) {
+    if (row.op !== "append") continue;
+    const text = codexShared(row.text);
+    if (text.replaceAll("\n", "") === "") continue;
+    kept.push({ ...row, text });
     continue;
   }
   if (!ours(row.path)) continue;

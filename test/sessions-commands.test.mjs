@@ -70,3 +70,16 @@ test("resumeSession opens the resume of the session in the terminal plugin with 
   ]);
   await assert.rejects(resumeSession(call, { kind: "claude", session: "s1;rm", cwd: "/w", home: "/h", plugin: "terminal", size }), /identifier of a session/);
 });
+
+test("resumeSession resumes a codex thread without the daemon, with CODEX_HOME for the home of an account and none for the person", async () => {
+  const calls = [];
+  const call = async (name, params) => { calls.push([name, params]); return name === "core.session.open" ? { session: "o3" } : {}; };
+  const size = { width: 800, height: 600, scale: 2 };
+  const thread = "01a2400b-6a5c-7243-9268-4b54f0fb6aac";
+  await resumeSession(call, { kind: "codex", session: thread, cwd: "/w", home: "/data/accounts/c", defaultHome: "/home/.codex", plugin: "terminal", size });
+  await resumeSession(call, { kind: "codex", session: thread, cwd: "/w", home: "/home/.codex", defaultHome: "/home/.codex", plugin: "terminal", size });
+  const opens = calls.filter(([name]) => name === "core.session.open").map(([, params]) => params);
+  assert.deepEqual(opens[0].params, { program: "codex", args: ["--no-daemon", "resume", thread], directory: "/w" });
+  assert.deepEqual(opens[0].env, [{ name: "CODEX_HOME", value: "/data/accounts/c" }]);
+  assert.deepEqual(opens[1].env, []);
+});

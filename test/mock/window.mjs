@@ -12,8 +12,12 @@ import { answerSession, readSession, sessionMeta, submitSession } from "../../ui
 const SESSION = fileURLToPath(new URL("../../bin/session.mjs", import.meta.url));
 const runFile = promisify(execFile);
 
-// The kinds of entries that change what core.grid shows of the tab: a report of the program and the start or end of its process.
-const gridChange = (entry) => entry.op === "program" || entry.op === "process" || (entry.op === "remove" && /^home:sessions\/\d+\.json$/u.test(entry.path ?? ""));
+// The files of each app that tell the session of a process: the entry of a Claude Code process, or the thread locks that a Codex process
+// holds open; holds names the paths that the mock process of a CLI without an entry by process holds.
+const APPS = {
+  "claude-code": { entry: /^home:sessions\/[0-9]+\.json$/u, holds: null },
+  codex: { entry: /^home:thread-writer-locks\/[^/]+\.lock$/u, holds: /^home:(thread-writer-locks\/[^/]+\.lock|sessions\/.+\/rollout-[^/]+\.jsonl)$/u },
+};
 
 /**
  * Makes the mock window of the timeline. app is the app that the terminal reports, such as claude-code. shown tells whether the tab is the
@@ -21,7 +25,8 @@ const gridChange = (entry) => entry.op === "program" || entry.op === "process" |
  * changes, close()}.
  */
 export function createMockWindow(timeline, { app, shown = true } = {}) {
-  const replay = createReplay(timeline, { app });
+  const profile = APPS[app];
+  const replay = createReplay(timeline, { app, holds: profile.holds });
   const runs = [];
   // The host runs the declared program; a cancel ends its process. The window counts the watches that ended at a change.
   let watched = 0;
@@ -29,7 +34,7 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
   const run = async (args, { signal } = {}) => {
     runs.push(args);
     const { stdout } = await runFile(process.execPath, [SESSION, ...args], { maxBuffer: 1 << 21, signal });
-    if (args[0] === "watch") {
+    if (args[0] === "watch" || args[0] === "codex-watch") {
       watched += 1;
       wake?.();
     }
@@ -58,7 +63,7 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
   // subagents. A file of a session that its process left, such as the session before a clear, is not followed any more.
   const reported = (entry) => {
     if (!["create", "append", "write", "truncate", "remove"].includes(entry.op)) return false;
-    if (/^home:sessions\/[0-9]+\.json$/u.test(entry.path ?? "")) return true;
+    if (profile.entry.test(entry.path ?? "")) return true;
     const file = tracker.row("tab")?.file;
     if (typeof file !== "string" || !(entry.path ?? "").startsWith("home:")) return false;
     const path = `${replay.home}/${replay.map(entry.path.slice(5))}`;
@@ -75,9 +80,12 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
   async function step() {
     const before = watched;
     const following = tracker.row("tab") !== null;
+    const pid = replay.program?.pid ?? null;
     const entry = replay.next();
     if (entry === null) return null;
-    if (gridChange(entry)) {
+    await replay.ready();
+    // A report of the program, or the start or end of its process, changes what core.grid shows of the tab.
+    if (entry.op === "program" || entry.op === "process" || (replay.program?.pid ?? null) !== pid) {
       tracker.sync(grid());
       await tracker.settled();
     } else if (following && reported(entry)) {

@@ -4,9 +4,12 @@
 //   session.mjs read <file> <offset>    the records of a session file from a byte offset, trimmed, then one line {"next", "size"}
 //   session.mjs watch <root> <since>    exits when a session of a running process in the home root, or in each home inside root, changed
 //                                       after the time since (milliseconds), or else at the next change of its entries or session files
+//   session.mjs codex-locate <pid> <home>   the thread of the codex process pid in a codex home: the thread whose lock the process holds
+//   session.mjs codex-watch <root> <since>  as watch, for the threads of the running codex processes in the home root or in each home inside
 // The output of a program run keeps 1048576 bytes, so read stops at a complete line before 900000 bytes and names the next offset.
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, watch } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, statSync, watch } from "node:fs";
+import { basename, join } from "node:path";
 
 const LIMIT = 900000;
 const CHUNK = 1 << 20;
@@ -73,7 +76,28 @@ function locate(pid, home) {
   };
 }
 
+// The records and members of a Codex rollout that the model draws nothing of: the instructions, the listings of tools, the state of the
+// world that the agent sends, the token records of each request, the settings of a thread and the history that a compaction keeps.
+const CODEX_DROPPED = new Set(["world_state", "token_usage_record"]);
+function trimCodex(record) {
+  const payload = record.payload;
+  if (CODEX_DROPPED.has(record.type) || payload === null || typeof payload !== "object") return CODEX_DROPPED.has(record.type) ? null : record;
+  if (record.type === "response_item" && (payload.type === "additional_tools" || (payload.type === "message" && payload.role === "developer"))) return null;
+  if (record.type === "event_msg" && payload.type === "thread_settings_applied") return null;
+  if (record.type === "response_item" && payload.type === "reasoning") delete payload.encrypted_content;
+  if (record.type === "session_meta") delete payload.base_instructions;
+  if (record.type === "compacted") {
+    delete payload.replacement_history;
+    delete payload.replacement_history_metadata;
+    delete payload.retained_context;
+  }
+  return record;
+}
+
+const isRollout = (file) => /^rollout-.*\.jsonl$/u.test(basename(file));
+
 function read(file, offset) {
+  const codex = isRollout(file);
   // A session file is made at the first prompt of its session, after the entry of its process; until then it reads as empty.
   if (!existsSync(file)) {
     process.stdout.write(`${JSON.stringify({ next: 0, size: 0, restarted: offset > 0, missing: true })}\n`);
@@ -104,8 +128,10 @@ function read(file, offset) {
         } catch {
           // A line that is not JSON is left out; the agent writes whole lines, so it is a damaged line, not half of one.
         }
-        if (record !== null && !DROPPED.has(record.type)) {
-          const text = JSON.stringify(trim(record));
+        if (record !== null && codex) record = trimCodex(record);
+        else if (record !== null) record = DROPPED.has(record.type) ? null : trim(record);
+        if (record !== null) {
+          const text = JSON.stringify(record);
           if (written + text.length + 1 > LIMIT && out.length > 0) {
             process.stdout.write(`${out.join("\n")}\n${JSON.stringify({ next, size })}\n`);
             return;
@@ -197,6 +223,188 @@ function watchRoot(root, since) {
   if (homes[0] !== root && existsSync(root)) watch(root, (event, name) => { if (name !== null) note(join(root, name.toString())); });
 }
 
+// Codex keeps no entry by process. A process holds open the lock thread-writer-locks/<thread>.lock of each thread that it writes, from the
+// start of the thread or of its resume until the process ends: the thread of its session, a thread that /new started after it, and the
+// thread of each subagent. The files that a process holds open are listed by the system (/proc/<pid>/fd, else lsof), so the threads of a
+// process are known from the process itself; the thread of its session is the newest of them that is not a subagent.
+const THREAD = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+function heldFiles(pid) {
+  const fds = `/proc/${pid}/fd`;
+  if (existsSync(fds)) {
+    return readdirSync(fds).map((fd) => {
+      try {
+        return readlinkSync(join(fds, fd));
+      } catch {
+        return null;
+      }
+    }).filter((path) => path !== null);
+  }
+  let out;
+  try {
+    out = execFileSync(existsSync("/usr/sbin/lsof") ? "/usr/sbin/lsof" : "lsof", ["-n", "-P", "-Fn", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 24 });
+  } catch (error) {
+    // lsof exits with 1 for a process that is gone or a file that it could not read, and prints what it found.
+    if (error.status !== 1) fail(`lsof: ${error.message}`);
+    out = typeof error.stdout === "string" ? error.stdout : "";
+  }
+  return out.split("\n").filter((line) => line.startsWith("n")).map((line) => line.slice(1));
+}
+
+// The time of a thread, from its identifier, a UUID version 7 whose first 48 bits are the milliseconds of its start; null for another form.
+function threadTime(id) {
+  if (id[14] !== "7") return null;
+  return Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+}
+
+const pad = (value) => String(value).padStart(2, "0");
+
+// The rollout of a thread: <home>/sessions/<year>/<month>/<day>/rollout-<time>-<thread>.jsonl, in the folder of the local day of its start.
+// The day of the time of its identifier and the days around it are read, so a change of the time zone finds it too; a thread of another
+// form of identifier is looked for in every day. Null while the thread has no rollout: Codex makes it at the first prompt.
+function rolloutOf(home, id) {
+  const sessions = join(home, "sessions");
+  const time = threadTime(id);
+  let days;
+  if (time !== null) {
+    days = [0, -1, 1].map((shift) => new Date(time + shift * 86400000)).map((day) => join(sessions, String(day.getFullYear()), pad(day.getMonth() + 1), pad(day.getDate())));
+  } else {
+    const below = (folder) => (existsSync(folder) ? readdirSync(folder).filter((name) => /^[0-9]+$/u.test(name)).sort().reverse().map((name) => join(folder, name)) : []);
+    days = below(sessions).flatMap(below).flatMap(below);
+  }
+  for (const day of days) {
+    if (!existsSync(day)) continue;
+    const name = readdirSync(day).find((entry) => entry.startsWith("rollout-") && entry.endsWith(`-${id}.jsonl`));
+    if (name !== undefined) return join(day, name);
+  }
+  return null;
+}
+
+// The first record of a rollout, session_meta, which names the thread, its folder, its version and the parent of a subagent.
+function firstRecord(file) {
+  const fd = openSync(file, "r");
+  try {
+    let data = Buffer.alloc(0);
+    for (let at = 0; at < 1 << 24; ) {
+      const buffer = Buffer.alloc(1 << 16);
+      const count = readSync(fd, buffer, 0, buffer.length, at);
+      if (count === 0) return null;
+      at += count;
+      data = Buffer.concat([data, buffer.subarray(0, count)]);
+      const end = data.indexOf(10);
+      if (end >= 0) return JSON.parse(data.subarray(0, end).toString("utf8"));
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// The name that Codex gave a thread, the last entry of the thread in session_index.jsonl.
+function threadName(home, id) {
+  const index = join(home, "session_index.jsonl");
+  if (!existsSync(index)) return null;
+  let name = null;
+  for (const line of readFileSync(index, "utf8").split("\n")) {
+    if (!line.includes(id)) continue;
+    try {
+      const value = JSON.parse(line);
+      if (value.id === id && typeof value.thread_name === "string") name = value.thread_name;
+    } catch {
+      // A line that is not whole names nothing.
+    }
+  }
+  return name;
+}
+
+function codexLocate(pid, home) {
+  const folder = join(home, "thread-writer-locks");
+  if (!existsSync(folder)) return null;
+  // The system names the files that a process holds by their real path.
+  const real = `${realpathSync(folder)}/`;
+  const threads = [];
+  for (const path of heldFiles(pid)) {
+    if (!path.startsWith(real) || !path.endsWith(".lock")) continue;
+    const id = path.slice(real.length, -5);
+    if (!THREAD.test(id)) continue;
+    let born;
+    try {
+      const info = statSync(join(folder, `${id}.lock`));
+      born = info.birthtimeMs > 0 ? info.birthtimeMs : info.ctimeMs;
+    } catch {
+      continue;
+    }
+    const file = rolloutOf(home, id);
+    const first = file === null ? null : firstRecord(file);
+    const meta = first?.type === "session_meta" ? first.payload ?? null : null;
+    if (typeof meta?.parent_thread_id === "string" || (meta?.source !== null && typeof meta?.source === "object" && meta.source.subagent !== undefined)) continue;
+    threads.push({ id, born, file, meta });
+  }
+  if (threads.length === 0) return null;
+  threads.sort((a, b) => a.born - b.born || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const { id, file, meta } = threads.at(-1);
+  return {
+    pid: Number(pid),
+    home,
+    session: id,
+    cwd: meta?.cwd ?? null,
+    status: null,
+    name: null,
+    title: threadName(home, id),
+    started: meta?.timestamp ?? null,
+    version: meta?.cli_version ?? null,
+    file,
+  };
+}
+
+// The codex homes of a root: the root when it holds thread locks, else each folder inside it that holds them.
+function codexHomesOf(root) {
+  if (existsSync(join(root, "thread-writer-locks"))) return [root];
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, "thread-writer-locks")))
+    .map((entry) => join(root, entry.name));
+}
+
+// The watch of the codex threads of a root: the folder of the locks, whose time changes when a thread starts or its process ends, the locks
+// of the running threads, the rollout of each and the names of the threads. A process that keeps its rollout open while it appends is not
+// reported at each write by the file events of every system, so the watch reads the times of these few files every 100 ms; it exits at a
+// change after since, or when a lock that it saw is gone.
+function codexWatch(root, since) {
+  const rollouts = new Map();
+  const paths = () => {
+    const found = [];
+    for (const home of codexHomesOf(root)) {
+      found.push(join(home, "session_index.jsonl"));
+      const folder = join(home, "thread-writer-locks");
+      found.push(folder);
+      for (const name of readdirSync(folder)) {
+        if (!name.endsWith(".lock")) continue;
+        found.push(join(folder, name));
+        const id = name.slice(0, -5);
+        if (!rollouts.get(id)) rollouts.set(id, rolloutOf(home, id));
+        if (rollouts.get(id)) found.push(rollouts.get(id));
+      }
+    }
+    return found;
+  };
+  const locks = (list) => list.filter((path) => path.endsWith(".lock"));
+  const seen = new Set(locks(paths()));
+  const check = () => {
+    const now = paths();
+    const gone = [...seen].filter((path) => !now.includes(path));
+    const changed = [...changedSince(now, since), ...gone];
+    if (changed.length > 0) {
+      process.stdout.write(`${JSON.stringify({ changed, time: Date.now() })}\n`);
+      process.exit(0);
+    }
+  };
+  check();
+  setInterval(check, 100);
+}
+
 const [mode, first, second] = process.argv.slice(2);
 if (mode === "locate") {
   if (!/^[1-9][0-9]*$/.test(first ?? "")) fail("locate needs a process id");
@@ -210,6 +418,14 @@ if (mode === "locate") {
   if (typeof first !== "string" || !first.startsWith("/")) fail("watch needs an absolute folder");
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("watch needs a time in milliseconds");
   watchRoot(first, Number(second));
+} else if (mode === "codex-locate") {
+  if (!/^[1-9][0-9]*$/.test(first ?? "")) fail("codex-locate needs a process id");
+  if (typeof second !== "string" || !second.startsWith("/")) fail("codex-locate needs an absolute home folder");
+  process.stdout.write(`${JSON.stringify(codexLocate(first, second))}\n`);
+} else if (mode === "codex-watch") {
+  if (typeof first !== "string" || !first.startsWith("/")) fail("codex-watch needs an absolute folder");
+  if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("codex-watch needs a time in milliseconds");
+  codexWatch(first, Number(second));
 } else {
-  fail("the mode is locate, read or watch");
+  fail("the mode is locate, read, watch, codex-locate or codex-watch");
 }

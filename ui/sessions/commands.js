@@ -124,9 +124,13 @@ export async function answerSession(call, grid, { tab, index, text }) {
   return { index, text: choice.text };
 }
 
-// The resume arguments of each kind.
-const RESUME = { claude: (session) => ({ program: "claude", args: ["--resume", session] }) };
-const HOME_VARIABLES = { claude: "CLAUDE_CONFIG_DIR" };
+// The resume arguments of each kind. Codex runs without its daemon, so the resumed process holds its own thread and its commands run in the
+// terminal session (docs/spec/sessions.md#codex).
+const RESUME = {
+  claude: (session) => ({ program: "claude", args: ["--resume", session] }),
+  codex: (session) => ({ program: "codex", args: ["--no-daemon", "resume", session] }),
+};
+const HOME_VARIABLES = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" };
 
 /**
  * Resumes a past session of the kind in the terminal plugin: opens an owned session of the plugin with the resume arguments in the working

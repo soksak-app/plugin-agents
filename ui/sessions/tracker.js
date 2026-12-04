@@ -5,11 +5,16 @@
 // the homes, which exits at the next change of a session of a running process, and reads again then. The tracker runs no timer. A turn that
 // ends while the tab is not the shown tab of its card leaves the session unread until the tab is shown.
 import { createReader as claudeReader } from "./claude/records.js";
+import { createReader as codexReader } from "./codex/records.js";
 import { apply, emptyState, rowState, subtitleOf, titleOf } from "./model.js";
 import { verbOf } from "./verbs.js";
 
-// The adapters by the app that the terminal reports: the account kind, which names the homes, and the reader of the session file.
-export const ADAPTERS = { "claude-code": { kind: "claude", reader: claudeReader } };
+// The adapters by the app that the terminal reports: the account kind, which names the homes, the reader of the session file, and the modes
+// of the program session that locate the session of a process and watch the sessions of a root.
+export const ADAPTERS = {
+  "claude-code": { kind: "claude", reader: claudeReader, locate: "locate", watch: "watch" },
+  codex: { kind: "codex", reader: codexReader, locate: "codex-locate", watch: "codex-watch" },
+};
 
 const lines = (stdout) => stdout.split("\n").filter((line) => line !== "");
 
@@ -26,7 +31,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed }) {
   async function locate(entry) {
     const adapter = ADAPTERS[entry.app];
     for (const home of await homes(adapter.kind)) {
-      const found = JSON.parse(await run(["locate", String(entry.pid), home]));
+      const found = JSON.parse(await run([adapter.locate, String(entry.pid), home]));
       if (found !== null) return found;
     }
     return null;
@@ -81,6 +86,9 @@ export function createSessionTracker({ run, homes, roots = homes, changed }) {
             entry.state = emptyState(ADAPTERS[entry.app].kind, found.session);
           }
           entry.located = found;
+          // A kind whose home names the title of a session apart from its file, such as the name that Codex gives a thread, gives it as
+          // the title of the agent.
+          if (typeof found.title === "string" && found.title !== "" && entry.state.titles.agent !== found.title) apply(entry.state, { type: "title", source: "agent", text: found.title });
           await readMore(entry);
           entry.error = null;
         }
@@ -186,17 +194,22 @@ export function createSessionTracker({ run, homes, roots = homes, changed }) {
   const watches = new Map();
 
   async function follow(kind) {
+    const mode = Object.values(ADAPTERS).find((adapter) => adapter.kind === kind).watch;
     for (const root of await roots(kind)) {
-      if (watches.has(root)) continue;
+      // The homes of the accounts of every kind share one folder, so a watch is kept by its kind and its root.
+      const key = `${kind}:${root}`;
+      // A watch that was cancelled, such as when the last tab of its kind left a moment before a new one came, is replaced at once.
+      if (watches.has(key) && !watches.get(key).control.signal.aborted) continue;
       const control = new AbortController();
-      watches.set(root, { kind, control });
+      const watch = { kind, control };
+      watches.set(key, watch);
       (async () => {
         try {
           while (!control.signal.aborted) {
             const entries = [...tabs.values()].filter((entry) => ADAPTERS[entry.app].kind === kind);
             if (entries.length === 0) break;
             const since = Math.min(...entries.map((entry) => entry.readAt ?? 0));
-            await run(["watch", root, String(since)], { signal: control.signal });
+            await run([mode, root, String(since)], { signal: control.signal });
             for (const entry of tabs.values()) if (ADAPTERS[entry.app].kind === kind) refresh(entry);
             await settled();
           }
@@ -206,7 +219,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed }) {
             changed();
           }
         } finally {
-          watches.delete(root);
+          if (watches.get(key) === watch) watches.delete(key);
         }
       })();
     }

@@ -6,7 +6,11 @@
 //
 // The replay is also the terminal of the session: the reports of the Program Status Protocol in the timeline give the program state of the
 // tab, as the terminal gives it to core.grid. The process of a start of the CLI is the process whose entry in the home the start made, so a
-// report names that process identifier.
+// report names that process identifier. A CLI that keeps no entry by process, such as Codex, is known by the files that its process holds
+// open; for it the replay runs a mock process that opens each file of the paths holds that the start makes or appends to, and closes it when
+// the file is removed or the process ends, so the system lists the files of that process as it lists those of the CLI. A process ends at
+// the removal of its entry, else at the step after its exit.
+import { spawn } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -26,12 +30,34 @@ function programState(records) {
   return "idle";
 }
 
+// The mock process that holds files open: it reads one JSON line {op: "open" | "close", path} at a time and answers each with a line.
+const HOLDER = `
+const fs = require("node:fs");
+const held = new Map();
+let buffer = "";
+process.stdin.on("data", (data) => {
+  buffer += data;
+  let end;
+  while ((end = buffer.indexOf("\\n")) >= 0) {
+    const { op, path } = JSON.parse(buffer.slice(0, end));
+    buffer = buffer.slice(end + 1);
+    try {
+      if (op === "open" && !held.has(path)) held.set(path, fs.openSync(path, "r"));
+      if (op === "close" && held.has(path)) { fs.closeSync(held.get(path)); held.delete(path); }
+    } catch {}
+    process.stdout.write("ok\\n");
+  }
+});
+`;
+
 /**
  * Makes a mock home for the timeline and returns its replay. map rewrites the placeholders of a text; next applies the next entry and
- * returns it; until applies entries up to and including the first that test accepts and returns it; rest applies the remaining entries.
- * program is the program of the tab, {app, pid, state, kind}, or null while no process of the CLI runs.
+ * returns it; ready resolves when the mock process holds the files of the entries applied so far; until applies entries up to and
+ * including the first that test accepts and returns it; rest applies the remaining entries. program is the program of the tab, {app,
+ * pid, state, kind}, or null while no process of the CLI runs. holds is the pattern of the timeline paths that the process of a CLI without
+ * an entry by process holds open.
  */
-export function createReplay(timeline, { root = mkdtempSync(join(tmpdir(), "mock-home-")), app } = {}) {
+export function createReplay(timeline, { root = mkdtempSync(join(tmpdir(), "mock-home-")), app, holds = null } = {}) {
   const home = join(root, "home");
   const project = join(root, "project");
   const tmp = join(root, "tmp");
@@ -50,13 +76,48 @@ export function createReplay(timeline, { root = mkdtempSync(join(tmpdir(), "mock
   let pid = null;
   let records = new Map();
   let kind = null;
+  let exiting = false;
   const applied = [];
 
+  // The mock process of the current start, the files it holds, and the answers it still owes.
+  let holder = null;
+  let held = new Set();
+  let owed = 0;
+  let answered = null;
+  function tell(op, path) {
+    owed += 1;
+    holder.stdin.write(`${JSON.stringify({ op, path })}\n`);
+  }
+  function endProcess() {
+    if (holder !== null) {
+      holder.kill();
+      holder = null;
+      owed = 0;
+      answered?.();
+    }
+    held = new Set();
+    pid = null;
+    started = false;
+    exiting = false;
+    records = new Map();
+  }
+
   function apply(entry) {
+    if (exiting && (entry.op === "step" || entry.op === "process" || entry.op === "end")) endProcess();
+    if (entry.op === "step" && entry.step.type === "exit") exiting = started;
     if (entry.op === "process") {
       // The terminal knows the process from its start; the timeline names it at the entry that the process makes in the home.
       started = true;
       records = new Map();
+      if (holds !== null) {
+        holder = spawn(process.execPath, ["-e", HOLDER], { stdio: ["pipe", "pipe", "ignore"] });
+        holder.stdout.on("data", (data) => {
+          owed -= data.toString().split("\n").filter((line) => line === "ok").length;
+          if (owed <= 0) answered?.();
+        });
+        pid = holder.pid;
+        return;
+      }
       const made = timeline.slice(index).find((later) => later.op === "create" && /^home:sessions\/\d+\.json$/u.test(later.path ?? ""));
       pid = made === undefined ? null : Number(/(\d+)\.json$/u.exec(made.path)[1]);
       return;
@@ -71,12 +132,13 @@ export function createReplay(timeline, { root = mkdtempSync(join(tmpdir(), "mock
     }
     if (entry.path === undefined) return;
     const registry = /^home:sessions\/(\d+)\.json$/u.exec(entry.path);
-    if (registry !== null && entry.op === "remove" && pid === Number(registry[1])) {
-      pid = null;
-      started = false;
-      records = new Map();
-    }
+    if (registry !== null && entry.op === "remove" && pid === Number(registry[1])) endProcess();
     const path = target(entry.path);
+    const holding = holder !== null && holds.test(entry.path);
+    if (holding && entry.op === "remove" && held.has(path)) {
+      held.delete(path);
+      tell("close", path);
+    }
     switch (entry.op) {
       case "mkdir":
         mkdirSync(path, { recursive: true });
@@ -103,6 +165,10 @@ export function createReplay(timeline, { root = mkdtempSync(join(tmpdir(), "mock
       default:
         break;
     }
+    if (holding && (entry.op === "create" || entry.op === "append") && !held.has(path)) {
+      held.add(path);
+      tell("open", path);
+    }
   }
 
   const replay = {
@@ -118,6 +184,15 @@ export function createReplay(timeline, { root = mkdtempSync(join(tmpdir(), "mock
     get program() {
       if (pid === null) return null;
       return { app, pid, state: programState(records), kind };
+    },
+    ready() {
+      if (holder === null || owed <= 0) return Promise.resolve();
+      return new Promise((resolve) => {
+        answered = () => {
+          answered = null;
+          resolve();
+        };
+      });
     },
     next() {
       if (index >= timeline.length) return null;
@@ -138,6 +213,7 @@ export function createReplay(timeline, { root = mkdtempSync(join(tmpdir(), "mock
       while (index < timeline.length) replay.next();
     },
     remove() {
+      endProcess();
       rmSync(root, { recursive: true, force: true });
     },
   };

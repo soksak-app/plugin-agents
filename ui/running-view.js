@@ -107,7 +107,7 @@ async function homes(kind) {
   }
   const accounts = parseAccounts((await bridge.runtime.data.get("accounts")) ?? []);
   const folder = parseAccountFolder((await bridge.runtime.data.get("account-folder")) ?? null) ?? accountFolderOf(start.dataFolder);
-  const own = kind === "claude" ? [`${personHome}/.claude`] : [];
+  const own = kind === "claude" ? [`${personHome}/.claude`] : kind === "codex" ? [`${personHome}/.codex`] : [];
   return [...own, ...accounts.filter((account) => account.kind === kind).map((account) => `${folder}/${account.id}`)];
 }
 
