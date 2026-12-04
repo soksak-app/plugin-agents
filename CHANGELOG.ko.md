@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md)
 
+- A105: 버전 0.0.14를 릴리즈한다.
+- A104: `agents.session.interrupt {tab}`은 Escape로 진행 중인 턴을 멈추고, 행과 `agents.session.meta`는 `agents.session.resume`이 받는 세션의 home을 부른다.
+- A101: 세션 모델은 세션 사이의 메시지를 담는다. 다른 Claude 세션이나 soksak 에이전트가 보낸 메시지는 보낸 이를 가진 항목이고, 요청과 전달 안내는 system 항목이며, 세션이 보낸 메시지는 `message` 종류의 호출이다.
+- A102: tracker는 어떤 종류의 탭을 따라가는 동안 홈 root마다 `session watch`를 돌려, `done` 뒤에 쓰인 답과 이어 연 세션이 행에 닿는다.
+- A103: 세션 테스트는 기록된 Claude Code와 Codex 세션을 mock 창에서 재생하고, mock 홈에서 session 프로그램을 돌린다.
+- A97: claude의 status line과 훅이 입력을 `<home>/soksak-sessions/<session>/`에 중계한다. meta는 컨텍스트 창, 비용, 사용 한도, 모델, 대기를 얻고, `agents.session.relay`는 확인을 받은 뒤 사람의 홈에 중계를 설치한다.
+- A98: `codex` 어댑터는 rollout 파일을 모델로 읽고, 프로세스가 쥔 잠금 파일로 프로세스의 thread를 찾는다.
+- A99: `agents.session.history`는 홈들의 지난 세션을 나열하고, 섹션의 지난 세션 그룹은 `agents.session.resume`으로 세션을 재개한다.
+- A100: 따라가는 세션이 탭이 가려진 동안 사람을 기다리거나 턴을 마치면 시스템 알림을 더한다.
+- A94, A95, A96: 세션 모델, 프로그램 `session`, 명령 `agents.session.read`, `meta`, `submit`, `choices`, `answer`, `resume`이 에이전트 탭의 세션을 따라간다.
 - A62: version 0.0.13가 릴리즈됐다.
 - A92, A71: `@soksak/plugin-api`와 `@soksak/window-check`는 `engines.soksak` 범위 `^0.0.61`이 가리키는 core release v0.0.61의 release 파일에서 온다.
 - A72, A78: `make check-app`은 SOK와 같은 bundle에 있는 mygo application을 SOKSAK_APP=mygo와 SOKSAK_BINARY_MYGO로 실행한다. window 검사는 이 변수가 이름 붙인 application을 열고, 변수가 없으면 실패하기 때문이다.

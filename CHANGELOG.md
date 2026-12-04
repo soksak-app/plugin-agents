@@ -2,6 +2,16 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A105: Version 0.0.14 is released.
+- A104: `agents.session.interrupt {tab}` stops the running turn with Escape, and the row and `agents.session.meta` name the home of the session, which `agents.session.resume` takes.
+- A101: The session model holds the messages between sessions: an incoming message of another Claude session or of an agent of soksak is an item with its sender, a request and a delivery notice are system items, and a message that the session sends is a call of kind `message`.
+- A102: The tracker runs `session watch` for each root of the homes while it follows a tab of a kind, so the answer written after `done` and a continued session reach the row.
+- A103: The session tests replay recorded sessions of Claude Code and Codex in a mock window that runs the session program on a mock home.
+- A97: The status line and the hooks of claude relay their input to `<home>/soksak-sessions/<session>/`; the meta gets the context window, cost, rate limits, model and wait, and `agents.session.relay` installs the relay in the home of the person after confirmation.
+- A98: The adapter of `codex` reads the rollout files into the model and locates the thread of a process by the lock files that the process holds.
+- A99: `agents.session.history` lists the past sessions of the homes, and the group 지난 세션 of the section resumes one with `agents.session.resume`.
+- A100: A followed session that waits for the person or ends a turn while its tab is hidden adds a system notice.
+- A94, A95, A96: The session model, the program `session` and the commands `agents.session.read`, `meta`, `submit`, `choices`, `answer` and `resume` follow the sessions of the agent tabs.
 - A62: Version 0.0.13 is released.
 - A92, A71: `@soksak/plugin-api` and `@soksak/window-check` come from the release files of core v0.0.61, the core release that the `engines.soksak` range `^0.0.61` names.
 - A72, A78: `make check-app` runs the mygo application, the one in the sok bundle beside SOK, through SOKSAK_APP=mygo and SOKSAK_BINARY_MYGO, because the window checks open each application that these variables name and fail without them.
