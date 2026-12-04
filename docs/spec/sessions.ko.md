@@ -84,9 +84,11 @@ tracker는 세션 파일을 읽을 때마다 `session relay`로 마지막 읽기
 
 ## 지난 세션
 
-`agents.session.history {kind?, limit?, before?}`는 종류(기본 `claude`)의 홈마다 `session history`를 돌려 쪽을 새로운 순서로 합치고, 따라가는 탭의 세션을 빼서 `{sessions, next}`를 돌려준다. 세션은 최대 `limit`개(1부터 50, 기본 50)이고, `next`는 다음 쪽의 `before`이거나, 더 오래된 세션을 가진 홈이 없으면 `null`이다. 다른 종류는 `the past sessions of kind <kind> are not listed`로 거부한다.
+`agents.session.history {kind?, limit?, before?}`는 종류(기본 `claude`)의 홈마다 `session history`를, `codex`면 `session codex-history`를 돌려 쪽을 새로운 순서로 합치고, 따라가는 탭의 세션을 빼서 `{sessions, next}`를 돌려준다. 세션은 최대 `limit`개(1부터 50, 기본 50)이고, `next`는 다음 쪽의 `before`이거나, 더 오래된 세션을 가진 홈이 없으면 `null`이다. 다른 종류는 `the past sessions of kind <kind> are not listed`로 거부한다.
 
-실행 중인 에이전트 섹션은 트리 끝에 그룹 `지난 세션`을 둔다. 가장 새로운 지난 세션 20개이고, 행마다 제목으로 부르며 끝에 마지막으로 바뀐 날과 시각을 보인다. 섹션이 시작할 때와, 세션이 끝날 때처럼 따라가는 세션의 집합이 바뀔 때 다시 읽는다. 행을 누르면 `agents.session.resume {kind, session, cwd, home}`이 돌아 그 종류의 재개 인자와 홈으로 터미널 탭에서 세션을 연다. 파일이 작업 폴더를 부르지 않는 세션은 아무것도 돌리지 않는다.
+`session codex-history <home> <before>`는 `<home>/sessions/` 아래 rollout을 마지막으로 바뀐 시각의 새로운 순서로 나열하고, 서브에이전트의 thread(`thread_source` `subagent`이거나 `parent_thread_id`가 있는 것)는 뺀다. 항목의 세션은 그 thread이고, 폴더는 `session_meta`의 `cwd`, 제목은 `<home>/session_index.jsonl`에서 그 thread의 마지막 `thread_name`이며 없으면 첫 프롬프트다. rollout의 첫 레코드가 thread의 지침을 담으므로 머리를 1 MiB까지 읽는다.
+
+실행 중인 에이전트 섹션은 트리 끝에 그룹 `지난 세션`을 둔다. 모든 종류의 가장 새로운 지난 세션 20개이고, 행마다 제목으로 부르며 끝에 마지막으로 바뀐 날과 시각을 보인다. 섹션이 시작할 때와, 세션이 끝날 때처럼 따라가는 세션의 집합이 바뀔 때 다시 읽는다. 행을 누르면 `agents.session.resume {kind, session, cwd, home}`이 돌아 그 종류의 재개 인자와 홈으로 터미널 탭에서 세션을 연다. 파일이 작업 폴더를 부르지 않는 세션은 아무것도 돌리지 않는다.
 
 ## 추적
 

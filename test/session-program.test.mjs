@@ -99,7 +99,7 @@ test("watch keeps watching while an entry of a process is made and not written y
 test("the programs refuse arguments of another form", () => {
   assert.throws(() => run("locate", "0", "/home"), /locate needs a process id/);
   assert.throws(() => run("read", "/a.txt", "0"), /read needs the absolute path of a session file/);
-  assert.throws(() => run("other"), /the mode is locate, read, watch, relay, history, codex-locate or codex-watch/);
+  assert.throws(() => run("other"), /the mode is locate, read, watch, relay, history, codex-locate, codex-watch or codex-history/);
   assert.throws(() => run("codex-locate", "x", "/home"), /codex-locate needs a process id/);
   assert.throws(() => run("codex-watch", "home", "0"), /codex-watch needs an absolute folder/);
 });

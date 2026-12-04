@@ -100,3 +100,31 @@ test("the group 지난 세션 holds a row for each past session, whose press res
   assert.deepEqual(resumeParams(past), { kind: "claude", session: "s1", cwd: "/work/app", home: "/p/.claude" });
   assert.equal(resumeParams({ ...past, cwd: null }), null);
 });
+
+test("the past threads of the replayed codex recording leave out the subagent and carry the thread names of the index", () => {
+  const timeline = parseTimeline(readFileSync(new URL("./mock/timelines/codex.jsonl", import.meta.url), "utf8"));
+  const window = createMockWindow(timeline, { app: "codex" });
+  try {
+    window.replay.rest();
+    const out = execFileSync(process.execPath, [PROGRAM, "codex-history", window.replay.home, "0"], { encoding: "utf8" }).trim().split("\n").map((line) => JSON.parse(line));
+    const tail = out.pop();
+    assert.equal(tail.next, null);
+    const metas = timeline.filter((entry) => entry.op === "append" && /rollout-.*\.jsonl$/u.test(entry.path ?? ""))
+      .flatMap((entry) => entry.text.split("\n")).filter((line) => line.includes('"session_meta"')).map((line) => JSON.parse(line).payload);
+    const threads = metas.filter((meta) => meta.thread_source !== "subagent").map((meta) => meta.id);
+    assert.ok(metas.some((meta) => meta.thread_source === "subagent"), "the recording has a subagent thread");
+    assert.deepEqual(new Set(out.map((entry) => entry.session)), new Set(threads));
+    assert.equal(tail.total, metas.length);
+    const names = new Map(timeline.filter((entry) => /session_index\.jsonl$/u.test(entry.path ?? "") && typeof entry.text === "string")
+      .flatMap((entry) => entry.text.split("\n")).filter(Boolean).map((line) => JSON.parse(line)).map((record) => [record.id, record.thread_name]));
+    for (const entry of out) {
+      assert.equal(entry.kind, "codex");
+      assert.equal(entry.cwd, window.replay.project);
+      assert.equal(entry.home, window.replay.home);
+      if (names.has(entry.session)) assert.equal(entry.title, names.get(entry.session));
+      assert.deepEqual(resumeParams(entry), { kind: "codex", session: entry.session, cwd: window.replay.project, home: window.replay.home });
+    }
+  } finally {
+    window.close();
+  }
+});

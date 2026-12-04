@@ -84,9 +84,11 @@ The tracker reads the relayed input after each read of the session file with `se
 
 ## Past sessions
 
-`agents.session.history {kind?, limit?, before?}` runs `session history` in each home of the kind, `claude` by default, merges the pages newest first, leaves out the sessions of the followed tabs and returns `{sessions, next}`: at most `limit` sessions, 1 to 50, default 50, and `next`, the `before` of the next page, or `null` when no home holds an older session. Another kind is refused with `the past sessions of kind <kind> are not listed`.
+`agents.session.history {kind?, limit?, before?}` runs `session history` in each home of the kind, `claude` by default, or `session codex-history` for `codex`, merges the pages newest first, leaves out the sessions of the followed tabs and returns `{sessions, next}`: at most `limit` sessions, 1 to 50, default 50, and `next`, the `before` of the next page, or `null` when no home holds an older session. Another kind is refused with `the past sessions of kind <kind> are not listed`.
 
-The running agents section ends its tree with the group `지난 세션`: the 20 newest past sessions, each a row named by its title with the day and the time of its last change at its end. It reads them when it starts and again when the set of followed sessions changes, such as when a session ends. A press on a row runs `agents.session.resume {kind, session, cwd, home}`, which opens the session in a terminal tab with the resume arguments of its kind and its home; a session whose file names no working folder runs nothing.
+`session codex-history <home> <before>` lists the rollouts under `<home>/sessions/` by the time of their last change, newest first, and leaves out the threads of subagents (`thread_source` `subagent` or a `parent_thread_id`); the session of an entry is its thread, its folder the `cwd` of its `session_meta`, and its title the last `thread_name` of the thread in `<home>/session_index.jsonl`, else its first prompt. The first record of a rollout carries the instructions of the thread, so up to 1 MiB of its head is read.
+
+The running agents section ends its tree with the group `지난 세션`: the 20 newest past sessions of every kind, each a row named by its title with the day and the time of its last change at its end. It reads them when it starts and again when the set of followed sessions changes, such as when a session ends. A press on a row runs `agents.session.resume {kind, session, cwd, home}`, which opens the session in a terminal tab with the resume arguments of its kind and its home; a session whose file names no working folder runs nothing.
 
 ## Tracker
 

@@ -7,6 +7,7 @@
 //                                       relayed input
 //   session.mjs relay <folder> <offset> the relayed input of a session, <home>/soksak-sessions/<session> (relay.mjs): the hook records from
 //                                       a byte offset of hooks.jsonl, then one line {"next", "size", "restarted", "status"}
+//   session.mjs codex-history <home> <before> the past threads of a Codex home, as history lists the sessions of a claude home
 //   session.mjs history <home> <before> the past sessions of a home, newest first, whose session file changed before the time before
 //                                       (milliseconds, 0 for now): a page of HISTORY_PAGE entries, then one line {"next", "total"}
 //   session.mjs codex-locate <pid> <home>   the thread of the codex process pid in a codex home: the thread whose lock the process holds
@@ -380,6 +381,85 @@ function history(home, before) {
   process.stdout.write(`${out.length > 0 ? `${out.join("\n")}\n` : ""}${JSON.stringify({ next, total: files.length })}\n`);
 }
 
+// The past threads of a Codex home: each rollout <home>/sessions/<year>/<month>/<day>/rollout-<time>-<thread>.jsonl by the time of its last
+// change, newest first, before the time before, without the threads of subagents. The first record of a rollout is its session_meta, which
+// carries the instructions of the thread, so the head of a rollout is read up to CODEX_HEAD bytes; the title is the last name of the thread
+// in <home>/session_index.jsonl, else its first prompt.
+const CODEX_HEAD = 1 << 20;
+
+function threadNames(home) {
+  const names = new Map();
+  const index = join(home, "session_index.jsonl");
+  if (!existsSync(index)) return names;
+  const size = statSync(index).size;
+  const fd = openSync(index, "r");
+  try {
+    const length = Math.min(size, 8 * CHUNK);
+    for (const record of records(fd, size - length, length, size === length)) {
+      if (typeof record?.id === "string" && typeof record.thread_name === "string" && record.thread_name !== "") names.set(record.id, record.thread_name);
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return names;
+}
+
+function codexPast(home, file, info, names) {
+  const fd = openSync(file, "r");
+  let head;
+  try {
+    head = records(fd, 0, Math.min(CODEX_HEAD, info.size), true);
+  } finally {
+    closeSync(fd);
+  }
+  const meta = head.find((record) => record?.type === "session_meta")?.payload;
+  if (meta === undefined || typeof meta.id !== "string") return null;
+  if (meta.thread_source === "subagent" || typeof meta.parent_thread_id === "string") return null;
+  const prompt = head.find((record) => record?.type === "event_msg" && record.payload?.type === "user_message" && typeof record.payload.message === "string")?.payload.message ?? null;
+  return {
+    kind: "codex",
+    home,
+    session: meta.id,
+    file,
+    cwd: typeof meta.cwd === "string" ? meta.cwd : null,
+    title: names.get(meta.id) ?? prompt,
+    prompt,
+    last: new Date(info.mtimeMs).toISOString(),
+    size: info.size,
+  };
+}
+
+function codexHistory(home, before) {
+  const root = join(home, "sessions");
+  const files = [];
+  const walk = (folder, depth) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory() && depth < 3) walk(path, depth + 1);
+      else if (depth === 3 && entry.isFile() && entry.name.startsWith("rollout-") && entry.name.endsWith(".jsonl")) {
+        try {
+          const info = statSync(path);
+          if (info.size > 0 && (before === 0 || info.mtimeMs < before)) files.push({ file: path, info });
+        } catch {
+          // A file removed while the folder is listed is no past thread.
+        }
+      }
+    }
+  };
+  if (existsSync(root)) walk(root, 0);
+  files.sort((a, b) => b.info.mtimeMs - a.info.mtimeMs);
+  const names = threadNames(home);
+  // A page holds HISTORY_PAGE threads; the rollouts of subagents are passed over and do not count.
+  const out = [];
+  let index = 0;
+  for (; index < files.length && out.length < HISTORY_PAGE; index += 1) {
+    const entry = codexPast(home, files[index].file, files[index].info, names);
+    if (entry !== null) out.push(JSON.stringify(entry));
+  }
+  const next = index < files.length ? Math.ceil(files[index - 1].info.mtimeMs) : null;
+  process.stdout.write(`${out.length > 0 ? `${out.join("\n")}\n` : ""}${JSON.stringify({ next, total: files.length })}\n`);
+}
+
 // Codex keeps no entry by process. A process holds open the lock thread-writer-locks/<thread>.lock of each thread that it writes, from the
 // start of the thread or of its resume until the process ends: the thread of its session, a thread that /new started after it, and the
 // thread of each subagent. The files that a process holds open are listed by the system (/proc/<pid>/fd, else lsof), so the threads of a
@@ -585,6 +665,10 @@ if (mode === "locate") {
   if (typeof first !== "string" || !/^\/.+\/soksak-sessions\/[A-Za-z0-9-]{1,128}$/.test(first)) fail("relay needs the absolute folder <home>/soksak-sessions/<session>");
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("relay needs a byte offset");
   relay(first, Number(second));
+} else if (mode === "codex-history") {
+  if (typeof first !== "string" || !first.startsWith("/")) fail("codex-history needs an absolute home folder");
+  if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("codex-history needs a time in milliseconds");
+  codexHistory(first, Number(second));
 } else if (mode === "history") {
   if (typeof first !== "string" || !first.startsWith("/")) fail("history needs an absolute home folder");
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("history needs a time in milliseconds");
@@ -598,5 +682,5 @@ if (mode === "locate") {
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("codex-watch needs a time in milliseconds");
   codexWatch(first, Number(second));
 } else {
-  fail("the mode is locate, read, watch, relay, history, codex-locate or codex-watch");
+  fail("the mode is locate, read, watch, relay, history, codex-locate, codex-watch or codex-history");
 }

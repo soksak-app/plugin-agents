@@ -16,7 +16,7 @@ import { createSessionTracker } from "./sessions/tracker.js";
 import { answerSession, interruptSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
 import { terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
-import { historyGroup, pastSessions, resumeParams } from "./sessions/history.js";
+import { HISTORY_KINDS, historyGroup, pastSessions, resumeParams } from "./sessions/history.js";
 import { sessionNotice } from "./sessions/notices.js";
 import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
@@ -165,7 +165,9 @@ function refreshHistory() {
   historyKey = key;
   historyRun = (historyRun ?? Promise.resolve()).then(async () => {
     try {
-      history = (await sessionHistory({ limit: HISTORY_ROWS })).sessions;
+      // The group shows the newest past sessions of every kind that the section lists.
+      const pages = await Promise.all(HISTORY_KINDS.map((kind) => sessionHistory({ kind, limit: HISTORY_ROWS })));
+      history = pages.flatMap((page) => page.sessions).sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0)).slice(0, HISTORY_ROWS);
     } catch (error) {
       reportError("agents.running", `the past sessions could not be read: ${error?.message ?? error}`);
     }

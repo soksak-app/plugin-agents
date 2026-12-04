@@ -2,7 +2,9 @@
 // time, newest first; the section merges the pages of the homes, leaves out the sessions that a followed tab runs, and resumes a past
 // session with agents.session.resume.
 
-export const HISTORY_KINDS = ["claude"];
+// The mode of the program session that lists the past sessions of a home of each kind.
+const MODES = { claude: "history", codex: "codex-history" };
+export const HISTORY_KINDS = Object.keys(MODES);
 const LIMIT = 50;
 
 const lines = (stdout) => stdout.split("\n").filter((line) => line !== "");
@@ -20,7 +22,7 @@ export async function pastSessions(run, homes, { kind = "claude", limit = LIMIT,
   const all = [];
   let more = false;
   for (const home of homes) {
-    const out = lines(await run(["history", home, String(before)]));
+    const out = lines(await run([MODES[kind], home, String(before)]));
     const tail = JSON.parse(out.pop());
     if (tail.next !== null) more = true;
     for (const line of out) {

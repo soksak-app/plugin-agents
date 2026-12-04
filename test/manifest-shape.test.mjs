@@ -332,7 +332,7 @@ test("plugin.json declares the programs person-home, account-status, account-log
     "account-login": { program: "plugin:bin/account-login.mjs", args: [kind, home] },
     "account-logout": { program: "plugin:bin/account-logout.mjs", args: [kind, home] },
     "home-prepare": { program: "plugin:bin/home-prepare.mjs", args: [kind, home, folder] },
-    session: { program: "plugin:bin/session.mjs", args: [{ pattern: "(locate|read|watch|relay|history|codex-locate|codex-watch)" }, { pattern: "([1-9][0-9]{0,9}|/.+)" }, { pattern: "(/.+|0|[1-9][0-9]{0,15})" }] },
+    session: { program: "plugin:bin/session.mjs", args: [{ pattern: "(locate|read|watch|relay|history|codex-locate|codex-watch|codex-history)" }, { pattern: "([1-9][0-9]{0,9}|/.+)" }, { pattern: "(/.+|0|[1-9][0-9]{0,15})" }] },
     "relay-install": { program: "plugin:bin/relay-install.mjs", args: [{ pattern: "(install|remove|state)" }, { pattern: "/.+/\\.claude" }] },
   });
   const [action, claudeHome] = manifest.programs["relay-install"].args.map((arg) => new RegExp(`^(?:${arg.pattern})$`));
