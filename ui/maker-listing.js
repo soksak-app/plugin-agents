@@ -1,5 +1,5 @@
-// The listing of the connected maker groups (A17-3, A72, docs/spec/makers.md#listing) for every page of the plugin that a window starts: the
-// running agents section and the definitions section each create one driver with their view bridge. The rules of the records are those of
+// The listing of the connected maker groups (A17-3, A72, docs/spec/makers.md#listing): the service of the plugin, which each window with a
+// project runs whatever its layout, creates one driver with its view bridge (docs/spec/service.md). The rules of the records are those of
 // makers-import.js and makers.js; the driver only reads the stored values, writes the planned ones and defines the roles.
 import { parseGroups } from "./groups.js";
 import { accountAddOf, accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";

@@ -1,7 +1,7 @@
 {
   "id": "agents",
   "name": "에이전트",
-  "description": "실행 중인 에이전트와 혼을 사이드바에 보여 준다. 카드 표면은 없다.",
+  "description": "실행 중인 에이전트와 혼을 사이드바에 보여 주고, 서비스가 창마다 세션과 혼의 명령을 제공한다. 카드 표면은 없다.",
   "maker": "soksak",
   "sections": [
     {
@@ -23,6 +23,7 @@
       "height": "fill"
     }
   ],
+  "service": { "page": "ui/service.html" },
   "dialogs": {
     "group": { "page": "ui/group-dialog.html" },
     "definition": { "page": "ui/definition-dialog.html" },
@@ -85,9 +86,9 @@
   },
   "exposes": {
     "status": [
-      { "name": "agents.groups", "description": "The identifiers of the maker groups that the section last read from the stored groups or stored in a listing, sorted; null before the first read.", "schema": { "type": ["array", "null"], "items": { "type": "string" } } },
-      { "name": "agents.session.status", "description": "One {session, state} for each session that the section started, in the order of the start: state running while core.sessions lists the session, ended once it does not; null until core.sessions has a value.", "schema": { "type": ["array", "null"], "items": { "type": "object", "properties": { "session": { "type": "string" }, "state": { "type": "string", "enum": ["running", "ended"] } }, "required": ["session", "state"] } } },
-      { "name": "agents.session.list", "description": "One row for each tab of the window whose program state names the app of a known agent kind, in the order the section first saw the tab: the tab, the kind, the session, its title and second line, its state (waiting, working, failed, unread or idle), its folder and branch, its pull requests, the unread mark, the time of its last record and the error of its last read. The rules are in docs/spec/sessions.md#rows.", "schema": { "type": "array", "items": { "type": "object", "properties": { "tab": { "type": "string" }, "kind": { "type": "string" }, "session": { "type": ["string", "null"] }, "title": { "type": ["string", "null"] }, "subtitle": { "type": ["string", "null"] }, "state": { "type": "string", "enum": ["waiting", "working", "failed", "unread", "idle"] }, "cwd": { "type": ["string", "null"] }, "branch": { "type": ["string", "null"] }, "prs": { "type": "array", "items": { "type": "object" } }, "unread": { "type": "boolean" }, "last": { "type": ["string", "null"] }, "error": { "type": ["string", "null"] } }, "required": ["tab", "kind", "session", "title", "subtitle", "state", "cwd", "branch", "prs", "unread", "last", "error"] } } }
+      { "name": "agents.groups", "description": "The identifiers of the maker groups that the service last read from the stored groups or stored in a listing, sorted; null before the first read and in a window without a project.", "schema": { "type": ["array", "null"], "items": { "type": "string" } } },
+      { "name": "agents.session.status", "description": "One {session, state} for each session that the service started with agents.session.start, in the order of the start: state running while core.sessions lists the session, ended once it does not; null until core.sessions has a value.", "schema": { "type": ["array", "null"], "items": { "type": "object", "properties": { "session": { "type": "string" }, "state": { "type": "string", "enum": ["running", "ended"] } }, "required": ["session", "state"] } } },
+      { "name": "agents.session.list", "description": "One row for each tab of the window whose program state names the app of a known agent kind, in the order the service first saw the tab: the tab, the kind, the session, its title and second line, its state (waiting, working, failed, unread or idle), its folder and branch, its pull requests, the unread mark, the time of its last record and the error of its last read. The rules are in docs/spec/sessions.md#rows.", "schema": { "type": "array", "items": { "type": "object", "properties": { "tab": { "type": "string" }, "kind": { "type": "string" }, "session": { "type": ["string", "null"] }, "title": { "type": ["string", "null"] }, "subtitle": { "type": ["string", "null"] }, "state": { "type": "string", "enum": ["waiting", "working", "failed", "unread", "idle"] }, "cwd": { "type": ["string", "null"] }, "branch": { "type": ["string", "null"] }, "prs": { "type": "array", "items": { "type": "object" } }, "unread": { "type": "boolean" }, "last": { "type": ["string", "null"] }, "error": { "type": ["string", "null"] } }, "required": ["tab", "kind", "session", "title", "subtitle", "state", "cwd", "branch", "prs", "unread", "last", "error"] } } }
     ],
     "element": [
       { "name": "agents.running.row", "description": "One visible row of the running agents tree, as the tree library draws it: a group, a card, a running agent CLI, or a past session of the group 지난 세션, whose press resumes it with agents.session.resume.", "many": true },
@@ -131,7 +132,7 @@
       },
       {
         "name": "agents.definition.open",
-        "description": "Opens the definition dialog of the window for the group. Without id the dialog adds a definition to the group; with id it shows the stored definition and its role for changing.",
+        "description": "Opens the definition dialog of the window for the group. Without id the dialog adds a definition to the group; with id it shows the stored definition and its role for changing. The definitions section serves it, because a dialog opens from a page that presents.",
         "params": { "type": "object", "properties": { "group": { "type": "string" }, "id": { "type": "string" } }, "required": ["group"] },
         "result": { "type": "null" }
       },
@@ -149,7 +150,7 @@
       },
       {
         "name": "agents.session.seen",
-        "description": "Marks the session of the tab seen, so its row no longer shows a new answer. A tab whose session the section does not follow is refused.",
+        "description": "Marks the session of the tab seen, so its row no longer shows a new answer. A tab whose session the service does not follow is refused.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
         "result": { "type": "null" }
       },
@@ -197,7 +198,7 @@
       },
       {
         "name": "agents.session.resume",
-        "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.",
+        "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session of the service of the plugin, with the size of the window, with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.",
         "params": { "type": "object", "properties": { "kind": { "type": "string" }, "session": { "type": "string" }, "cwd": { "type": "string" }, "home": { "type": "string" } }, "required": ["kind", "session", "cwd", "home"] },
         "result": { "type": "object" }
       },
@@ -215,7 +216,7 @@
       },
       {
         "name": "agents.session.relay.open",
-        "description": "Opens the relay dialog of the window, which shows whether the claude home of the person relays its sessions and whose button installs or removes the relay with agents.session.relay and confirm true.",
+        "description": "Opens the relay dialog of the window, which shows whether the claude home of the person relays its sessions and whose button installs or removes the relay with agents.session.relay and confirm true. The running agents section serves it, because a dialog opens from a page that presents.",
         "params": { "type": "object", "properties": {} },
         "result": { "type": "null" }
       },
@@ -233,13 +234,13 @@
       },
       {
         "name": "agents.session.end",
-        "description": "Ends a session that the page started, with core.session.end.",
+        "description": "Ends a session that agents.session.start started, with core.session.end.",
         "params": { "type": "object", "properties": { "session": { "type": "string" } }, "required": ["session"] },
         "result": { "type": "null" }
       },
       {
         "name": "agents.session.send",
-        "description": "Submits the text to a session that the page started, with core.session.submit. A text with CR or LF is refused.",
+        "description": "Submits the text to a session that agents.session.start started, with core.session.submit. A text with CR or LF is refused.",
         "params": { "type": "object", "properties": { "session": { "type": "string" }, "text": { "type": "string" } }, "required": ["session", "text"] },
         "result": { "type": "null" }
       },
@@ -251,7 +252,7 @@
       },
       {
         "name": "agents.group.open",
-        "description": "Opens the group dialog of the window, whose add button runs agents.group.create with the name of the group.",
+        "description": "Opens the group dialog of the window, whose add button runs agents.group.create with the name of the group. The definitions section serves it, because a dialog opens from a page that presents.",
         "params": { "type": "object", "properties": {} },
         "result": { "type": "null" }
       },

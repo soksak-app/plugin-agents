@@ -76,21 +76,21 @@ start나 submit이 거부되면 agents는 `core.session.end {session}`으로 그
 
 ## Soul session
 
-명령 `agents.session.start {group, definition?, project, message?, acceptAll?, agent?, resume?}`은 정의의 session을 연다. `message`가 주어지면 명령은 그것을 session의 첫 입력으로 보내며, `message`가 없으면 아무것도 submit하지 않는다. 명령은 definitions 섹션이 노출하며, owned session의 owner는 여는 surface이기 때문이다([owned sessions](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#owned-sessions)). 응답은 `{session}`이다.
+명령 `agents.session.start {group, definition?, project, message?, acceptAll?, agent?, resume?}`은 정의의 session을 연다. `message`가 주어지면 명령은 그것을 session의 첫 입력으로 보내며, `message`가 없으면 아무것도 submit하지 않는다. 명령은 [서비스](service.ko.md)가 제공한다. owned session의 owner는 여는 surface이고([owned sessions](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#owned-sessions)), 서비스는 사이드바가 어떤 섹션을 보여 주든 창이 plugin을 보여 주는 동안 살아 있기 때문이다. 응답은 `{session}`이다.
 
 - 대상은 `definition`이 주어지면 그 정의이고, 없으면 `group`의 leader다. `group`의 멤버가 아닌 `definition`은 `role <id> is not a member of group <group>`로 거부한다. 저장되지 않은 `group`은 `group <group> is not defined`로 거부한다. leader가 없는 group, 즉 멤버가 없는 group은 `group <group> has no leader`로 거부한다.
-- `project`는 명령을 처리하는 page의 project를 가리킨다. 그 project가 아닌 `project`는 `project <project> is not the project of this page`로 거부한다.
+- `project`는 서비스가 있는 창의 project를 가리킨다. project가 없는 창은 명령을 `the window shows no project`로 거부한다. 그 project가 아닌 `project`는 `project <project> is not the project of this page`로 거부한다.
 - 대상은 [해석](#해석)으로 정한다. 정의의 `plugin`은 core가 상태 `core.plugin-categories`에 나열하는 category `terminal`의 plugin이어야 하며, 아니면 `plugin <plugin> is not a terminal plugin`으로 거부한다.
 - `message`가 주어지면 CR이나 LF가 없는 텍스트다. CR이나 LF가 있는 `message`는 session이 열리기 전에 `message must not contain CR or LF`로 거부한다. `core.session.submit`은 session이 생긴 뒤에야 이를 거부하기 때문이다. 텍스트가 아닌 `message`는 `message must be a text`로 거부한다.
 - `acceptAll`은 boolean, `agent`는 빈 값이 아닌 텍스트, `resume`은 텍스트의 list다. 다른 값은 session이 열리기 전에 `<name> must be <form>`으로 거부한다. form은 이 목록의 형식이다.
 - session의 인자는 해석의 `args`에 다음을 차례로 더한 것이다. `acceptAll`이 `true`이면 종류의 accept-all 플래그로, `claude`는 `--dangerously-skip-permissions`, `codex`는 `--yolo`이며 인자에 이미 있으면 더하지 않는다(`codex`는 `--dangerously-bypass-approvals-and-sandbox`도 이미 있는 것으로 본다). `agent`가 주어지면 `--agent <agent>`, 마지막으로 `resume`의 텍스트들이다. start는 격리 인자를 더하지 않는다. 격리 인자는 `isolation`이 `true`인 `agents.definition.launch`에서만 온다.
-- 명령은 `core.session.open {plugin, params, size}`를 실행한다. `plugin`은 정의의 값, `params`는 해석의 `{program, args, role, directory}`이며 `args`는 위의 인자를 담고 `directory`는 정의의 작업 폴더 `cwd`다. `size`는 page의 `{width, height, scale}`로, page의 내부 너비와 높이 및 device pixel ratio이며 각각 양수다. `message`가 주어지면 이어서 `core.session.submit {session, text: message}`를 실행한다. submit이 거부하면 `core.session.end`로 session을 끝내고, 명령은 거부 텍스트와 `session <id> ended`로 실패한다. `core.session.end`도 실패하면 거부 텍스트, `core.session.end <id> failed`와 그 거부를 담아 실패하므로 메시지 없이 열린 session이 남지 않는다.
+- 명령은 `core.session.open {plugin, params, size}`를 실행한다. `plugin`은 정의의 값, `params`는 해석의 `{program, args, role, directory}`이며 `args`는 위의 인자를 담고 `directory`는 정의의 작업 폴더 `cwd`다. `size`는 창의 `{width, height, scale}`로, `core.window.workbench`의 `width`, `height`, `scale`이며 각각 양수다([소유 세션](service.ko.md#소유-세션)). `message`가 주어지면 이어서 `core.session.submit {session, text: message}`를 실행한다. submit이 거부하면 `core.session.end`로 session을 끝내고, 명령은 거부 텍스트와 `session <id> ended`로 실패한다. `core.session.end`도 실패하면 거부 텍스트, `core.session.end <id> failed`와 그 거부를 담아 실패하므로 메시지 없이 열린 session이 남지 않는다.
 - 명령 `agents.definition.launch {group, definition?, project, acceptAll?, agent?, resume?, isolation?}`은 정의 계정의 home을 준비한([home 준비](#home-준비)) 다음 session을 열지 않고 정의의 session 인자를 해석해 `{plugin, params, cwd}`를 답한다. `plugin`은 정의의 값, `params`는 `{program, args, role, directory}`이며 `args`는 start의 인자를 담고, `cwd`는 작업 폴더다. 옵션과 `project`, terminal plugin의 검사는 `agents.session.start`와 같다. `isolation`이 주어지면 boolean이며 다른 값은 `isolation must be a boolean`으로 거부한다. `directory`가 주어지면 session의 절대 폴더다. `params.directory`와 `cwd`에서 정의의 작업 폴더를 대신하며, 절대 폴더가 아닌 값은 `directory must be an absolute folder`로 거부한다. `true`이면 `claude`의 격리 인자 `--setting-sources project,local`과 `--settings {"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}`를 더하며, 이 인자는 사용자 설정, 사용자 지침, 사용자 범위 MCP 서버를 읽지 않고 도구의 shell을 bash로 둔다. 자기 session을 열고 그 정책을 적용하는 호출자, 예컨대 room만 `isolation`을 넘긴다.
-- `agents.session.end {session}`은 이 page가 연 session에 대해 `core.session.end {session}`을 실행한다. 이 page가 연 적이 없는 `session`은 `session <id> was not started by agents`로 거부하며, 어떤 session도 끝내지 않는다.
-- `agents.session.send {session, text}`는 이 page가 연 session에 대해 `core.session.submit {session, text}`를 실행하므로, maker group의 plugin이 자기 혼에게 나중 메시지를 보낸다. 이 page가 연 적이 없는 `session`은 `session <id> was not started by agents`로, 글이 아닌 `text`는 `text must be a text`로, CR이나 LF를 담은 `text`는 `text must not contain CR or LF`로 거부한다. 거부된 호출은 아무것도 submit하지 않는다.
-- 상태 `agents.session.status`는 이 page가 연 session마다 `{session, state}` 항목 하나를 시작 순서대로 담는다. `state`는 `core.sessions`가 session을 나열하는 동안 `running`이고, 나열하지 않게 되면 `ended`다. 이는 session의 이벤트 `workbench.session.end` 뒤의 상태다. page가 session을 연 적이 없으면 값은 `[]`이고, `core.sessions`가 값을 갖기 전에는 `null`이다. `null`도 list도 아닌 `core.sessions`의 값은 error 표시에 보고하고, 상태는 마지막 값을 유지한다.
+- `agents.session.end {session}`은 서비스가 연 session에 대해 `core.session.end {session}`을 실행한다. 서비스가 연 적이 없는 `session`은 `session <id> was not started by agents`로 거부하며, 어떤 session도 끝내지 않는다.
+- `agents.session.send {session, text}`는 서비스가 연 session에 대해 `core.session.submit {session, text}`를 실행하므로, maker group의 plugin이 자기 혼에게 나중 메시지를 보낸다. 서비스가 연 적이 없는 `session`은 `session <id> was not started by agents`로, 글이 아닌 `text`는 `text must be a text`로, CR이나 LF를 담은 `text`는 `text must not contain CR or LF`로 거부한다. 거부된 호출은 아무것도 submit하지 않는다.
+- 상태 `agents.session.status`는 서비스가 연 session마다 `{session, state}` 항목 하나를 시작 순서대로 담는다. `state`는 `core.sessions`가 session을 나열하는 동안 `running`이고, 나열하지 않게 되면 `ended`다. 이는 session의 이벤트 `workbench.session.end` 뒤의 상태다. 서비스가 session을 연 적이 없으면 값은 `[]`이고, `core.sessions`가 값을 갖기 전에는 `null`이다. `null`도 list도 아닌 `core.sessions`의 값은 error 표시에 보고하고, 상태는 마지막 값을 유지한다.
 
-이유: owned session만이 메시지, 종료, 상태에 쓰는 식별자를 core가 준다. session을 여는 page가 그 owner이므로 page가 자기 session의 상태를 가진다.
+이유: owned session만이 메시지, 종료, 상태에 쓰는 식별자를 core가 준다. session을 여는 page가 그 owner이므로 서비스가 자기 session의 상태를 가진다.
 
 ## 거부
 
@@ -118,7 +118,7 @@ settings tab의 agents plugin page는 core의 선언으로 계정을 보인다. 
 
 `agents.definition.change`는 `agents.definition.define`의 검사를 실행하고, 식별자가 그룹의 member이고 저장된 정의여야 한다고 요구한다. 같은 식별자로 `core.role.define`을 호출해 role을 다시 정의하며, 이름, 계정, 작업 폴더를 저장한다. record의 plugin, maker, launch는 그대로 둔다.
 
-command는 그것을 바인딩한 대화상자의 document에서 실행된다. 페이지는 자신이 등록한 command만 실행하기 때문이다. 대화상자와 섹션은 규칙을 `ui/definition-commands.js`에서 공유하며, 양식의 순수 규칙은 `ui/dialog-rules.js`에 있다.
+command는 그것을 바인딩한 대화상자의 document에서 실행된다. 페이지는 자신이 등록한 command만 실행하기 때문이다. 섹션의 control은 [서비스](service.ko.md)의 command를 실행한다. 대화상자와 서비스는 규칙을 `ui/definition-commands.js`에서 공유하며, 양식의 순수 규칙은 `ui/dialog-rules.js`에 있다.
 
 ## 대화상자의 계정 상태
 

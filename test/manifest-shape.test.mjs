@@ -11,7 +11,7 @@ const manifest = JSON.parse(read("plugin.json"));
 const pkg = JSON.parse(read("package.json"));
 
 // The members that the manifest of this plugin declares. A member that core lists later is added here with its test.
-const DECLARED_MEMBERS = ["id", "name", "description", "maker", "sections", "dialogs", "requires", "settings", "extends", "data", "accounts", "programs", "exposes"];
+const DECLARED_MEMBERS = ["id", "name", "description", "maker", "sections", "service", "dialogs", "requires", "settings", "extends", "data", "accounts", "programs", "exposes"];
 
 test("plugin.json declares only the members of this skeleton, which include accounts and no settingsView", () => {
   assert.deepEqual(Object.keys(manifest).sort(), [...DECLARED_MEMBERS].sort());
@@ -171,7 +171,7 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     },
     {
       name: "agents.definition.open",
-      description: "Opens the definition dialog of the window for the group. Without id the dialog adds a definition to the group; with id it shows the stored definition and its role for changing.",
+      description: "Opens the definition dialog of the window for the group. Without id the dialog adds a definition to the group; with id it shows the stored definition and its role for changing. The definitions section serves it, because a dialog opens from a page that presents.",
       params: { type: "object", properties: { group: { type: "string" }, id: { type: "string" } }, required: ["group"] },
       result: { type: "null" },
     },
@@ -189,7 +189,7 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     },
     {
       name: "agents.session.seen",
-      description: "Marks the session of the tab seen, so its row no longer shows a new answer. A tab whose session the section does not follow is refused.",
+      description: "Marks the session of the tab seen, so its row no longer shows a new answer. A tab whose session the service does not follow is refused.",
       params: { type: "object", properties: { tab: { type: "string" } }, required: ["tab"] },
       result: { type: "null" },
     },
@@ -200,10 +200,10 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     {"name": "agents.session.answer", "description": "Selects the choice index of the cursor list that the session of the tab shows: reads the screen again, refuses a choice that the screen does not show or whose text differs from text when text is given, then types the arrow keys and Enter with core.session.input, or for a tab of the terminal plugin of the setting terminalPlugin with <plugin>.input on its surface. Returns {index, text}.", "params": {"type": "object", "properties": {"tab": {"type": "string"}, "index": {"type": "integer"}, "text": {"type": "string"}}, "required": ["tab", "index"]}, "result": {"type": "object"}},
     {"name": "agents.session.interrupt", "description": "Stops the running turn of the agent session of the tab: types Escape, as the person presses it in the terminal, into the owned session that the tab shows with core.session.input, else with <plugin>.input of the terminal plugin of the setting terminalPlugin on the surface of a tab of that plugin. Returns {tab}.", "params": {"type": "object", "properties": {"tab": {"type": "string"}}, "required": ["tab"]}, "result": {"type": "object"}},
     {"name": "agents.session.clear", "description": "Clears the input line of the agent CLI of the tab, such as the prompt that claude puts back into it after an interrupt: reads the screen as agents.session.choices does, finds the input line of the kind of the tab (claude or codex), and when it is not empty types Ctrl+U until the line reads empty, then reads it again. A line that Ctrl+U leaves as it is is the placeholder of an empty line. Refuses a tab like the other write commands, a tab that runs no agent CLI of a known kind, a screen that shows a list or no input line, and a line that still reads text. Returns {cleared, text} with the removed text.", "params": {"type": "object", "properties": {"tab": {"type": "string"}}, "required": ["tab"]}, "result": {"type": "object"}},
-    {"name": "agents.session.resume", "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.", "params": {"type": "object", "properties": {"kind": {"type": "string"}, "session": {"type": "string"}, "cwd": {"type": "string"}, "home": {"type": "string"}}, "required": ["kind", "session", "cwd", "home"]}, "result": {"type": "object"}},
+    {"name": "agents.session.resume", "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session of the service of the plugin, with the size of the window, with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.", "params": {"type": "object", "properties": {"kind": {"type": "string"}, "session": {"type": "string"}, "cwd": {"type": "string"}, "home": {"type": "string"}}, "required": ["kind", "session", "cwd", "home"]}, "result": {"type": "object"}},
     {"name": "agents.session.history", "description": "Returns the past sessions of the homes of the kind (default claude), newest first, without the sessions of the followed tabs: {sessions, next}, each session {kind, home, session, file, cwd, title, prompt, last, size}, at most limit (1 to 50, default 50) whose session file changed before the time before (milliseconds, default 0 for now); next is the before of the next page, or null. The rules are in docs/spec/sessions.md#past-sessions.", "params": {"type": "object", "properties": {"kind": {"type": "string"}, "limit": {"type": "integer"}, "before": {"type": "integer"}}}, "result": {"type": "object", "properties": {"sessions": {"type": "array", "items": {"type": "object"}}, "next": {"type": ["integer", "null"]}}, "required": ["sessions", "next"]}},
     {"name": "agents.session.relay", "description": "Reads, installs or removes the relay in the claude home of the person with the program relay-install: install keeps the status line of the person and adds the status line and the hooks of the plugin, remove puts the settings back. install and remove change the settings of the person, so they are refused without confirm true, which a caller sends only after the person agreed. Returns {home, installed}. The rules are in docs/spec/sessions.md#relay.", "params": {"type": "object", "properties": {"action": {"type": "string", "enum": ["state", "install", "remove"]}, "confirm": {"type": "boolean"}}, "required": ["action"]}, "result": {"type": "object", "properties": {"home": {"type": "string"}, "installed": {"type": "boolean"}}, "required": ["home", "installed"]}},
-    {"name": "agents.session.relay.open", "description": "Opens the relay dialog of the window, which shows whether the claude home of the person relays its sessions and whose button installs or removes the relay with agents.session.relay and confirm true.", "params": {"type": "object", "properties": {}}, "result": {"type": "null"}},
+    {"name": "agents.session.relay.open", "description": "Opens the relay dialog of the window, which shows whether the claude home of the person relays its sessions and whose button installs or removes the relay with agents.session.relay and confirm true. The running agents section serves it, because a dialog opens from a page that presents.", "params": {"type": "object", "properties": {}}, "result": {"type": "null"}},
     {
       name: "agents.session.start",
       description: "Opens the owned session of a definition of the group, or of the leader of the group without a definition. Submits the message as its first input when it is given. The options acceptAll, agent and resume add to the arguments of the session. Returns the session. The rules are in docs/spec/definitions.md#soul-sessions.",
@@ -218,13 +218,13 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     },
     {
       name: "agents.session.end",
-      description: "Ends a session that the page started, with core.session.end.",
+      description: "Ends a session that agents.session.start started, with core.session.end.",
       params: { type: "object", properties: { session: { type: "string" } }, required: ["session"] },
       result: { type: "null" },
     },
     {
       name: "agents.session.send",
-      description: "Submits the text to a session that the page started, with core.session.submit. A text with CR or LF is refused.",
+      description: "Submits the text to a session that agents.session.start started, with core.session.submit. A text with CR or LF is refused.",
       params: { type: "object", properties: { session: { type: "string" }, text: { type: "string" } }, required: ["session", "text"] },
       result: { type: "null" },
     },
@@ -236,7 +236,7 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     },
     {
       name: "agents.group.open",
-      description: "Opens the group dialog of the window, whose add button runs agents.group.create with the name of the group.",
+      description: "Opens the group dialog of the window, whose add button runs agents.group.create with the name of the group. The definitions section serves it, because a dialog opens from a page that presents.",
       params: { type: "object", properties: {} },
       result: { type: "null" },
     },
@@ -283,9 +283,8 @@ test("plugin.json declares the extension point agents.makers in extends with its
 });
 
 test("package.json declares the core range of the plugin, the files of its release and the bin programs of the accounts, the statusline, the relay and the session", () => {
-  // Core 0.0.69 lets a view run the declared commands of the plugin of a category setting on a named surface (core F1816, F1818), which
-  // the session commands run on a tab of the terminal plugin of terminalPlugin (A96-1).
-  assert.deepEqual(pkg.engines, { soksak: "^0.0.69" });
+  // Core 0.0.72 runs the service of a plugin in each window (core F1831), which serves the commands and the statuses of agents (A116).
+  assert.deepEqual(pkg.engines, { soksak: "^0.0.72" });
   assert.deepEqual(pkg.files, ["plugin.json", "ui", "bin"]);
   // The pack keeps the executable mode only of the files that bin names, and the host runs each program file as an executable.
   assert.deepEqual(pkg.bin, {

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { APPS } from "@soksak/window-check/app.mjs";
-import { LIMIT, openProject, sectionSurface } from "./project-window.mjs";
+import { LIMIT, openProject } from "./project-window.mjs";
 
 const SECTION = "agents.running";
 const STATUS = "agents.session.status";
@@ -13,13 +13,12 @@ const MAKER_GROUP = "fixture";
 
 for (const app of Object.values(APPS)) {
   test(`${app.name}: an owned session of the maker group starts unshown and a command attaches it to a tab`, { timeout: LIMIT }, async (t) => {
-    const { first, root, sidebar } = await openProject(t, app, [SECTION]);
-    const surface = await sectionSurface(first, sidebar, SECTION);
+    const { first, root } = await openProject(t, app, [SECTION]);
 
     // The session of the leader of the group, which no tab holds after the start.
     const { session } = await first.run("agents.session.start", { group: MAKER_GROUP, project: root });
     await first.until(STATUS, (value) => Array.isArray(value) && value.some((item) => item.session === session && item.state === "running"),
-      `section ${SECTION} did not report the session ${session} as running in ${STATUS}`, { surface });
+      `the service did not report the session ${session} as running in ${STATUS}`);
 
     // The command attaches a tab of the card to the session, and the layout then holds that session.
     await first.run("agents.session.show", { session });

@@ -1,6 +1,6 @@
 // The status agents.groups of a page (A77, docs/spec/makers.md#status). The value is the sorted identifiers of the maker groups that the page
-// last read from the stored key groups or stored in a listing, and null before its first publish. Each page registers its own status, so
-// the value of a surface is the groups of that page. Subscribers receive a value only when its identifiers differ from the last one.
+// last read from the stored key groups or stored in a listing, and null before its first publish. The service of the plugin registers it
+// (docs/spec/service.md). Subscribers receive a value only when its identifiers differ from the last one.
 export const GROUP_STATUS = "agents.groups";
 
 export function createGroupStatus() {

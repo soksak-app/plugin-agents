@@ -4,6 +4,6 @@
   "private": true,
   "license": "MIT",
   "description": "The maker fixture of the agents window check; not released.",
-  "engines": { "soksak": "^0.0.69" },
+  "engines": { "soksak": "^0.0.72" },
   "files": ["plugin.json", "maker.js", "plugin"]
 }

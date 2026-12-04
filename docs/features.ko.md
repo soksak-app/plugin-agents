@@ -1,9 +1,10 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
-- [~] A115 — P0, A114 다음: A114를 0.0.17로 릴리즈한다.
+- [o] A116 — P0, core v0.0.72(F1831) 다음: 서비스 `ui/service.html`이 사이드바가 어떤 섹션을 보여 주든 모든 창에서 plugin의 명령과 상태를 제공한다([서비스](spec/service.ko.md)). 입력: `environment.json`의 사이드바 묶음이 agents의 섹션을 빼는 창과, `agents.session.read`를 실행하는 다른 plugin의 페이지. 기대: 서비스는 tracker 하나로 에이전트 탭을 따라가고 그 알림을 주며, `agents.session.list`, `agents.session.status`, `agents.groups`, `agents.session.relay.open`을 뺀 모든 `agents.session.*` 명령, `agents.running.select`, group과 정의의 명령, `agents.definition.launch`를 제공한다. 재개한 세션과 혼 세션을 서비스가 열므로 섹션이 생기고 사라져도 열린 채로 남고, 세션은 `core.window.workbench`의 창 크기로 열린다. 서비스는 프로젝트의 maker group을 나열한다. 섹션은 서비스의 상태로 그리고 서비스의 명령을 실행하며, 서비스가 열 수 없는 다이얼로그를 여는 `agents.session.relay.open`, `agents.group.open`, `agents.definition.open`만 제공한다. 프로젝트가 없는 창은 저장된 group의 명령을 `the window shows no project`로 거부한다. plugin은 core 0.0.72를 요구한다. Red: 실행 중인 에이전트 섹션이 세션 명령과 상태를, 정의 섹션이 group과 혼 세션의 명령을 등록했으므로, 그 섹션이 없는 창은 `owner agents has not registered command agents.session.read`로 답했다. plugin이 서비스를 선언하지 않고 각 섹션이 명령을 등록했으므로 `test/service.test.mjs`가 실패했다. Verified: `test/service.test.mjs`가 SDK의 test host에서 서비스와 섹션의 시작 값으로 `ui/service.js`와 두 섹션을 실행하고 통과한다. 남은 일: 빌드한 애플리케이션에서 섹션이 없는 창의 창 검사.
+- [o] A115 — P0, A114 다음: A114를 0.0.17로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.17을 게시했고 registry가 그 버전을 나열한다(registry G180).
   - [o] A115-1 — 버전 0.0.17을 선언해 릴리즈 실행이 A114를 게시하게 한다.
-  - [ ] A115-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.
+  - [o] A115-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다. 결과: 릴리즈 실행이 성공으로 끝났고 게시된 인덱스가 0.0.17을 나열한다.
 - [o] A114 — P1, A104와 A96-1 다음: `agents.session.clear {tab}`은 탭의 에이전트 CLI 입력 줄을 비운다([명령](spec/sessions.ko.md#명령)). 입력: 페이지가 턴을 중단해 중단된 프롬프트가 입력 줄에 되돌아온 claude 탭, 줄을 입력한 codex 탭과 입력 칸이 빈 codex 탭. 기대: 명령은 화면에서 종류의 입력 줄을 읽고 빌 때까지 Ctrl+U를 친 뒤 지운 프롬프트와 함께 `{cleared: true, text}`를 돌려준다. 빈 줄에는 키를 치지 않고, Ctrl+U로 바뀌지 않는 자리 표시 글은 빈 줄로 읽으며, 다른 쓰기 명령처럼, 그리고 알려진 종류의 에이전트 CLI가 없는 탭, 목록을 보이는 화면, 남는 줄에서 거절한다. Red: 줄을 비우는 명령이 없어 중단 뒤 제출한 줄이 되돌아온 프롬프트 뒤에 붙었고, `clearSession`과 `inputLine`이 없어 `test/sessions-clear.test.mjs`가 실패했다. Verified: `test/sessions-clear.test.mjs`가 claude와 codex의 녹화 화면을 각 Ctrl+U 앞뒤로 녹화 순서대로 재생해 통과한다. 녹화에서 claude는 Ctrl+U마다 줄의 한 행을, codex는 줄 전체를 지웠다.
 - [o] A113 — P0, A108~A112와 A96-1 다음: A108~A112와 A96-1을 0.0.16으로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.16을 게시했고 registry가 그 버전을 나열한다(registry G178).
   - [o] A113-1 — 버전 0.0.16을 선언해 릴리즈 실행이 A108~A112와 A96-1을 게시하게 한다.

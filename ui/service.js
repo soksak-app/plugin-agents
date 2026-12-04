@@ -1,0 +1,304 @@
+// The service of agents (docs/spec/service.md): the page without presentation that each window runs whatever its layout, so the commands
+// and the statuses of the plugin do not depend on the sections that the sidebars show. It follows the sessions of the agent tabs of the
+// window with one tracker, gives their notices, reads, writes and resumes them, lists the past sessions, keeps the relay, stores the groups
+// and the definitions, starts the soul sessions, which it owns, and lists the connected maker groups. The sections draw from its statuses
+// and run its commands; the commands that open a dialog stay with the sections, because a service presents nothing.
+import { createExpose } from "@soksak/plugin-api";
+import { createViewBridge } from "@soksak/plugin-api/view";
+import { exposurePort } from "./exposure-port.js";
+import { createMakerListing } from "./maker-listing.js";
+import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
+import { showSession } from "./sessions.js";
+import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
+import { sessionStatus as listStatus } from "./sessions/rows.js";
+import { createSessionTracker } from "./sessions/tracker.js";
+import { answerSession, clearSession, interruptSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
+import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
+import { relayAction } from "./sessions/relay.js";
+import { pastSessions } from "./sessions/history.js";
+import { createSessionNotices } from "./sessions/notices.js";
+import { parseGroups } from "./groups.js";
+import { parseDefinitions, removeDefinition } from "./definition-records.js";
+import { removeMember, setLeader } from "./roles.js";
+import { endSoulSession, launchDefinition, sendSoulSession, sessionStatus as startedStatus, startSoulSession } from "./soul-session.js";
+
+const WHERE = "agents.service";
+const GROUPS = "groups";
+const DEFINITIONS = "definitions";
+
+// Errors that occur before the bridge exists wait in losses and are written to the application log once it does.
+const losses = [];
+let reportError = (where, text) => losses.push([where, text]);
+const bridge = createViewBridge({
+  handler: window.webkit.messageHandlers["sok-view"],
+  report: (event) => { if (event.kind !== "open-calls") reportError("view calls", JSON.stringify(event)); },
+});
+reportError = (where, text) => bridge.runtime.error(where, text);
+for (const [where, text] of losses.splice(0)) reportError(where, text);
+
+const start = window.sokSurface;
+if (start === null || typeof start !== "object") throw new Error("the service of agents has no start values: window.sokSurface is missing");
+// The project of the window, or null at the home of a window without a project: the commands of the stored groups and definitions need one.
+const root = start.project?.root ?? null;
+const projectRoot = () => {
+  if (root === null) throw new Error("the window shows no project");
+  return root;
+};
+
+const exposure = createExpose(exposurePort(bridge, WHERE, reportError), () => start.declarations);
+const callCore = (name, params) => bridge.calls.request(name, params);
+const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings, program: bridge.runtime.program, dataFolder: start.dataFolder };
+
+// The values of the watched core statuses, each replaced when its watch delivers a new one.
+let grid = null;
+let sessions = null;
+let terminals = null;
+let workbench = null;
+
+// The size that an owned session opens with: the content size and the backing scale of the window, because the service has no place of its
+// own; the tab that shows the session gives it the size of its card (core docs/spec/plugins.md#owned-sessions).
+function sessionSize() {
+  const { width, height, scale } = workbench ?? {};
+  if (![width, height, scale].every((value) => typeof value === "number" && value > 0)) throw new Error("the size of the window is not known yet: core.window.workbench has no width, height and scale");
+  return { width, height, scale };
+}
+
+// The homes of each agent kind: the home of the person, then the homes of the accounts of the kind (docs/spec/sessions.md#homes).
+let personHome = null;
+async function homes(kind) {
+  if (personHome === null) {
+    const result = await bridge.runtime.program.run("person-home", ["HOME"]);
+    if (result.code !== 0) throw new Error(`person-home exited with ${result.code}: ${result.stderr.trim()}`);
+    personHome = result.stdout.trim();
+  }
+  const accounts = parseAccounts((await bridge.runtime.data.get("accounts")) ?? []);
+  const folder = parseAccountFolder((await bridge.runtime.data.get("account-folder")) ?? null) ?? accountFolderOf(start.dataFolder);
+  const own = kind === "claude" ? [`${personHome}/.claude`] : kind === "codex" ? [`${personHome}/.codex`] : [];
+  return [...own, ...accounts.filter((account) => account.kind === kind).map((account) => `${folder}/${account.id}`)];
+}
+
+// The folders that session watch follows for a kind: the home of the person and the folder of the account homes.
+async function watchRoots(kind) {
+  const all = await homes(kind);
+  const folder = parseAccountFolder((await bridge.runtime.data.get("account-folder")) ?? null) ?? accountFolderOf(start.dataFolder);
+  return [...new Set(all.map((home) => (home.startsWith(`${folder}/`) ? folder : home)))];
+}
+
+// The run of the program session, whose stdout is the answer; a failed run is refused with its stderr, and signal cancels the run.
+async function runSession(args, { signal } = {}) {
+  const result = await bridge.runtime.program.run("session", args, { signal });
+  if (result.code !== 0) throw new Error(`session ${args[0]} exited with ${result.code}: ${result.stderr.trim()}`);
+  if (result.truncated?.stdout) throw new Error(`session ${args[0]}: the output passed the limit of a program run`);
+  return result.stdout;
+}
+
+// The one tracker of the window: it follows the session of each agent tab of core.grid (docs/spec/sessions.md#tracker).
+const listListeners = new Set();
+const notices = createSessionNotices(callCore, (error) => reportError(WHERE, `notice: ${error?.message ?? error}`));
+const tracker = createSessionTracker({
+  run: runSession,
+  homes,
+  roots: watchRoots,
+  // A session of a hidden tab that waits for the person or ended its turn gives its card a notice (docs/spec/sessions.md#notices).
+  notify: (notice) => { notices.add(notice); },
+  answered: (end) => notices.answered(end),
+  changed: () => {
+    const value = listStatus(tracker.rows());
+    for (const listener of listListeners) listener(value);
+  },
+});
+
+// The command agents.session.history {kind, limit, before}: the past sessions of the homes of the kind without the followed sessions.
+const followedSessions = () => tracker.rows().map((row) => row?.session).filter((session) => typeof session === "string");
+async function sessionHistory(params = {}) {
+  const kind = params.kind ?? "claude";
+  return pastSessions(runSession, await homes(kind), { ...params, kind, exclude: followedSessions() });
+}
+
+// The terminal plugin of the setting terminalPlugin, whose declared commands write to a tab that runs its own terminal session, on the
+// surface of the tab (docs/spec/sessions.md#commands); null while the setting names none, so only the owned sessions take writes.
+async function terminalWrites() {
+  const settings = await bridge.runtime.settings.read();
+  const plugin = typeof settings?.terminalPlugin === "string" && settings.terminalPlugin !== "" ? settings.terminalPlugin : null;
+  if (plugin === null) return null;
+  return {
+    plugin,
+    command: (name, params, surface) => bridge.runtime.command(name, params, { surface }),
+    session: (surface) => statusOnce(`${plugin}.session`, surface),
+  };
+}
+
+// The value that the status name of the plugin of surface has now: the first value of a watch on the surface, which then ends.
+function statusOnce(name, surface) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let stop = null;
+    stop = bridge.runtime.status.watch(name, (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+      queueMicrotask(() => stop?.());
+    }, { surface });
+    stop.ready.catch((error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
+  });
+}
+
+// The command agents.running.select {tab}: selects the tab in the window.
+async function select({ tab }) {
+  await callCore("core.layout.select", { tab });
+  return null;
+}
+
+// The command agents.session.show {session}: shows the open session in the current card.
+async function showAgentSession({ session }) {
+  await showSession(callCore, { session }, sessions);
+  return null;
+}
+
+// The command agents.session.seen {tab}: marks the session of the tab seen, as a page that shows the session asks (docs/spec/sessions.md#tracker).
+async function seenSession({ tab }) {
+  tracker.seen(tab);
+  return null;
+}
+
+// The command agents.session.relay {action, confirm}: reads, installs or removes the relay in the claude home of the person
+// (docs/spec/sessions.md#relay); install and remove need confirm true.
+async function relaySession(params) {
+  return relayAction((name, args) => bridge.runtime.program.run(name, args), (await homes("claude"))[0], params);
+}
+
+// The commands of the stored groups and definitions (docs/spec/definitions.md), whose rules are in definition-commands.js and roles.js.
+async function removeDefinitionCommand({ group, id }) {
+  projectRoot();
+  const current = parseGroups((await bridge.runtime.data.get(GROUPS)) ?? {});
+  removeMember(current, group, id);
+  removeDefinition(parseDefinitions((await bridge.runtime.data.get(DEFINITIONS)) ?? {}), id);
+  await callCore("core.role.remove", { id });
+  await bridge.runtime.data.change(DEFINITIONS, (value) => removeDefinition(value, id));
+  await bridge.runtime.data.change(GROUPS, (value) => removeMember(value, group, id));
+  return null;
+}
+
+// The command agents.group.leader {group, id}: makes the member the leader of the group (docs/spec/definitions.md#leader).
+async function leader({ group, id }) {
+  projectRoot();
+  setLeader(parseGroups((await bridge.runtime.data.get(GROUPS)) ?? {}), group, id);
+  await bridge.runtime.data.change(GROUPS, (value) => setLeader(value, group, id));
+  return null;
+}
+
+// The soul sessions that the service started, in the order of the start (docs/spec/definitions.md#soul-sessions). The service owns them,
+// so they live while the window and the plugin do, whichever sections the sidebars show.
+const started = [];
+const startedListeners = new Set();
+const startedValue = () => (sessions === null ? null : startedStatus(started, sessions));
+const publishStarted = () => { for (const listener of startedListeners) listener(startedValue()); };
+
+// Runs the declared program home-prepare for the home of an account before a member starts (docs/spec/definitions.md#home-preparation).
+async function prepareHome(kind, home, folder) {
+  const reply = await bridge.runtime.program.run("home-prepare", [kind, home, folder]);
+  if (reply.code !== 0) throw new Error(`home-prepare exited with ${reply.code}: ${reply.stderr.trim()}`);
+}
+
+// The stored values that a session starts from.
+async function soulData() {
+  return {
+    prepare: prepareHome,
+    groups: (await bridge.runtime.data.get(GROUPS)) ?? {},
+    definitions: (await bridge.runtime.data.get(DEFINITIONS)) ?? {},
+    accounts: (await bridge.runtime.data.get("accounts")) ?? [],
+    accountFolder: await bridge.runtime.data.get("account-folder"),
+    terminals,
+    project: projectRoot(),
+  };
+}
+
+async function sessionStart({ group, definition, project, message, acceptAll, agent, resume }) {
+  const data = { ...(await soulData()), size: sessionSize() };
+  const { session } = await startSoulSession(callCore, { group, definition, project, message, acceptAll, agent, resume }, data);
+  started.push(session);
+  publishStarted();
+  return { session };
+}
+
+// The status agents.groups: the maker groups that the service last read from the stored groups or stored in a listing (docs/spec/makers.md#status).
+const groupStatus = createGroupStatus();
+async function readGroups() {
+  try {
+    groupStatus.publish(parseGroups((await bridge.runtime.data.get(GROUPS)) ?? {}));
+  } catch (error) {
+    reportError(WHERE, `groups could not be read: ${error?.message ?? error}`);
+  }
+}
+
+const commands = {
+  "agents.running.select": select,
+  "agents.session.show": showAgentSession,
+  "agents.session.seen": seenSession,
+  "agents.session.read": async (params) => readSession(tracker, params),
+  "agents.session.meta": async (params) => sessionMeta(tracker, params),
+  "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.choices": async (params) => sessionChoices(callCore, grid, params, await terminalWrites()),
+  "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites()),
+  // A resumed session is owned by the service, so it stays open while the sections come and go (docs/spec/sessions.md#past-sessions).
+  "agents.session.resume": async (params) => resumeSession(callCore, {
+    ...params,
+    defaultHome: (await homes(params.kind))[0] ?? null,
+    plugin: await terminalPlugin(api),
+    size: sessionSize(),
+  }),
+  "agents.session.history": sessionHistory,
+  "agents.session.relay": relaySession,
+  "agents.session.start": sessionStart,
+  "agents.definition.launch": async (params) => launchDefinition(await soulData(), params),
+  "agents.session.end": (params) => endSoulSession(callCore, params, started),
+  "agents.session.send": (params) => sendSoulSession(callCore, params, started),
+  "agents.group.create": (params) => { projectRoot(); return createGroupRecord(api, params); },
+  "agents.definition.define": (params) => { projectRoot(); return defineDefinitionRecord(api, params); },
+  "agents.definition.change": (params) => { projectRoot(); return changeDefinitionRecord(api, params); },
+  "agents.definition.remove": removeDefinitionCommand,
+  "agents.group.leader": leader,
+};
+
+const subscribe = (set) => (listener) => { set.add(listener); return () => { set.delete(listener); }; };
+await Promise.all([
+  ...Object.entries(commands).flatMap(([name, handler]) => [exposure.command(name, handler), bridge.commands.register(name, handler)]),
+  exposure.status("agents.session.list", () => listStatus(tracker.rows()), subscribe(listListeners)),
+  exposure.status("agents.session.status", startedValue, subscribe(startedListeners)),
+  exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
+]);
+
+bridge.runtime.status.watch("core.grid", (value) => {
+  grid = value;
+  if (value === null) return;
+  try {
+    tracker.sync(value);
+  } catch (error) {
+    reportError(WHERE, `the sessions could not follow core.grid: ${error?.message ?? error}`);
+  }
+});
+// A value that is neither null nor a list is reported and leaves the last list in place.
+bridge.runtime.status.watch("core.sessions", (value) => {
+  if (value !== null && !Array.isArray(value)) {
+    reportError(WHERE, "core.sessions is not a list; the service keeps its last value");
+    return;
+  }
+  sessions = value;
+  publishStarted();
+});
+bridge.runtime.status.watch("core.window.workbench", (value) => { workbench = value; });
+// The terminal plugins of core: the entries of the category terminal (core docs/spec/plugins.md#plugin-categories); null while core gives none.
+bridge.runtime.status.watch("core.plugin-categories", (value) => { terminals = Array.isArray(value?.terminal) ? value.terminal.map((entry) => entry?.id) : null; });
+
+// The stored groups and the maker groups belong to the project of the window, so a window without a project lists none.
+if (root !== null) {
+  bridge.runtime.data.on(() => { readGroups(); });
+  await readGroups();
+  await createMakerListing({ bridge, reportError, dataFolder: start.dataFolder, root, groupStatus }).start();
+}

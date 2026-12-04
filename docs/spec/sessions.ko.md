@@ -2,7 +2,7 @@
 
 [English](sessions.md)
 
-터미널 탭에서 도는 에이전트 CLI는 자기 홈의 세션 파일에 대화를 쓴다. plugin은 창의 에이전트 탭마다 그 파일을 읽으므로, 실행 중인 에이전트 섹션은 탭을 세션의 제목으로 부르고 세션이 하는 일을 보여 준다. CLI를 정의가 띄웠든, 방이 띄웠든, 사람이 셸에서 띄웠든 같다. plugin은 CLI의 파일을 쓰지 않으며, 세션에 쓰는 쪽은 터미널 하나다.
+터미널 탭에서 도는 에이전트 CLI는 자기 홈의 세션 파일에 대화를 쓴다. plugin의 [서비스](service.ko.md)는 창의 에이전트 탭마다 그 파일을 읽으므로, 실행 중인 에이전트 섹션은 탭을 세션의 제목으로 부르고 세션이 하는 일을 보여 준다. CLI를 정의가 띄웠든, 방이 띄웠든, 사람이 셸에서 띄웠든 같다. plugin은 CLI의 파일을 쓰지 않으며, 세션에 쓰는 쪽은 터미널 하나다.
 
 ## 모델
 
@@ -88,15 +88,15 @@ tracker는 세션 파일을 읽을 때마다 `session relay`로 마지막 읽기
 
 `session codex-history <home> <before>`는 `<home>/sessions/` 아래 rollout을 마지막으로 바뀐 시각의 새로운 순서로 나열하고, 서브에이전트의 thread(`thread_source` `subagent`이거나 `parent_thread_id`가 있는 것)는 뺀다. 항목의 세션은 그 thread이고, 폴더는 `session_meta`의 `cwd`, 제목은 `<home>/session_index.jsonl`에서 그 thread의 마지막 `thread_name`이며 없으면 첫 프롬프트다. rollout의 첫 레코드가 thread의 지침을 담으므로 머리를 1 MiB까지 읽는다.
 
-실행 중인 에이전트 섹션은 트리 끝, 카드들 뒤에 그룹 `지난 세션`을 둔다. 트리 라이브러리는 행을 이름순으로 정렬하지 않고 트리의 순서로 그리므로, 카드 이름이 무엇이든 카드가 앞에 온다. 모든 종류의 가장 새로운 지난 세션 20개이고, 행마다 제목으로 부르며 끝에 마지막으로 바뀐 날과 시각을 보인다. 섹션이 시작할 때와, 세션이 끝날 때처럼 따라가는 세션의 집합이 바뀔 때 다시 읽는다. 행을 누르면 `agents.session.resume {kind, session, cwd, home}`이 돌아 그 종류의 재개 인자와 홈으로 터미널 탭에서 세션을 연다. 파일이 작업 폴더를 부르지 않는 세션은 아무것도 돌리지 않는다.
+실행 중인 에이전트 섹션은 트리 끝, 카드들 뒤에 그룹 `지난 세션`을 둔다. 트리 라이브러리는 행을 이름순으로 정렬하지 않고 트리의 순서로 그리므로, 카드 이름이 무엇이든 카드가 앞에 온다. 모든 종류의 가장 새로운 지난 세션 20개이고, 행마다 제목으로 부르며 끝에 마지막으로 바뀐 날과 시각을 보인다. `agents.session.list`가 처음 값을 가질 때와, 세션이 끝날 때처럼 그 세션의 집합이 바뀔 때 `agents.session.history`로 다시 읽는다. 행을 누르면 `agents.session.resume {kind, session, cwd, home}`이 돌아 그 종류의 재개 인자와 홈으로 터미널 탭에서 세션을 연다. 파일이 작업 폴더를 부르지 않는 세션은 아무것도 돌리지 않는다.
 
 ## 추적
 
-실행 중인 에이전트 섹션은 program state가 어댑터의 app(`claude`는 `claude-code`, `codex`는 `codex`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 어떤 종류의 탭을 따라가는 동안 섹션은 그 종류의 홈 root, 즉 사람의 홈과 계정 홈 폴더마다 `session watch`(`codex`는 `session codex-watch`)를 마지막 읽기의 가장 이른 시작을 `since`로 하여 돌리고, watch가 끝나면 따라가는 탭을 모두 읽는다. 그래서 프로그램이 `done`을 알린 뒤에 쓰는 답과, 새 프로세스가 시작하고 잠시 뒤 부르는 이어 연 세션이 행에 닿는다. 그 종류의 탭이 남지 않으면 watch를 취소하며, 섹션은 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 탭이 카드에서 보이는 탭이 아니면 세션은 탭이 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다.
+[서비스](service.ko.md)는 program state가 어댑터의 app(`claude`는 `claude-code`, `codex`는 `codex`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 어떤 종류의 탭을 따라가는 동안 서비스는 그 종류의 홈 root, 즉 사람의 홈과 계정 홈 폴더마다 `session watch`(`codex`는 `session codex-watch`)를 마지막 읽기의 가장 이른 시작을 `since`로 하여 돌리고, watch가 끝나면 따라가는 탭을 모두 읽는다. 그래서 프로그램이 `done`을 알린 뒤에 쓰는 답과, 새 프로세스가 시작하고 잠시 뒤 부르는 이어 연 세션이 행에 닿는다. 그 종류의 탭이 남지 않으면 watch를 취소하며, 서비스는 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 탭이 카드에서 보이는 탭이 아니면 세션은 탭이 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다.
 
 ## 알림
 
-따라가는 탭이 카드에서 보이는 탭이 아닐 때 그 program state가 `blocked`가 되거나 `working`에서 `blocked`가 아닌 상태로 바뀌면, 섹션은 `core.notices.add {card, kind, title, text, system: true, action}`으로 탭의 카드에 알림을 준다. 사람을 기다리는 세션은 텍스트 `응답이 필요해요.`의 `warning`, 끝난 턴은 `턴을 마쳤어요.`의 `info`다. 제목은 120자로 자른 세션 제목이고, 없으면 종류다. 동작 `탭 보기`는 `agents.running.select {tab}`을 돌린다. `system`이 있으므로 호스트는 알림을 시스템 알림으로도 올린다. 보이는 탭은 알리지 않으며, 알림은 섹션이 아니라 에이전트 탭의 카드에 속한다. 사람이 탭에서나 `agents.session.answer`로 답해 탭의 program state가 `blocked`를 벗어나면, 섹션은 `core.notices.add`가 돌려준 `id`로 `core.notices.close {id}`를 불러 탭의 기다림 알림을 닫는다. 그래서 카드와 토스트가 더는 답을 청하지 않는다. 알림 센터의 항목은 남고, 사람이 이미 닫은 것처럼 더는 보이지 않는 알림은 그대로 둔다.
+따라가는 탭이 카드에서 보이는 탭이 아닐 때 그 program state가 `blocked`가 되거나 `working`에서 `blocked`가 아닌 상태로 바뀌면, 서비스는 `core.notices.add {card, kind, title, text, system: true, action}`으로 탭의 카드에 알림을 준다. 사람을 기다리는 세션은 텍스트 `응답이 필요해요.`의 `warning`, 끝난 턴은 `턴을 마쳤어요.`의 `info`다. 제목은 120자로 자른 세션 제목이고, 없으면 종류다. 동작 `탭 보기`는 `agents.running.select {tab}`을 돌린다. `system`이 있으므로 호스트는 알림을 시스템 알림으로도 올린다. 보이는 탭은 알리지 않고 서비스만 알림을 부르며, 알림은 plugin의 페이지가 아니라 에이전트 탭의 카드에 속한다. 사람이 탭에서나 `agents.session.answer`로 답해 탭의 program state가 `blocked`를 벗어나면, 서비스는 `core.notices.add`가 돌려준 `id`로 `core.notices.close {id}`를 불러 탭의 기다림 알림을 닫는다. 그래서 카드와 토스트가 더는 답을 청하지 않는다. 알림 센터의 항목은 남고, 사람이 이미 닫은 것처럼 더는 보이지 않는 알림은 그대로 둔다.
 
 ## 행
 
@@ -104,11 +104,11 @@ tracker는 세션 파일을 읽을 때마다 `session relay`로 마지막 읽기
 
 세션 상태는 program state `blocked`이면 `waiting`, `working`이면 `working`, 미확인이면 `unread`, 아니면 `idle`이다. 기다리는 동안 행의 `wait`는 중계된 대기의 종류(`permission`, `question` 등)이고, 중계가 없으면 `person`이다. 세션의 둘째 줄은 기다리는 동안 program state의, 없으면 중계된 대기의 메시지, 일하는 동안 마지막으로 실행 중인 호출의 줄, 아니면 복귀 요약, 마지막 답, 마지막 프롬프트다.
 
-status `agents.session.list`는 따라가는 탭마다 섹션이 처음 본 순서로 한 행 `{tab, kind, session, title, subtitle, state, cwd, branch, prs, unread, last, error}`를 담는다. `prs`는 `{url, number, repository}`를 담고, `error`는 마지막으로 실패한 읽기의 텍스트이거나 `null`이다.
+status `agents.session.list`는 따라가는 탭마다 서비스가 처음 본 순서로 한 행 `{tab, kind, session, title, subtitle, state, cwd, branch, prs, unread, last, error}`를 담는다. `prs`는 `{url, number, repository}`를 담고, `error`는 마지막으로 실패한 읽기의 텍스트이거나 `null`이다.
 
 ## 명령
 
-실행 중인 에이전트 섹션은 따라가는 탭에 이 명령을 제공한다.
+서비스는 따라가는 탭에 이 명령을 제공한다.
 
 - `agents.session.read {tab, from?, count?}`는 대화의 한 쪽 `{tab, kind, session, title, total, from, next, items, tools}`를 돌려준다. `from`은 항목 번호로 기본 0, `count`는 1부터 1000, 기본 300이며, `tools`는 그 쪽 항목의 호출과 실행 중인 모든 호출을 담는다.
 - `agents.session.meta {tab}`은 세션의 패널과 상태줄 값을 돌려준다. 장소, 환경, 모델, 권한 모드, 컨텍스트, 비용, 압축 수, MCP 서버, 쓴 파일, 풀 리퀘스트, 백그라운드 작업, 사람이 대기열에 넣은 프롬프트, 열린 턴, 턴 수, 복귀 요약, 중계된 `status`와 `wait`([중계](#중계), 중계가 없으면 `null`), 모르는 레코드 수다.
@@ -117,7 +117,7 @@ status `agents.session.list`는 따라가는 탭마다 섹션이 처음 본 순�
 - `agents.session.answer {tab, index, text?}`는 화면을 다시 읽고, 화면에 없는 선택지나 텍스트가 `text`와 다른 선택지를 거부한 뒤, 커서에서 선택지까지 화살표 키와 Enter를 친다.
 - `agents.session.interrupt {tab}`은 진행 중인 턴을 멈춘다. 탭의 터미널 세션에 사람이 터미널에서 누르듯 Escape를 친다.
 - `agents.session.clear {tab}`은 탭의 에이전트 CLI 입력 줄을 비우고 지운 글을 담아 `{cleared, text}`를 돌려준다. claude는 중단 뒤 중단된 프롬프트를 입력 줄에 되돌려 놓고 다음에 제출한 줄은 그 뒤에 붙으므로, 페이지는 중단 뒤 첫 줄 앞에 입력 줄을 비운다. codex는 중단 뒤 입력 칸을 비워 둔다. 종류는 `core.grid`에서 탭 프로그램의 app이 가리키는 종류로, claude는 `claude-code`, codex는 `codex`이며, 다른 탭은 `tab <tab> runs no agent CLI of a known kind`로 거절한다. 명령은 `choices`처럼 화면을 읽고 커서 목록을 보이는 화면은 거절한다. claude는 입력 줄을 화면의 마지막 두 구분선, 곧 첫 열부터 `─`로 된 행 사이에 `❯`로 시작하는 행부터 그린다. codex는 기록의 프롬프트도 같은 표시로 시작하므로 `›`로 시작하는 가장 아래 행에 입력 칸을 그린다. 첫 행 아래에서 두 칸 들여 쓴 행은 같은 줄이고, 글은 표시와 들여쓰기를 뺀 행을 공백으로 잇는다. 그런 줄이 없는 화면은 `the session of tab <tab> shows no input line of <kind>`로 거절한다. 빈 줄에는 키를 치지 않는다. 아니면 사람이 누르듯 Ctrl+U를 치고 줄이 바뀔 때까지 화면을 다시 읽으며, 줄이 비지 않은 동안 줄의 행 수보다 한 번 더까지 되풀이한다. claude는 한 번 누를 때마다 줄의 한 행을, codex는 줄 전체를 지운다. Ctrl+U로 바뀌지 않는 줄은 claude의 `Try "…"`나 `Ask Codex to do anything`처럼 CLI가 빈 줄에 그리는 자리 표시 글이고, 키를 친 뒤에도 다른 글이 남은 줄은 거절한다. 빈 줄에서 CLI의 다른 화면을 열 수 있으므로 Escape는 치지 않는다.
-- `agents.session.resume {kind, session, cwd, home}`은 설정 `terminalPlugin`의 터미널 plugin으로 그 종류의 재개 인자 `claude --resume <session>`나 `codex --no-daemon resume <thread>`를 `cwd`에서 소유 세션으로 열고, `home`이 사람의 기본 홈이 아니면 그 종류의 홈 변수 `CLAUDE_CONFIG_DIR`나 `CODEX_HOME`을 `home`으로 두며, 현재 카드에 보인다.
+- `agents.session.resume {kind, session, cwd, home}`은 설정 `terminalPlugin`의 터미널 plugin으로 그 종류의 재개 인자 `claude --resume <session>`나 `codex --no-daemon resume <thread>`를 `cwd`에서 소유 세션으로 열고, `home`이 사람의 기본 홈이 아니면 그 종류의 홈 변수 `CLAUDE_CONFIG_DIR`나 `CODEX_HOME`을 `home`으로 두며, 현재 카드에 보인다. 세션은 서비스가 열므로 서비스가 그 소유자이고, 사이드바가 어떤 섹션을 보여 주든 세션은 열린 채로 남는다. 세션은 창의 크기로 열린다([소유 세션](service.ko.md#소유-세션)).
 
 쓰기는 탭의 터미널 세션을 거친다. 정의, 방, 재개가 연 것처럼 소유 세션을 보이는 탭에서 `submit`, `choices`, `answer`, `interrupt`, `clear`는 `core.session.submit`, `core.session.read`, `core.session.input`을 쓴다. 사람이 셸에서 띄운 claude처럼 설정 `terminalPlugin`이 부르는 터미널 plugin의 다른 탭에서는, view가 카테고리 설정의 plugin 명령을 돌리듯 그 plugin의 선언된 명령을 탭의 surface, 곧 `core.grid`의 탭 식별자에서 돌린다. 한 줄은 `<plugin>.submit {text}`, 키는 `<plugin>.input {bytes}`, 화면은 `<plugin>.screen.rows {screen, from, count}`다. 화면은 터미널이 지금 보이는 화면에 대해 간직한 행이고, surface의 상태 `<plugin>.session`에서 읽는다. `alternate.active`이면 `alternate`, 아니면 `primary`이고, 그 화면의 `dropped + history`부터 `rows`개를 읽으므로 프로그램에 입력을 보내지 않고 사람이 viewport를 어디로 스크롤했는지와 무관하다. 다른 plugin의 탭은 `tab <tab> shows no owned session and is not a tab of the terminal plugin <plugin>; write in the tab`으로, 설정이 plugin을 부르지 않을 때 소유 세션이 없는 탭은 `tab <tab> shows no owned session, and no terminal plugin is set to write to it; write in the tab`으로 거부한다.
 

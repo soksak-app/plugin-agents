@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md)
 
-Agents plugin: agent CLI accounts, the running agents and the agent definitions of the project, shown in sidebar sections. The plugin format is defined in the soksak core specification (`docs/spec/plugins.md`).
+Agents plugin: agent CLI accounts, the running agents and the agent definitions of the project, shown in sidebar sections. Each window runs the [service](docs/spec/service.md) of the plugin, which serves its commands and statuses whatever sections the sidebars show. The plugin format is defined in the soksak core specification (`docs/spec/plugins.md`).
 
 ```sh
 make install                                # once after cloning: install the locked dependencies

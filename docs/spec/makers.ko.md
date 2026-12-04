@@ -28,7 +28,7 @@ Group을 기여하는 maker plugin은 moai(`.moai/`, claude 전용, agent마다 
 
 ## 목록
 
-연결된 maker group을 plugin의 page가 읽으면(load 시와 status `core.contributions`가 바뀔 때마다), 사용자 동작 없이 그 group의 기록을 저장하고 role을 정의한다. 창이 시작하는 plugin의 page는 모두 목록을 실행한다. 실행 중인 에이전트 section과 정의 section이 해당하므로, 프로젝트의 저장된 group은 사이드바가 보여 주는 section에 따라 달라지지 않는다. 목록은 파일을 쓰지 않는다. 목록은 먼저 group object를 검사한 뒤 다음 값을 계획하며, 검사가 하나라도 실패하면 어떤 값도 저장하기 전에 그 group의 목록을 규칙의 문장과 함께 거부한다.
+연결된 maker group을 plugin의 page가 읽으면(load 시와 status `core.contributions`가 바뀔 때마다), 사용자 동작 없이 그 group의 기록을 저장하고 role을 정의한다. project가 있는 각 창의 [서비스](service.ko.md)가 목록을 실행하므로, 프로젝트의 저장된 group은 사이드바가 보여 주는 section에 따라 달라지지 않는다. 목록은 파일을 쓰지 않는다. 목록은 먼저 group object를 검사한 뒤 다음 값을 계획하며, 검사가 하나라도 실패하면 어떤 값도 저장하기 전에 그 group의 목록을 규칙의 문장과 함께 거부한다.
 
 1. 각 agent는 정의 식별자 `<group id>-<slug>`를 얻는다. Slug는 agent `name`을 소문자로 바꾸고, `a-z`와 `0-9` 밖의 문자가 연속한 부분을 `-` 하나로 바꾸고, 양 끝의 `-`를 뗀 뒤, 전체 식별자를 64자로 자른 값이다. 빈 slug이거나 group 안에서 식별자가 겹치면 목록을 거부하고 agent 이름을 밝힌다.
 2. Agent의 계정은 저장된 순서로 처음인, `kind`가 agent의 `cli`와 같은 계정이다. 없으면 목록이 [definitions](definitions.ko.md#목록이-만든-계정)가 정한 대로 만든다.
@@ -73,4 +73,4 @@ Group을 기여하는 maker plugin은 moai(`.moai/`, claude 전용, agent마다 
 
 ## 상태
 
-window가 시작하는 각 section의 page는 status `agents.groups`(A77)를 발행한다. `plugin.json`의 `exposes`에 schema `{"type": ["array", "null"], "items": {"type": "string"}}`로 선언한다. 값은 page가 마지막으로 stored `groups` key에서 읽었거나 listing이 저장한 maker group의 identifier를 정렬한 배열이며, page가 처음 읽기 전에는 `null`이다. 각 page가 자기 status를 등록하므로, 한 window의 실행 중인 에이전트 section과 정의 section, 그리고 project의 각 window의 section이 각자 page의 값을 발행한다. page는 identifier가 마지막으로 발행한 값과 다를 때만 값을 발행하므로, 변경을 저장하지 않은 listing은 아무것도 발행하지 않는다.
+각 window의 [서비스](service.ko.md)는 status `agents.groups`(A77)를 발행한다. `plugin.json`의 `exposes`에 schema `{"type": ["array", "null"], "items": {"type": "string"}}`로 선언한다. 값은 서비스가 시작할 때와 project data가 바뀔 때마다 stored `groups` key에서 마지막으로 읽었거나 listing이 저장한 maker group의 identifier를 정렬한 배열이며, 처음 읽기 전과 project가 없는 window에서는 `null`이다. project의 각 window의 서비스가 자기 window의 값을 발행한다. 서비스는 identifier가 마지막으로 발행한 값과 다를 때만 값을 발행하므로, 변경을 저장하지 않은 listing은 아무것도 발행하지 않는다.

@@ -1,0 +1,109 @@
+// Checks the service of agents (docs/spec/service.md): each window runs ui/service.html whatever its layout, and the service serves the
+// commands and the statuses that other pages read, so a window whose sidebars leave out the sections still serves agents.session.*. The
+// sections serve only the commands that open their dialogs.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { openAgentsView, openService, PROJECT, statusOf } from "./service-window.mjs";
+
+const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"));
+
+// The commands and the statuses that the service serves, and the commands that open a dialog, which only a section serves.
+const SERVED = [
+  "agents.running.select", "agents.session.show", "agents.session.seen", "agents.session.read", "agents.session.meta", "agents.session.submit",
+  "agents.session.choices", "agents.session.answer", "agents.session.interrupt", "agents.session.clear", "agents.session.resume",
+  "agents.session.history", "agents.session.relay", "agents.session.start", "agents.definition.launch", "agents.session.end",
+  "agents.session.send", "agents.group.create", "agents.definition.define", "agents.definition.change", "agents.definition.remove",
+  "agents.group.leader",
+];
+const STATUSES = ["agents.session.list", "agents.session.status", "agents.groups"];
+const DIALOG_OPENERS = ["agents.session.relay.open", "agents.group.open", "agents.definition.open"];
+
+// The commands that the page registered with runtime.command.register, which the workbench routes to it.
+const commandsOf = (view) => view.calls.filter(({ command }) => command === "runtime.command.register").map(({ params }) => params.name);
+
+const tab = (id, program, active = false) => ({ tab: id, plugin: "terminal", title: id, active, params: {}, label: null, notice: null, footer: null, modified: false, error: null, program });
+const gridOf = (...tabs) => ({ cards: [{ id: "c1", parent: null, x: 0, y: 0, w: 1, h: 1, leader: true, focused: true, tabs }], groups: [] });
+// The value of agents.session.list once it passes the test.
+async function until(view, accept) {
+  for (let turn = 0; turn < 500; turn += 1) {
+    const rows = await statusOf(view, "agents.session.list");
+    if (accept(rows)) return rows;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("agents.session.list did not reach the value");
+}
+const WORKBENCH = { start: "s", startedAt: 0, readyState: "complete", visibility: "visible", scheme: "dark", background: false, scale: 2, width: 1200, height: 800 };
+
+test("plugin.json declares the service ui/service.html, and the service registers every command and status that other pages read", { timeout: 60000 }, async () => {
+  assert.deepEqual(manifest.service, { page: "ui/service.html" });
+  const service = await openService({ statuses: { "core.grid": gridOf(), "core.sessions": [], "core.window.workbench": WORKBENCH } });
+  try {
+    assert.deepEqual(commandsOf(service.view).sort(), [...SERVED].sort());
+    assert.deepEqual(service.view.registered("status").sort(), [...STATUSES].sort());
+    assert.deepEqual(service.view.registered("element"), []);
+    assert.deepEqual(await statusOf(service.view, "agents.session.list"), []);
+    assert.deepEqual(await statusOf(service.view, "agents.session.status"), []);
+  } finally {
+    await service.close();
+  }
+});
+
+test("the service follows the agent tabs of core.grid in agents.session.list, one row for each tab", { timeout: 60000 }, async () => {
+  const service = await openService({ statuses: { "core.grid": gridOf(tab("t1", { state: "working", pid: 4242, app: "claude-code" }), tab("t2", null)), "core.sessions": [], "core.window.workbench": WORKBENCH } });
+  try {
+    const rows = await until(service.view, (value) => value.length === 1);
+    assert.deepEqual(rows.map(({ tab: id, kind, state }) => ({ tab: id, kind, state })), [{ tab: "t1", kind: "claude", state: "working" }]);
+    await service.view.change.status("core.grid", gridOf());
+    await until(service.view, (value) => value.length === 0);
+  } finally {
+    await service.close();
+  }
+});
+
+test("agents.session.resume opens the session from the service with the size of the window, so its owner is the service", { timeout: 60000 }, async () => {
+  const opened = [];
+  const commands = {
+    "core.session.open": async (params) => { opened.push(params); return { session: "s1" }; },
+    "core.layout.open": async () => ({ card: "c1", tab: "t2" }),
+  };
+  const service = await openService({ statuses: { "core.grid": gridOf(), "core.sessions": [], "core.window.workbench": WORKBENCH }, commands });
+  try {
+    const result = await service.view.request("agents.session.resume", { kind: "claude", session: "abc-1", cwd: "/projects/p1", home: `${service.home}/.claude` });
+    assert.deepEqual(result, { session: "s1" });
+    assert.deepEqual(opened, [{ plugin: "terminal", params: { program: "claude", args: ["--resume", "abc-1"], directory: "/projects/p1" }, size: { width: 1200, height: 800, scale: 2 }, env: [] }]);
+    // The page that runs core.session.open is the owner of the session (core docs/spec/plugins.md#owned-sessions): here the service.
+    assert.deepEqual(service.view.observed.commands.map(({ name }) => name).filter((name) => name !== "core.notices.add"), ["core.session.open", "core.layout.open"]);
+  } finally {
+    await service.close();
+  }
+});
+
+test("the service of a window without a project serves the session commands and refuses the commands of the stored groups", { timeout: 60000 }, async () => {
+  const { serviceStart } = await import("@soksak/plugin-api/testing");
+  const service = await openAgentsView({ start: serviceStart("agents"), page: "ui/service.html", extra: { project: null, statuses: { "core.grid": gridOf(), "core.sessions": [] } } });
+  try {
+    assert.deepEqual(commandsOf(service.view).sort(), [...SERVED].sort());
+    await assert.rejects(service.view.request("agents.group.create", { name: "team" }), /the window shows no project/u);
+  } finally {
+    await service.close();
+  }
+});
+
+// A section serves only the commands that open its dialogs; its rows run the commands of the service.
+for (const [section, page, openers] of [
+  ["agents.running", "ui/running.html", ["agents.session.relay.open"]],
+  ["agents.definitions", "ui/definitions.html", ["agents.group.open", "agents.definition.open"]],
+]) {
+  test(`the section ${section} registers only the commands that open its dialogs`, { timeout: 60000 }, async () => {
+    const start = { surface: `space/sidebar/${section}`, params: null, origin: { directory: null }, project: PROJECT, section: { id: section, sidebar: "sidebar", card: null }, dialog: null };
+    const view = await openAgentsView({ start, page, extra: { statuses: { "core.grid": gridOf(), "core.sessions": [], "core.activity": { tabs: {} }, "core.roles": [] } } });
+    try {
+      assert.deepEqual(commandsOf(view.view).sort(), [...openers].sort());
+      assert.ok(openers.every((name) => DIALOG_OPENERS.includes(name)));
+      assert.deepEqual(view.view.registered("status"), []);
+    } finally {
+      await view.close();
+    }
+  });
+}
