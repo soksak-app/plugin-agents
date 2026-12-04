@@ -1,9 +1,9 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
-- [~] A105 — P0, A94~A104 다음: A94~A104를 0.0.14로 릴리즈한다.
+- [o] A105 — P0, A94~A104 다음: A94~A104를 0.0.14로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.14를 게시했고 registry가 그 버전을 나열한다(registry G173).
   - [o] A105-1 — 버전 0.0.14를 선언해 릴리즈 실행이 A94~A104를 게시하게 한다.
-  - [ ] A105-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.
+  - [o] A105-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다. 결과: 릴리즈 실행이 soksak-plugin-agents-0.0.14.tgz와 함께 성공했고, 게시된 인덱스가 0.0.14를 나열한다.
 - [~] A93 — P1: 실행 중인 에이전트 섹션은 program state가 app `claude-code`를 부르는 에이전트 탭마다 CLI를 어떻게 띄웠든 그 세션을 따라가고, 행을 세션 제목으로 부르며 끝에 상태를 보인다([세션](spec/sessions.ko.md#추적)). 입력: program state가 `{state, pid, app: "claude-code"}`인 `core.grid`의 탭. 기대: 섹션은 프로그램 `session`으로 `claude` 홈에서 프로세스의 세션을 찾아 세션 파일을 끝까지 읽고, program state가 바뀔 때마다 다시 읽으며, 행은 제목과 `응답 필요`, `작업 중`, `새 응답`을 보인다. 탭이 가려진 동안 끝난 턴은 탭이 보이거나 `agents.session.seen`이 실행될 때까지 행을 미확인으로 둔다. 검증: `test/sessions-tracker.test.mjs`와 `test/sessions-rows.test.mjs`가 통과한다. 남은 것: 빌드된 애플리케이션에서 claude 탭으로 하는 window 검사.
 - [o] A94 — P1: 세션 모델과 `claude` 어댑터는 Claude Code 세션 파일의 레코드를 하나의 상태로 접는다. 제목, 장소, 환경, 모델, 권한 모드, 프롬프트, 답, 생각, 종류·상태·결과가 있는 도구 호출, 턴, 대기열, 백그라운드 작업, 쓴 파일, 풀 리퀘스트, MCP 서버, 비용, 컨텍스트다([모델](spec/sessions.ko.md#모델)). 입력: 그 형식으로 시험용으로 쓴 Claude Code 2.1.336 세션 파일의 레코드. 기대: 각 레코드는 자기 이벤트를 내고, 모르는 종류의 레코드는 세며, 다른 종류의 이벤트는 거부한다. 검증: `test/sessions-claude.test.mjs`가 통과하고, 항목 17105개까지의 로컬 세션 파일을 읽어 오류가 없었다.
 - [o] A95 — P1: 프로그램 `session`은 홈에서 프로세스의 세션을 찾고, 프로그램 실행의 출력 한도 아래로 세션 파일을 나눠 읽으며, 실행 중인 프로세스의 세션을 지켜본다(A102)([프로그램](spec/sessions.ko.md#프로그램)). 입력: `session locate <pid> <home>`, `session read <file> <offset>`, `session wait <file> <offset>`. 기대: locate는 세션 파일이 붙은 레지스트리 항목이나 `null`을, read는 줄인 레코드와 `{next, size, restarted}`를 출력하고, wait는 크기가 달라지면 끝난다. 검증: `test/session-program.test.mjs`가 통과하고, 7.2 MB 세션 파일을 여섯 번에 나눠 읽었다.
