@@ -198,7 +198,7 @@
       },
       {
         "name": "agents.session.resume",
-        "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session of the service of the plugin, with the size of the window, with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.",
+        "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens a tab of the plugin in the current card whose program runs the resume arguments of the kind in the folder cwd, through /usr/bin/env with the home variable when home is not the default home of the person. The tab owns its terminal session, so the session ends when the tab closes. Returns {card, tab}.",
         "params": { "type": "object", "properties": { "kind": { "type": "string" }, "session": { "type": "string" }, "cwd": { "type": "string" }, "home": { "type": "string" } }, "required": ["kind", "session", "cwd", "home"] },
         "result": { "type": "object" }
       },

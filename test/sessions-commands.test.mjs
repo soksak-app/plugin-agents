@@ -59,29 +59,28 @@ test("screenChoices reads the cursor list, and answerSession types the arrows fr
   await assert.rejects(answerSession(call, grid, { tab: "t", index: 7 }), /has no choice 7/);
 });
 
-test("resumeSession opens the resume of the session in the terminal plugin with the home of an account and shows it", async () => {
+test("resumeSession opens a terminal tab in the current card that runs the resume, through /usr/bin/env for the home of an account, and returns the tab", async () => {
   const calls = [];
-  const call = async (name, params) => { calls.push([name, params]); return name === "core.session.open" ? { session: "o9" } : {}; };
-  const size = { width: 800, height: 600, scale: 2 };
-  assert.deepEqual(await resumeSession(call, { kind: "claude", session: "s1", cwd: "/w", home: "/data/accounts/a", defaultHome: "/home/.claude", plugin: "terminal", size }), { session: "o9" });
+  const call = async (name, params) => { calls.push([name, params]); return name === "core.layout.open" ? { card: "c1", tab: "t9" } : {}; };
+  assert.deepEqual(await resumeSession(call, { kind: "claude", session: "s1", cwd: "/w", home: "/data/accounts/a", defaultHome: "/home/.claude", plugin: "terminal" }), { card: "c1", tab: "t9" });
+  // The tab owns its terminal session, so it ends with the tab and no page of agents holds it. The parameters are the ones of the terminal
+  // category, program, args and directory, so env runs the program with the variable of the home in its environment.
   assert.deepEqual(calls, [
-    ["core.session.open", { plugin: "terminal", params: { program: "claude", args: ["--resume", "s1"], directory: "/w" }, size, env: [{ name: "CLAUDE_CONFIG_DIR", value: "/data/accounts/a" }] }],
-    ["core.layout.open", { card: "current", plugin: "terminal", params: { session: "o9" } }],
+    ["core.layout.open", { card: "current", plugin: "terminal", params: { program: "/usr/bin/env", args: ["CLAUDE_CONFIG_DIR=/data/accounts/a", "claude", "--resume", "s1"], directory: "/w" } }],
   ]);
-  await assert.rejects(resumeSession(call, { kind: "claude", session: "s1;rm", cwd: "/w", home: "/h", plugin: "terminal", size }), /identifier of a session/);
+  await assert.rejects(resumeSession(call, { kind: "claude", session: "s1;rm", cwd: "/w", home: "/h", plugin: "terminal" }), /identifier of a session/);
 });
 
-test("resumeSession resumes a codex thread without the daemon, with CODEX_HOME for the home of an account and none for the person", async () => {
+test("resumeSession resumes a codex thread without the daemon, with CODEX_HOME for the home of an account and the program itself for the person", async () => {
   const calls = [];
-  const call = async (name, params) => { calls.push([name, params]); return name === "core.session.open" ? { session: "o3" } : {}; };
-  const size = { width: 800, height: 600, scale: 2 };
+  const call = async (name, params) => { calls.push([name, params]); return { card: "c1", tab: "t3" }; };
   const thread = "01a2400b-6a5c-7243-9268-4b54f0fb6aac";
-  await resumeSession(call, { kind: "codex", session: thread, cwd: "/w", home: "/data/accounts/c", defaultHome: "/home/.codex", plugin: "terminal", size });
-  await resumeSession(call, { kind: "codex", session: thread, cwd: "/w", home: "/home/.codex", defaultHome: "/home/.codex", plugin: "terminal", size });
-  const opens = calls.filter(([name]) => name === "core.session.open").map(([, params]) => params);
-  assert.deepEqual(opens[0].params, { program: "codex", args: ["--no-daemon", "resume", thread], directory: "/w" });
-  assert.deepEqual(opens[0].env, [{ name: "CODEX_HOME", value: "/data/accounts/c" }]);
-  assert.deepEqual(opens[1].env, []);
+  await resumeSession(call, { kind: "codex", session: thread, cwd: "/w", home: "/data/accounts/c", defaultHome: "/home/.codex", plugin: "terminal" });
+  await resumeSession(call, { kind: "codex", session: thread, cwd: "/w", home: "/home/.codex", defaultHome: "/home/.codex", plugin: "terminal" });
+  assert.deepEqual(calls.map(([name, params]) => [name, params.params]), [
+    ["core.layout.open", { program: "/usr/bin/env", args: ["CODEX_HOME=/data/accounts/c", "codex", "--no-daemon", "resume", thread], directory: "/w" }],
+    ["core.layout.open", { program: "codex", args: ["--no-daemon", "resume", thread], directory: "/w" }],
+  ]);
 });
 
 test("interruptSession types Escape into the owned session of the tab and refuses a tab without one", async () => {

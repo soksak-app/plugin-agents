@@ -246,12 +246,11 @@ const commands = {
   "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
   "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
   "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites()),
-  // A resumed session is owned by the service, so it stays open while the sections come and go (docs/spec/sessions.md#past-sessions).
+  // A resumed session is owned by the terminal tab that runs it, so it outlives every restart of the service (docs/spec/service.md#owned-sessions).
   "agents.session.resume": async (params) => resumeSession(callCore, {
     ...params,
     defaultHome: (await homes(params.kind))[0] ?? null,
     plugin: await terminalPlugin(api),
-    size: sessionSize(),
   }),
   "agents.session.history": sessionHistory,
   "agents.session.relay": relaySession,

@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A120: `agents.session.resume` opens a tab of the terminal plugin whose program runs the resume, through `/usr/bin/env` with the variable of the home of an account, and returns `{card, tab}`; the tab owns the session, so no restart of the service ends it.
 - A119: The tests of a terminal tab answer `<plugin>.screen.rows` with the cells of the recorded screens and their text by the rule of the terminal, a blank cell as a space and no cell after a wide character, and `choices` and `clear` read them.
 - A118: A page that shows the session of a terminal tab in a tab of its own runs `agents.session.seen {tab}` with the terminal tab when its tab is shown and when the row becomes unread while it stays shown.
 - A117: A row of the trees shows its name with every space, so the row of a session titled `Return PONG` no longer reads `ReturnPONG`.

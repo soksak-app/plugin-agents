@@ -61,19 +61,16 @@ test("the service follows the agent tabs of core.grid in agents.session.list, on
   }
 });
 
-test("agents.session.resume opens the session from the service with the size of the window, so its owner is the service", { timeout: 60000 }, async () => {
+test("agents.session.resume opens a terminal tab that owns the resumed session, so no restart of the service ends it", { timeout: 60000 }, async () => {
   const opened = [];
-  const commands = {
-    "core.session.open": async (params) => { opened.push(params); return { session: "s1" }; },
-    "core.layout.open": async () => ({ card: "c1", tab: "t2" }),
-  };
-  const service = await openService({ statuses: { "core.grid": gridOf(), "core.sessions": [], "core.window.workbench": WORKBENCH }, commands });
+  const commands = { "core.layout.open": async (params) => { opened.push(params); return { card: "c1", tab: "t2" }; } };
+  const service = await openService({ statuses: { "core.grid": gridOf(), "core.sessions": [] }, commands });
   try {
     const result = await service.view.request("agents.session.resume", { kind: "claude", session: "abc-1", cwd: "/projects/p1", home: `${service.home}/.claude` });
-    assert.deepEqual(result, { session: "s1" });
-    assert.deepEqual(opened, [{ plugin: "terminal", params: { program: "claude", args: ["--resume", "abc-1"], directory: "/projects/p1" }, size: { width: 1200, height: 800, scale: 2 }, env: [] }]);
-    // The page that runs core.session.open is the owner of the session (core docs/spec/plugins.md#owned-sessions): here the service.
-    assert.deepEqual(service.view.observed.commands.map(({ name }) => name).filter((name) => name !== "core.notices.add"), ["core.session.open", "core.layout.open"]);
+    assert.deepEqual(result, { card: "c1", tab: "t2" });
+    assert.deepEqual(opened, [{ card: "current", plugin: "terminal", params: { program: "claude", args: ["--resume", "abc-1"], directory: "/projects/p1" } }]);
+    // The service opens no owned session for a resume.
+    assert.deepEqual(service.view.observed.commands.map(({ name }) => name).filter((name) => name !== "core.notices.add"), ["core.layout.open"]);
   } finally {
     await service.close();
   }

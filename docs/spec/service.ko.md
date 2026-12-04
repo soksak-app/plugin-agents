@@ -21,7 +21,7 @@ plugin은 `plugin.json`에 서비스 `ui/service.html`을 선언한다([plugins]
 
 ## 소유 세션
 
-서비스가 `agents.session.start`와 `agents.session.resume`의 소유 세션을 열므로 서비스가 그 소유자다([소유 세션](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#owned-sessions)). 세션은 소유 surface가 닫히면 끝나고, 섹션 surface는 사이드바가 더 이상 그 섹션을 갖지 않으면 닫힌다. 서비스는 창이 plugin을 보여 주는 동안 살아 있으므로, 재개한 세션과 혼 세션은 사이드바가 어떤 섹션을 보여 주든 열린 채로 남는다. 서비스는 자기 크기가 없으므로 세션은 창의 내용 크기와 backing scale, 곧 `core.window.workbench`의 `width`, `height`, `scale`로 열리고, 세션을 보여 주는 탭이 자기 카드의 크기를 준다. core가 그 크기를 알리기 전의 시작과 재개는 `the size of the window is not known yet: core.window.workbench has no width, height and scale`로 거부된다.
+서비스가 `agents.session.start`의 소유 세션을 열므로 서비스가 그 소유자다([소유 세션](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#owned-sessions)). 세션은 소유 surface가 닫히면 끝나고, 섹션 surface는 사이드바가 더 이상 그 섹션을 갖지 않으면 닫힌다. 서비스는 창이 plugin을 보여 주는 동안 살아 있으므로, 혼 세션은 사이드바가 어떤 섹션을 보여 주든 열린 채로 남는다. 재개는 소유 세션을 열지 않는다. `agents.session.resume`은 프로그램이 재개를 실행하는 터미널 plugin의 탭을 열고, 그 탭이 자기 터미널 세션을 소유하므로 세션은 사람이 탭을 닫을 때 끝나고 서비스가 다시 시작해도 끝나지 않는다. 서비스는 자기 크기가 없으므로 세션은 창의 내용 크기와 backing scale, 곧 `core.window.workbench`의 `width`, `height`, `scale`로 열리고, 세션을 보여 주는 탭이 자기 카드의 크기를 준다. core가 그 크기를 알리기 전의 시작은 `the size of the window is not known yet: core.window.workbench has no width, height and scale`로 거부된다.
 
 ## 프로젝트
 

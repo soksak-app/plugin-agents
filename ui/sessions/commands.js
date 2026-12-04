@@ -324,19 +324,22 @@ const RESUME = {
 const HOME_VARIABLES = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" };
 
 /**
- * Resumes a past session of the kind in the terminal plugin: opens an owned session of the plugin with the resume arguments in the working
- * folder of the session, with the variable of the home when the home is not the default home of the person, and shows it in the current
- * card. Returns {session} of the new terminal session.
+ * Resumes a past session of the kind in the terminal plugin: opens a tab of the plugin in the current card whose program runs the resume
+ * arguments in the working folder of the session. The terminal category takes program, args and directory, so for a home that is not the
+ * default home of the person the program is /usr/bin/env with the variable of the home before the program, which env runs in place of
+ * itself. The tab owns its terminal session, so the session ends with the tab and not with the page that resumed it. Returns {card, tab}.
  */
-export async function resumeSession(call, { kind, session, cwd, home, defaultHome, plugin, size }) {
+export async function resumeSession(call, { kind, session, cwd, home, defaultHome, plugin }) {
   if (!Object.hasOwn(RESUME, kind)) throw new Error(`a session of kind ${kind} cannot be resumed`);
   if (typeof session !== "string" || !/^[A-Za-z0-9-]{1,128}$/.test(session)) throw new Error("session must be the identifier of a session");
   if (typeof cwd !== "string" || !cwd.startsWith("/")) throw new Error("cwd must be an absolute folder");
   if (typeof home !== "string" || !home.startsWith("/")) throw new Error("home must be an absolute folder");
   if (typeof plugin !== "string" || plugin === "") throw new Error("no terminal plugin is set");
-  const env = home === defaultHome ? [] : [{ name: HOME_VARIABLES[kind], value: home }];
-  const reply = await call("core.session.open", { plugin, params: { ...RESUME[kind](session), directory: cwd }, size, env });
-  if (typeof reply?.session !== "string") throw new Error("core.session.open reply has no session");
-  await call("core.layout.open", { card: "current", plugin, params: { session: reply.session } });
-  return { session: reply.session };
+  const { program, args } = RESUME[kind](session);
+  const params = home === defaultHome
+    ? { program, args, directory: cwd }
+    : { program: "/usr/bin/env", args: [`${HOME_VARIABLES[kind]}=${home}`, program, ...args], directory: cwd };
+  const reply = await call("core.layout.open", { card: "current", plugin, params });
+  if (typeof reply?.card !== "string" || typeof reply?.tab !== "string") throw new Error("core.layout.open reply has no tab");
+  return { card: reply.card, tab: reply.tab };
 }
