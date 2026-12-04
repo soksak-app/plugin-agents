@@ -18,7 +18,9 @@
     "sok-agents-account-login": "bin/account-login.mjs",
     "sok-agents-account-logout": "bin/account-logout.mjs",
     "sok-agents-home-prepare": "bin/home-prepare.mjs",
-    "sok-agents-statusline": "bin/statusline.mjs"
+    "sok-agents-statusline": "bin/statusline.mjs",
+    "sok-agents-relay": "bin/relay.mjs",
+    "sok-agents-relay-install": "bin/relay-install.mjs"
   },
   "files": [
     "plugin.json",

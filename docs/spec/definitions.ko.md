@@ -40,11 +40,11 @@ Agent CLI는 login과 설정을 configuration home에 두므로, 한 CLI의 두 
 
 ### claude의 사용량
 
-home은 shared settings로 plugin의 status line `plugin:bin/statusline.mjs`를 받는다. 이 program은 Claude Code가 status line에 주는 JSON의 `rate_limits`를 `<home>/soksak-usage.json`에 mode `0600`의 새 파일로 쓰고 경로 위로 이름을 바꾼 뒤, home의 `soksak-shared-settings.json`에 보관된 사람의 status line 명령을 같은 입력으로 실행하고 그 출력을 출력한다. session이 아직 응답을 받지 않은 home에는 사용량이 없다.
+home은 shared settings로 plugin의 status line `plugin:bin/statusline.mjs`를 받는다. 이 program은 Claude Code가 status line에 주는 JSON의 `rate_limits`를 `<home>/soksak-usage.json`에 mode `0600`의 새 파일로 쓰고 경로 위로 이름을 바꾸고 세션의 입력을 둔 뒤([중계](sessions.ko.md#중계)), home의 `soksak-shared-settings.json`에 보관된 사람의 status line 명령을 같은 입력으로 실행하고 그 출력을 출력한다. session이 아직 응답을 받지 않은 home에는 사용량이 없다.
 
 ### Shared settings
 
-home은 사람의 설정을 받아서, member가 사람이 이미 답한 것, 예를 들어 권한을 우회하는 mode의 경고를 다시 묻지 않는다. `account-login`은 사람의 설정 파일 `$HOME/.claude/settings.json`의 key를 `<home>/settings.json`으로 복사한다. 인증 key(`apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `forceLoginMethod`, `forceLoginOrgUUID`)와, 이름에 `KEY`, `TOKEN`, `SECRET`, `PASSWORD`가 들어간 `env`의 각 변수는 제외한다. home의 `statusLine`은 plugin의 status line이다. 복사한 값은 `<home>/soksak-shared-settings.json`에 보관하고, 사람의 값이 보관된 값과 다를 때만 home의 key를 바꾼다. 그래서 home 안에서 한 변경은 사람이 그 key를 바꿀 때까지 남는다. 사람이 지운 key는 home이 아직 보관된 값을 가질 때 home에서 지운다. 각 파일은 mode `0600`의 새 파일로 쓰고 경로 위로 이름을 바꾸며, `$HOME/.claude`에는 아무것도 쓰지 않고 link를 만들지 않는다. `codex`의 home은 설정을 받지 않는다. 사람의 설정 파일이 없으면 빈 설정이며, JSON object가 아닌 파일은 `account-login: <path> is not a JSON object`로 거부한다.
+home은 사람의 설정을 받아서, member가 사람이 이미 답한 것, 예를 들어 권한을 우회하는 mode의 경고를 다시 묻지 않는다. `account-login`은 사람의 설정 파일 `$HOME/.claude/settings.json`의 key를 `<home>/settings.json`으로 복사한다. 인증 key(`apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `forceLoginMethod`, `forceLoginOrgUUID`)와, 이름에 `KEY`, `TOKEN`, `SECRET`, `PASSWORD`가 들어간 `env`의 각 변수는 제외한다. home의 `statusLine`은 plugin의 status line이고, home의 `hooks`는 사람의 훅 뒤에 [중계](sessions.ko.md#중계)의 훅을 담는다. 복사한 값은 `<home>/soksak-shared-settings.json`에 보관하고, 사람의 값이 보관된 값과 다를 때만 home의 key를 바꾼다. 그래서 home 안에서 한 변경은 사람이 그 key를 바꿀 때까지 남는다. 사람이 지운 key는 home이 아직 보관된 값을 가질 때 home에서 지운다. 각 파일은 mode `0600`의 새 파일로 쓰고 경로 위로 이름을 바꾸며, `$HOME/.claude`에는 아무것도 쓰지 않고 link를 만들지 않는다. `codex`의 home은 설정을 받지 않는다. 사람의 설정 파일이 없으면 빈 설정이며, JSON object가 아닌 파일은 `account-login: <path> is not a JSON object`로 거부한다.
 
 ## Home 준비
 

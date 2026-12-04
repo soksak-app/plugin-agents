@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>세션 중계</title>
+  <style>
+    /* The view bridge sets the theme of the window on the root: --card, --fg, --muted, --edge and --fail, with its color scheme. */
+    :root { --text: var(--fg); --line: var(--edge); --error: var(--fail); }
+    body { margin: 0; padding: 0 16px; background: transparent; color: var(--text); font: 13px/1.4 system-ui, sans-serif; }
+    .card { box-sizing: border-box; width: 100%; max-width: 420px; margin: 12vh auto 0; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+    h1 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+    .text { margin: 0 0 8px; color: var(--muted); }
+    #state { margin: 0 0 12px; }
+    #error { margin: 0 0 12px; min-height: 1.4em; color: var(--error); }
+    .actions { display: flex; justify-content: flex-end; gap: 8px; }
+    button { padding: 4px 12px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: default; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>세션 중계</h1>
+    <p class="text">터미널에서 직접 시작한 claude도 컨텍스트, 사용량, 권한 요청과 질문을 보여 주도록 ~/.claude/settings.json에 상태 줄과 훅을 더해요.</p>
+    <p class="text">원래 상태 줄은 soksak-status-line.json에 두고 그대로 실행해요. soksak 밖에서 시작한 claude는 아무것도 기록하지 않고, 제거하면 원래 설정으로 돌아가요.</p>
+    <p id="state">확인 중…</p>
+    <p id="error" role="alert"></p>
+    <div class="actions">
+      <button id="cancel" type="button">취소</button>
+      <button id="apply" type="button" disabled>설치</button>
+    </div>
+  </main>
+  <script type="module" src="relay-dialog.js"></script>
+</body>
+</html>

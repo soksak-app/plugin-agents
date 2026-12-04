@@ -25,7 +25,8 @@
   ],
   "dialogs": {
     "group": { "page": "ui/group-dialog.html" },
-    "definition": { "page": "ui/definition-dialog.html" }
+    "definition": { "page": "ui/definition-dialog.html" },
+    "relay": { "page": "ui/relay-dialog.html" }
   },
   "requires": ["terminal"],
   "settings": [
@@ -79,7 +80,8 @@
     "account-login": { "program": "plugin:bin/account-login.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }] },
     "account-logout": { "program": "plugin:bin/account-logout.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }] },
     "home-prepare": { "program": "plugin:bin/home-prepare.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }, { "pattern": "/.+" }] },
-    "session": { "program": "plugin:bin/session.mjs", "args": [{ "pattern": "(locate|read|watch|codex-locate|codex-watch)" }, { "pattern": "([1-9][0-9]{0,9}|/.+)" }, { "pattern": "(/.+|0|[1-9][0-9]{0,15})" }] }
+    "session": { "program": "plugin:bin/session.mjs", "args": [{ "pattern": "(locate|read|watch|relay|codex-locate|codex-watch)" }, { "pattern": "([1-9][0-9]{0,9}|/.+)" }, { "pattern": "(/.+|0|[1-9][0-9]{0,15})" }] },
+    "relay-install": { "program": "plugin:bin/relay-install.mjs", "args": [{ "pattern": "(install|remove|state)" }, { "pattern": "/.+/\\.claude" }] }
   },
   "exposes": {
     "status": [
@@ -103,7 +105,10 @@
       { "name": "agents.definition-dialog.ko", "description": "The Korean role text field of the definition dialog." },
       { "name": "agents.definition-dialog.files", "description": "The role files field of the definition dialog: absolute paths, one per line." },
       { "name": "agents.definition-dialog.save", "description": "The save button of the definition dialog that runs agents.definition.save, which defines a new definition or changes the stored one and closes the dialog." },
-      { "name": "agents.definition-dialog.cancel", "description": "The cancel button of the definition dialog that closes it without a change." }
+      { "name": "agents.definition-dialog.cancel", "description": "The cancel button of the definition dialog that closes it without a change." },
+      { "name": "agents.running.relay", "description": "The button 세션 중계 at the right end of the header of the running agents section, which runs agents.session.relay.open and opens the relay dialog." },
+      { "name": "agents.relay-dialog.apply", "description": "The button of the relay dialog, 설치 while the claude home of the person does not relay its sessions and 제거 while it does, which runs agents.session.relay with confirm true." },
+      { "name": "agents.relay-dialog.cancel", "description": "The cancel button of the relay dialog that closes it without a change." }
     ],
     "commands": [
       {
@@ -156,7 +161,7 @@
       },
       {
         "name": "agents.session.meta",
-        "description": "Returns the meta values of the session of a followed tab: its place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, queued prompts, turn, recap and the counts of unknown records.",
+        "description": "Returns the meta values of the session of a followed tab: its place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, queued prompts, turn, recap, the relayed status line values and wait, and the counts of unknown records.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
         "result": { "type": "object" }
       },
@@ -183,6 +188,18 @@
         "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.",
         "params": { "type": "object", "properties": { "kind": { "type": "string" }, "session": { "type": "string" }, "cwd": { "type": "string" }, "home": { "type": "string" } }, "required": ["kind", "session", "cwd", "home"] },
         "result": { "type": "object" }
+      },
+      {
+        "name": "agents.session.relay",
+        "description": "Reads, installs or removes the relay in the claude home of the person with the program relay-install: install keeps the status line of the person and adds the status line and the hooks of the plugin, remove puts the settings back. install and remove change the settings of the person, so they are refused without confirm true, which a caller sends only after the person agreed. Returns {home, installed}. The rules are in docs/spec/sessions.md#relay.",
+        "params": { "type": "object", "properties": { "action": { "type": "string", "enum": ["state", "install", "remove"] }, "confirm": { "type": "boolean" } }, "required": ["action"] },
+        "result": { "type": "object", "properties": { "home": { "type": "string" }, "installed": { "type": "boolean" } }, "required": ["home", "installed"] }
+      },
+      {
+        "name": "agents.session.relay.open",
+        "description": "Opens the relay dialog of the window, which shows whether the claude home of the person relays its sessions and whose button installs or removes the relay with agents.session.relay and confirm true.",
+        "params": { "type": "object", "properties": {} },
+        "result": { "type": "null" }
       },
       {
         "name": "agents.session.start",

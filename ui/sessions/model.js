@@ -38,6 +38,8 @@ export function emptyState(agent, session) {
     lastAnswer: null,
     lastMessage: null,
     recap: null,
+    status: null,
+    wait: null,
     lastTime: null,
     unknown: {},
   };
@@ -165,6 +167,19 @@ const HANDLERS = {
   context(state, event) {
     state.context = event.context;
   },
+  // The status line input of the session, which only the relay gives (docs/spec/sessions.md#relay); each one replaces the last.
+  status(state, event) {
+    const { type, ...status } = event;
+    state.status = status;
+  },
+  // What the session waits for, from its hooks: a permission, a question, an elicitation or a notification; the wait ends at the next
+  // prompt, at the end of the turn or of the session.
+  wait(state, event) {
+    state.wait = { kind: event.kind, tool: event.tool ?? null, message: event.message ?? null, time: event.time ?? null };
+  },
+  "wait.end"(state) {
+    state.wait = null;
+  },
   unknown(state, event) {
     state.unknown[event.key] = (state.unknown[event.key] ?? 0) + 1;
   },
@@ -219,10 +234,11 @@ export function rowState(program, unread) {
   return unread ? "unread" : "idle";
 }
 
-// The second line of the row of a session: the wait message while it waits, the last running tool while it works, else the first line of
+// The second line of the row of a session: the wait message while it waits, of the program state or else of the relayed hooks, the last running tool while it works, else the first line of
 // the last answer or of the last prompt.
 export function subtitleOf(state, program, verb) {
   if (program?.state === "blocked" && typeof program.message === "string" && program.message !== "") return firstLine(program.message, 100);
+  if (program?.state === "blocked" && typeof state.wait?.message === "string" && state.wait.message !== "") return firstLine(state.wait.message, 100);
   if (program?.state === "working") {
     const tools = runningTools(state);
     if (tools.length > 0) return verb(tools[tools.length - 1]);

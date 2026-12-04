@@ -232,7 +232,37 @@ function cleanLine(line, path) {
   return JSON.stringify(kept);
 }
 
+// The input that the relay of the plugin keeps for a session (bin/relay.mjs): the names of the events, the identifiers, the modes, the
+// model, the folders and the prompts of the scenario are kept, the arguments of a call by the rule of the calls of the conversation, and
+// every other text, such as the last answer of a turn, the suggestions of a permission and the folders outside the project, is masked.
+const RELAY_KEYS = new Set([
+  "time", "session_id", "transcript_path", "agent_transcript_path", "cwd", "current_dir", "project_dir", "hook_event_name", "source", "reason",
+  "permission_mode", "tool_name", "notification_type", "message", "title", "prompt_id", "prompt", "agent_id", "agent_type", "level", "id",
+  "display_name", "model", "version", "name", "session_name", "ttl", "mcp_server_name", "mode", "branch", "path", "original_cwd", "url",
+]);
+
+function relayValue(value, key, call) {
+  if (typeof value === "string") return (call ? CALL_KEYS.has(key) : RELAY_KEYS.has(key)) ? personal(value) : mask(personal(value));
+  if (Array.isArray(value)) return value.map((member) => relayValue(member, key, call));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([member, inner]) => [member, relayValue(inner, member, call || member === "tool_input")]));
+  }
+  return value;
+}
+
+function relayText(text) {
+  const clean = (line) => {
+    try {
+      return JSON.stringify(relayValue(JSON.parse(line), "", false));
+    } catch {
+      return mask(personal(line));
+    }
+  };
+  return text.split("\n").map((line) => (line === "" ? "" : clean(line))).join("\n");
+}
+
 function cleanText(path, text) {
+  if (path.startsWith("home:soksak-sessions/")) return relayText(text);
   if (path.endsWith(".jsonl")) return text.split("\n").map((line) => (line === "" ? "" : cleanLine(line, path))).join("\n");
   if (/^home:sessions\/\d+\.json$/u.test(path) || path.endsWith(".meta.json") || path.endsWith("custom-title.json")) {
     try {

@@ -1,0 +1,44 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      }
+    ],
+    "relay": true
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku",
+        "--permission-mode",
+        "default"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Use the Bash tool to run `touch relay.txt`, then reply ok."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "text",
+      "text": "Use the AskUserQuestion tool to ask me whether to pick red or blue, then reply with my choice."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

@@ -3,16 +3,19 @@
 // reads the session file in pages with session read, and folds the records into the model. A change of the program state of the tab,
 // which the terminal reports through core.grid, starts the next read; while it follows a tab, it also runs session watch for each root of
 // the homes, which exits at the next change of a session of a running process, and reads again then. The tracker runs no timer. A turn that
-// ends while the tab is not the shown tab of its card leaves the session unread until the tab is shown.
+// ends while the tab is not the shown tab of its card leaves the session unread until the tab is shown. After the session file, it reads the
+// relayed input of the session with session relay (docs/spec/sessions.md#relay): the status line input and the hooks.
 import { createReader as claudeReader } from "./claude/records.js";
+import { hookEvents as claudeHooks, statusEvent as claudeStatus } from "./claude/relay.js";
 import { createReader as codexReader } from "./codex/records.js";
 import { apply, emptyState, rowState, subtitleOf, titleOf } from "./model.js";
 import { verbOf } from "./verbs.js";
 
 // The adapters by the app that the terminal reports: the account kind, which names the homes, the reader of the session file, and the modes
-// of the program session that locate the session of a process and watch the sessions of a root.
+// of the program session that locate the session of a process and watch the sessions of a root. relay names the readers of the relayed
+// input of a kind whose homes relay it, {status, hooks}.
 export const ADAPTERS = {
-  "claude-code": { kind: "claude", reader: claudeReader, locate: "locate", watch: "watch" },
+  "claude-code": { kind: "claude", reader: claudeReader, locate: "locate", watch: "watch", relay: { status: claudeStatus, hooks: claudeHooks } },
   codex: { kind: "codex", reader: codexReader, locate: "codex-locate", watch: "codex-watch" },
 };
 
@@ -53,6 +56,28 @@ export function createSessionTracker({ run, homes, roots = homes, changed }) {
     }
   }
 
+  // Reads the relayed input of the session from the last offset of its hooks; a status line input that differs from the last one read is
+  // applied. A home without the relay gives no hook and no status.
+  async function readRelay(entry) {
+    const relay = ADAPTERS[entry.app].relay;
+    if (relay === undefined || entry.located === null) return;
+    const folder = `${entry.located.home}/soksak-sessions/${entry.located.session}`;
+    for (;;) {
+      const out = lines(await run(["relay", folder, String(entry.relayOffset)]));
+      const tail = JSON.parse(out.pop());
+      for (const line of out) for (const event of relay.hooks(JSON.parse(line))) apply(entry.state, event);
+      const status = JSON.stringify(tail.status);
+      if (tail.status !== null && status !== entry.relayStatus) {
+        const event = relay.status(tail.status);
+        if (event !== null) apply(entry.state, event);
+      }
+      entry.relayStatus = status;
+      const done = tail.next === entry.relayOffset || tail.next >= tail.size;
+      entry.relayOffset = tail.next;
+      if (done) return;
+    }
+  }
+
   // The reads that run now; settled waits until none runs.
   const running = new Set();
 
@@ -84,12 +109,15 @@ export function createSessionTracker({ run, homes, roots = homes, changed }) {
             entry.offset = 0;
             entry.reader = ADAPTERS[entry.app].reader();
             entry.state = emptyState(ADAPTERS[entry.app].kind, found.session);
+            entry.relayOffset = 0;
+            entry.relayStatus = null;
           }
           entry.located = found;
           // A kind whose home names the title of a session apart from its file, such as the name that Codex gives a thread, gives it as
           // the title of the agent.
           if (typeof found.title === "string" && found.title !== "" && entry.state.titles.agent !== found.title) apply(entry.state, { type: "title", source: "agent", text: found.title });
           await readMore(entry);
+          await readRelay(entry);
           entry.error = null;
         }
         changed();
@@ -116,7 +144,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed }) {
         const shown = tab.active === true;
         let entry = tabs.get(tab.tab);
         if (entry === undefined || entry.pid !== program.pid || entry.app !== program.app) {
-          entry = { tab: tab.tab, pid: program.pid, app: program.app, located: null, file: null, offset: 0, reader: null, state: null, program, unread: false, shown, busy: false, again: false, error: null };
+          entry = { tab: tab.tab, pid: program.pid, app: program.app, located: null, file: null, offset: 0, relayOffset: 0, relayStatus: null, reader: null, state: null, program, unread: false, shown, busy: false, again: false, error: null };
           tabs.set(tab.tab, entry);
           refresh(entry);
           continue;
@@ -169,7 +197,8 @@ export function createSessionTracker({ run, homes, roots = homes, changed }) {
       title: state === null ? null : titleOf(state) ?? entry.located?.name ?? null,
       subtitle: state === null ? null : subtitleOf(state, entry.program, verbOf),
       state: rowState(entry.program, entry.unread),
-      wait: entry.program.state === "blocked" ? "person" : null,
+      // The kind of the wait comes from the relayed hooks: permission, question, elicitation or a notification; person without them.
+      wait: entry.program.state === "blocked" ? state?.wait?.kind ?? "person" : null,
       cwd: state?.cwd ?? entry.located?.cwd ?? null,
       branch: state?.branch ?? null,
       prs: state === null ? [] : Object.values(state.prs).map(({ url, number, repository }) => ({ url, number, repository })),

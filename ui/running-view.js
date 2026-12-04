@@ -15,6 +15,7 @@ import { decorateTree, rowDetail, sessionStatus } from "./sessions/rows.js";
 import { createSessionTracker } from "./sessions/tracker.js";
 import { answerSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
 import { terminalPlugin } from "./definition-commands.js";
+import { relayAction } from "./sessions/relay.js";
 import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
 const SELECT = "agents.running.select";
@@ -38,6 +39,7 @@ const start = window.sokSurface;
 if (start === null || typeof start !== "object") throw new Error("the running agents section has no start values: window.sokSurface is missing");
 
 const list = document.getElementById("tree");
+const relayButton = document.getElementById("relay");
 const empty = document.getElementById("empty");
 
 const exposure = createExpose(exposurePort(bridge, "agents.running", reportError), () => start.declarations);
@@ -141,6 +143,8 @@ const tracker = createSessionTracker({
 // The commands that read, write and resume the followed sessions (docs/spec/sessions.md#commands).
 const sessionCommands = {
   "agents.session.read": async (params) => readSession(tracker, params),
+  "agents.session.relay": relaySession,
+  "agents.session.relay.open": async () => openRelay(),
   "agents.session.meta": async (params) => sessionMeta(tracker, params),
   "agents.session.submit": (params) => submitSession(callCore, grid, params),
   "agents.session.choices": (params) => sessionChoices(callCore, grid, params),
@@ -152,6 +156,19 @@ const sessionCommands = {
     size: { width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio },
   }),
 };
+
+// The command agents.session.relay {action, confirm}: reads, installs or removes the relay in the claude home of the person
+// (docs/spec/sessions.md#relay); install and remove need confirm true.
+async function relaySession(params) {
+  return relayAction((name, args) => bridge.runtime.program.run(name, args), (await homes("claude"))[0], params);
+}
+
+// The command agents.session.relay.open: opens the relay dialog, whose button runs agents.session.relay with confirm true. The dialog is not
+// awaited, so the command ends when the dialog is open; a refusal of the dialog is written to the application log.
+function openRelay() {
+  bridge.runtime.dialog("relay", {}).catch((error) => reportError("agents.running", `dialog relay: ${error?.message ?? error}`));
+  return null;
+}
 
 // The command agents.session.seen {tab}: marks the session of the tab seen.
 async function seenSession({ tab }) {
@@ -166,6 +183,9 @@ await Promise.all([
   exposure.status(LIST, () => sessionStatus(tracker.rows()), (listener) => { listeners.add(listener); return () => listeners.delete(listener); }),
   exposure.command(SHOW, showAgentSession), bridge.commands.register(SHOW, showAgentSession),
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
+  // The button 세션 중계 of the header opens the relay dialog (docs/spec/sessions.md#relay).
+  exposure.element("agents.running.relay", relayButton),
+  exposure.bind(relayButton, "agents.session.relay.open", {}, { failed: (error) => reportError("agents.running", `relay: ${error?.message ?? error}`) }),
 ]);
 bridge.runtime.status.watch("core.grid", (value) => {
   grid = value;

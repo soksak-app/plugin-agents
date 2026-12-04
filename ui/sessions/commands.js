@@ -53,6 +53,9 @@ export function sessionMeta(tracker, { tab }) {
     turn: state.turn,
     turns: state.turns,
     recap: state.recap,
+    // The relayed values (docs/spec/sessions.md#relay): the last status line input and what the session waits for; null without the relay.
+    status: state.status,
+    wait: state.wait,
     unknown: state.unknown,
   };
 }

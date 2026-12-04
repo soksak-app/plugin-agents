@@ -10,6 +10,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const PROGRAM = fileURLToPath(new URL("../bin/account-login.mjs", import.meta.url));
+import { withRelayHooks } from "../bin/relay.mjs";
+
+// The settings of a home also hold the relay hooks (docs/spec/sessions.md#relay).
+const RELAY_HOOKS = withRelayHooks({});
 const STATUS_LINE = { type: "command", command: JSON.stringify(fileURLToPath(new URL("../bin/statusline.mjs", import.meta.url))) };
 
 // A person home and an account home of the test, removed at the end of the test.
@@ -41,7 +45,7 @@ test("account-login of claude copies the settings of the person without the keys
     forceLoginMethod: "claudeai", forceLoginOrgUUID: "z", env: { EDITOR: "vim", ANTHROPIC_API_KEY: "k", GITHUB_TOKEN: "t", DB_PASSWORD: "p", MY_SECRET: "s" },
   });
   assert.deepEqual(await run(person, folder), { code: 0, stdout: "", stderr: "" });
-  assert.deepEqual(readJSON(join(folder, "settings.json")), { skipDangerousModePermissionPrompt: true, model: "opus", env: { EDITOR: "vim" }, statusLine: STATUS_LINE });
+  assert.deepEqual(readJSON(join(folder, "settings.json")), { skipDangerousModePermissionPrompt: true, model: "opus", env: { EDITOR: "vim" }, statusLine: STATUS_LINE, hooks: RELAY_HOOKS });
   assert.equal(statSync(join(folder, "settings.json")).mode & 0o777, 0o600);
   assert.equal(statSync(join(folder, "soksak-shared-settings.json")).mode & 0o777, 0o600);
   assert.deepEqual(readJSON(join(person, ".claude/settings.json")).apiKeyHelper, "/bin/key", "the settings of the person are unchanged");
@@ -56,17 +60,17 @@ test("account-login of claude keeps a change made in the home until the person c
   writeJSON(join(folder, "settings.json"), { ...readJSON(join(folder, "settings.json")), model: "sonnet", own: 1 });
   writeJSON(source, { model: "opus", theme: "light" });
   assert.equal((await run(person, folder)).code, 0);
-  assert.deepEqual(readJSON(join(folder, "settings.json")), { model: "sonnet", theme: "light", own: 1, statusLine: STATUS_LINE });
+  assert.deepEqual(readJSON(join(folder, "settings.json")), { model: "sonnet", theme: "light", own: 1, statusLine: STATUS_LINE, hooks: RELAY_HOOKS });
   writeJSON(source, { model: "haiku", theme: "light" });
   await run(person, folder);
-  assert.deepEqual(readJSON(join(folder, "settings.json")), { model: "haiku", theme: "light", own: 1, statusLine: STATUS_LINE });
+  assert.deepEqual(readJSON(join(folder, "settings.json")), { model: "haiku", theme: "light", own: 1, statusLine: STATUS_LINE, hooks: RELAY_HOOKS });
 });
 
 test("account-login of claude treats an absent settings file of the person as no settings and refuses a file that is not a JSON object", async (t) => {
   const { person, folder, path: binPath } = homes(t);
   path = binPath;
   assert.equal((await run(person, folder)).code, 0);
-  assert.deepEqual(readJSON(join(folder, "settings.json")), { statusLine: STATUS_LINE });
+  assert.deepEqual(readJSON(join(folder, "settings.json")), { statusLine: STATUS_LINE, hooks: RELAY_HOOKS });
   writeFileSync(join(person, ".claude/settings.json"), "[1]");
   const refused = await run(person, folder);
   assert.equal(refused.code, 1);
@@ -80,6 +84,6 @@ test("account-login of claude gives the home the status line of the plugin and k
   const own = { type: "command", command: "echo mine" };
   writeJSON(join(person, ".claude/settings.json"), { statusLine: own });
   assert.equal((await run(person, folder)).code, 0);
-  assert.deepEqual(readJSON(join(folder, "settings.json")), { statusLine: STATUS_LINE });
+  assert.deepEqual(readJSON(join(folder, "settings.json")), { statusLine: STATUS_LINE, hooks: RELAY_HOOKS });
   assert.deepEqual(readJSON(join(folder, "soksak-shared-settings.json")), { statusLine: own });
 });

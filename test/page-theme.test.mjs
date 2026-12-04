@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const PAGES = ["definitions.html", "group-dialog.html", "running.html", "definition-dialog.html"];
+const PAGES = ["definitions.html", "group-dialog.html", "running.html", "definition-dialog.html", "relay-dialog.html"];
 
 for (const page of PAGES) {
   test(`${page} takes its colors from the theme of the window`, () => {

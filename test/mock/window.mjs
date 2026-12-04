@@ -62,11 +62,17 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
   // The entries that a watch reports: a change of the entry of a process, or of the session file of the followed session or of one of its
   // subagents. A file of a session that its process left, such as the session before a clear, is not followed any more.
   const reported = (entry) => {
+    // The folder of the relayed input, which the first input of the relay makes in the home.
+    if (entry.op === "mkdir" && entry.path === "home:soksak-sessions") return true;
     if (!["create", "append", "write", "truncate", "remove"].includes(entry.op)) return false;
     if (profile.entry.test(entry.path ?? "")) return true;
-    const file = tracker.row("tab")?.file;
-    if (typeof file !== "string" || !(entry.path ?? "").startsWith("home:")) return false;
+    if (!(entry.path ?? "").startsWith("home:")) return false;
     const path = `${replay.home}/${replay.map(entry.path.slice(5))}`;
+    // The hooks and the status line input that the relay keeps for the followed session (docs/spec/sessions.md#relay).
+    const session = tracker.row("tab")?.session;
+    if (typeof session === "string" && [`${replay.home}/soksak-sessions/${session}/hooks.jsonl`, `${replay.home}/soksak-sessions/${session}/status.json`].includes(path)) return true;
+    const file = tracker.row("tab")?.file;
+    if (typeof file !== "string") return false;
     return path === file || (path.startsWith(`${file.slice(0, -6)}/subagents/`) && path.endsWith(".jsonl"));
   };
   let tabShown = shown;

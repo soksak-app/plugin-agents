@@ -1,11 +1,12 @@
 // The shared settings of a claude home (docs/spec/definitions.md#shared-settings), which account-login writes after a finished login:
 // copies the settings of the person, $HOME/.claude/settings.json, into the settings of the home, without the keys of authentication and
-// the secret variables, with the status line of the plugin. The values copied last stay in soksak-shared-settings.json of the home, so a
+// the secret variables, with the status line and the relay hooks of the plugin. The values copied last stay in soksak-shared-settings.json of the home, so a
 // key of the home is replaced only when the person changed it. No library reads and writes a JSON settings file with this rule of changed
 // keys, so the rule is written here.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withRelayHooks } from "./relay.mjs";
 
 const AUTHENTICATION = new Set(["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginMethod", "forceLoginOrgUUID"]);
 const SECRET_VARIABLE = /KEY|TOKEN|SECRET|PASSWORD/i;
@@ -75,6 +76,8 @@ export function writeSharedSettings(folder, personHome) {
     if (key !== "statusLine" && !Object.hasOwn(source, key) && same(home[key], kept[key])) delete home[key];
   }
   home.statusLine = STATUS_LINE;
+  // The hooks of the relay keep the input of the sessions of the home (docs/spec/sessions.md#relay), beside the hooks of the person.
+  home.hooks = withRelayHooks(home.hooks);
   writeObject(settingsPath, home);
   writeObject(keptPath, source);
 }

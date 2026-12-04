@@ -11,10 +11,15 @@
 // A step of the scenario is {type: "text", text} to type a line and Enter, {type: "keys", keys} to type keys, {type: "sleep", ms}, {type: "exit"} to end the process, and
 // {type: "start", args} to start the CLI again in the same folder, and {type: "idle"} to wait until the program reports idle after working.
 // The reports of the Program Status Protocol are written as {op: "program", pid, record}.
+// With agent.relay true, each start also gets the status line and the hooks of the relay of the plugin (bin/relay.mjs) through --settings,
+// with SOKSAK_CONFIG_DIR set as inside soksak, so the relay records its input in the home as it does for a session of soksak; the timeline
+// names the arguments of the scenario without the added settings.
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, realpathSync, statSync, watch, writeFileSync, appendFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { withRelayHooks } from "../../../bin/relay.mjs";
 
 const [scenarioPath, timelinePath] = process.argv.slice(2);
 const scenario = JSON.parse((await import("node:fs")).readFileSync(scenarioPath, "utf8"));
@@ -149,12 +154,23 @@ let child = null;
 let screen = "";
 let programState = null;
 
+// The settings of the relay for a start of the CLI.
+const relaySettings = () => JSON.stringify({
+  statusLine: { type: "command", command: JSON.stringify(fileURLToPath(new URL("../../../bin/statusline.mjs", import.meta.url))) },
+  hooks: withRelayHooks({}),
+});
+
 function launch(args) {
+  const added = agent.relay === true ? ["--settings", relaySettings()] : [];
   // pty.py gives the CLI a terminal; its input is typed through the pipe.
-  child = spawn("python3", ["-I", new URL("./pty.py", import.meta.url).pathname, "120", "40", agent.program.replace(/^~/u, homedir()), ...args], {
+  child = spawn("python3", ["-I", new URL("./pty.py", import.meta.url).pathname, "120", "40", agent.program.replace(/^~/u, homedir()), ...args, ...added], {
     cwd: project,
     // The variables of an agent session that runs the recorder mark the CLI as its child, which then saves no transcript; they are left out.
-    env: { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|CODEX_(?!HOME$))/u.test(name))), COLUMNS: "120", LINES: "40", TERM: "xterm-256color" },
+    env: {
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|CODEX_(?!HOME$)|SOKSAK_)/u.test(name))),
+      ...(agent.relay === true ? { SOKSAK_CONFIG_DIR: "/mock/soksak" } : {}),
+      COLUMNS: "120", LINES: "40", TERM: "xterm-256color",
+    },
     stdio: ["pipe", "pipe", "pipe"],
   });
   child.stdout.on("data", (chunk) => {

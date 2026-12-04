@@ -81,10 +81,25 @@ test("watch of a folder of homes follows each home inside it", async () => {
   assert.ok((await exited).changed.some((path) => path.endsWith("4242.json")));
 });
 
+// The agent makes the entry of its process empty and writes it a moment later; a watch that sees the empty entry keeps watching.
+test("watch keeps watching while an entry of a process is made and not written yet, and reports the relayed input of its session", async () => {
+  const folder = home();
+  writeFileSync(join(folder, "sessions", "4343.json"), "");
+  const exited = watchRun(folder, String(Date.now() + 1000));
+  setTimeout(() => {
+    mkdirSync(join(folder, "soksak-sessions", "s1"), { recursive: true });
+    appendFileSync(join(folder, "soksak-sessions", "s1", "hooks.jsonl"), "{}\n");
+  }, 400);
+  assert.ok((await exited).changed.some((path) => path.endsWith("soksak-sessions") || path.endsWith("hooks.jsonl")));
+  const later = watchRun(folder, String(Date.now() + 1000));
+  setTimeout(() => appendFileSync(join(folder, "soksak-sessions", "s1", "hooks.jsonl"), "{}\n"), 400);
+  assert.ok((await later).changed.some((path) => path.endsWith("s1/hooks.jsonl")));
+});
+
 test("the programs refuse arguments of another form", () => {
   assert.throws(() => run("locate", "0", "/home"), /locate needs a process id/);
   assert.throws(() => run("read", "/a.txt", "0"), /read needs the absolute path of a session file/);
-  assert.throws(() => run("other"), /the mode is locate, read, watch, codex-locate or codex-watch/);
+  assert.throws(() => run("other"), /the mode is locate, read, watch, relay, codex-locate or codex-watch/);
   assert.throws(() => run("codex-locate", "x", "/home"), /codex-locate needs a process id/);
   assert.throws(() => run("codex-watch", "home", "0"), /codex-watch needs an absolute folder/);
 });

@@ -48,6 +48,13 @@ test("plugin.json declares the element agents.definitions.add-group, which the p
   assert.ok(manifest.exposes.element.some((entry) => entry.name === "agents.definitions.add-group"), "agents.definitions.add-group is not declared");
 });
 
+// The button 세션 중계 of the running agents section opens the relay dialog (docs/spec/sessions.md#relay), whose button and cancel are elements.
+test("plugin.json declares the elements agents.running.relay, agents.relay-dialog.apply and agents.relay-dialog.cancel", () => {
+  for (const name of ["agents.running.relay", "agents.relay-dialog.apply", "agents.relay-dialog.cancel"]) {
+    assert.ok(manifest.exposes.element.some((entry) => entry.name === name), `${name} is not declared`);
+  }
+});
+
 test("every section id starts with the plugin id and is unique, and every height is fill or a positive integer", () => {
   const ids = manifest.sections.map((section) => section.id);
   assert.equal(new Set(ids).size, ids.length, "a section id repeats");
@@ -70,10 +77,11 @@ test("each section page of plugin.json exists, begins with a doctype and holds n
 
 // The dialogs of the definitions section (A28, A31): each dialog is a page of the release, which the view opens with runtime.dialog.open.
 // No dialog runs a login, so no dialog declares a region (docs/spec/definitions.md#settings-page).
-test("plugin.json declares the dialogs group and definition as dialog pages of the release, without regions", () => {
+test("plugin.json declares the dialogs group, definition and relay as dialog pages of the release, without regions", () => {
   assert.deepEqual(manifest.dialogs, {
     group: { page: "ui/group-dialog.html" },
     definition: { page: "ui/definition-dialog.html" },
+    relay: { page: "ui/relay-dialog.html" },
   });
   for (const dialog of Object.values(manifest.dialogs)) {
     assert.ok(exists(dialog.page), `${dialog.page} does not exist`);
@@ -141,7 +149,7 @@ test("plugin.json declares no sidecar, because a maker group writes no file into
   assert.equal(Object.hasOwn(manifest, "dependencies"), false);
 });
 
-test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select, agents.session.seen, the session read, meta, submit, choices, answer and resume commands, agents.session.start, agents.definition.launch, agents.session.end and agents.session.show with their parameters and results", () => {
+test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select, agents.session.seen, the session read, meta, submit, choices, answer, resume, relay and relay.open commands, agents.session.start, agents.definition.launch, agents.session.end and agents.session.show with their parameters and results", () => {
   assert.deepEqual(manifest.exposes.commands, [
     {
       name: "agents.group.create",
@@ -186,11 +194,13 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
       result: { type: "null" },
     },
     {"name": "agents.session.read", "description": "Returns a page of the conversation of the session of a followed tab from the item index from (default 0), at most count items (default 300, at most 1000): {tab, kind, session, title, total, from, next, items, tools}, where tools holds the calls of the items of the page and every running call. The rules are in docs/spec/sessions.md#commands.", "params": {"type": "object", "properties": {"tab": {"type": "string"}, "from": {"type": "integer"}, "count": {"type": "integer"}}, "required": ["tab"]}, "result": {"type": "object"}},
-    {"name": "agents.session.meta", "description": "Returns the meta values of the session of a followed tab: its place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, queued prompts, turn, recap and the counts of unknown records.", "params": {"type": "object", "properties": {"tab": {"type": "string"}}, "required": ["tab"]}, "result": {"type": "object"}},
+    {"name": "agents.session.meta", "description": "Returns the meta values of the session of a followed tab: its place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, queued prompts, turn, recap, the relayed status line values and wait, and the counts of unknown records.", "params": {"type": "object", "properties": {"tab": {"type": "string"}}, "required": ["tab"]}, "result": {"type": "object"}},
     {"name": "agents.session.submit", "description": "Submits the text as one line to the session of the tab with core.session.submit. The tab must show an owned session; a text with CR or LF is refused.", "params": {"type": "object", "properties": {"tab": {"type": "string"}, "text": {"type": "string"}}, "required": ["tab", "text"]}, "result": {"type": "null"}},
     {"name": "agents.session.choices", "description": "Reads the screen of the session of the tab with core.session.read and returns the choices {index, text, current} of the cursor list that the program shows, or none. The tab must show an owned session.", "params": {"type": "object", "properties": {"tab": {"type": "string"}}, "required": ["tab"]}, "result": {"type": "array", "items": {"type": "object"}}},
     {"name": "agents.session.answer", "description": "Selects the choice index of the cursor list that the session of the tab shows: reads the screen again, refuses a choice that the screen does not show or whose text differs from text when text is given, then types the arrow keys and Enter with core.session.input. Returns {index, text}.", "params": {"type": "object", "properties": {"tab": {"type": "string"}, "index": {"type": "integer"}, "text": {"type": "string"}}, "required": ["tab", "index"]}, "result": {"type": "object"}},
     {"name": "agents.session.resume", "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.", "params": {"type": "object", "properties": {"kind": {"type": "string"}, "session": {"type": "string"}, "cwd": {"type": "string"}, "home": {"type": "string"}}, "required": ["kind", "session", "cwd", "home"]}, "result": {"type": "object"}},
+    {"name": "agents.session.relay", "description": "Reads, installs or removes the relay in the claude home of the person with the program relay-install: install keeps the status line of the person and adds the status line and the hooks of the plugin, remove puts the settings back. install and remove change the settings of the person, so they are refused without confirm true, which a caller sends only after the person agreed. Returns {home, installed}. The rules are in docs/spec/sessions.md#relay.", "params": {"type": "object", "properties": {"action": {"type": "string", "enum": ["state", "install", "remove"]}, "confirm": {"type": "boolean"}}, "required": ["action"]}, "result": {"type": "object", "properties": {"home": {"type": "string"}, "installed": {"type": "boolean"}}, "required": ["home", "installed"]}},
+    {"name": "agents.session.relay.open", "description": "Opens the relay dialog of the window, which shows whether the claude home of the person relays its sessions and whose button installs or removes the relay with agents.session.relay and confirm true.", "params": {"type": "object", "properties": {}}, "result": {"type": "null"}},
     {
       name: "agents.session.start",
       description: "Opens the owned session of a definition of the group, or of the leader of the group without a definition. Submits the message as its first input when it is given. The options acceptAll, agent and resume add to the arguments of the session. Returns the session. The rules are in docs/spec/definitions.md#soul-sessions.",
@@ -281,6 +291,8 @@ test("package.json declares the core range of the plugin, the files of its relea
     "sok-agents-account-logout": "bin/account-logout.mjs",
     "sok-agents-home-prepare": "bin/home-prepare.mjs",
     "sok-agents-statusline": "bin/statusline.mjs",
+    "sok-agents-relay": "bin/relay.mjs",
+    "sok-agents-relay-install": "bin/relay-install.mjs",
   });
   for (const file of Object.values(pkg.bin)) assert.ok(exists(file), `${file} does not exist`);
   assert.equal(pkg.private, true);
@@ -306,8 +318,9 @@ test("plugin.json declares the statuses agents.groups, agents.session.status and
 // home-prepare, which a member start runs for the home of its account (docs/spec/definitions.md#home-preparation).
 // Each program takes the kind and the home of the account, and each argument is a pattern that keeps the home in the accounts folder.
 // The program session reads the session files of the homes (docs/spec/sessions.md#programs): its mode, then a process id or the path of a
-// session file, then a home folder or a byte offset.
-test("plugin.json declares the programs person-home, account-status, account-login, account-logout, home-prepare and session, whose account arguments stay in the account homes", () => {
+// session file, then a home folder or a byte offset. The program relay-install takes its action and the claude home of the person only
+// (docs/spec/sessions.md#relay).
+test("plugin.json declares the programs person-home, account-status, account-login, account-logout, home-prepare, session and relay-install, whose account arguments stay in the account homes", () => {
   const kind = { pattern: "(claude|codex)" };
   const home = { pattern: "/.+/accounts/[a-z][a-z0-9-]{0,39}" };
   const folder = { pattern: "/.+" };
@@ -317,8 +330,13 @@ test("plugin.json declares the programs person-home, account-status, account-log
     "account-login": { program: "plugin:bin/account-login.mjs", args: [kind, home] },
     "account-logout": { program: "plugin:bin/account-logout.mjs", args: [kind, home] },
     "home-prepare": { program: "plugin:bin/home-prepare.mjs", args: [kind, home, folder] },
-    session: { program: "plugin:bin/session.mjs", args: [{ pattern: "(locate|read|watch|codex-locate|codex-watch)" }, { pattern: "([1-9][0-9]{0,9}|/.+)" }, { pattern: "(/.+|0|[1-9][0-9]{0,15})" }] },
+    session: { program: "plugin:bin/session.mjs", args: [{ pattern: "(locate|read|watch|relay|codex-locate|codex-watch)" }, { pattern: "([1-9][0-9]{0,9}|/.+)" }, { pattern: "(/.+|0|[1-9][0-9]{0,15})" }] },
+    "relay-install": { program: "plugin:bin/relay-install.mjs", args: [{ pattern: "(install|remove|state)" }, { pattern: "/.+/\\.claude" }] },
   });
+  const [action, claudeHome] = manifest.programs["relay-install"].args.map((arg) => new RegExp(`^(?:${arg.pattern})$`));
+  for (const accepted of ["install", "remove", "state"]) assert.ok(action.test(accepted), `relay-install refuses ${accepted}`);
+  assert.ok(claudeHome.test("/Users/p/.claude"), "relay-install refuses the claude home of the person");
+  assert.ok(!claudeHome.test("/Users/p/Library/Application Support/soksak/plugin-data/agents/accounts/account-1"), "relay-install accepts an account home");
   for (const name of ["account-status", "account-login", "account-logout", "home-prepare"]) {
     const program = manifest.programs[name].program.slice("plugin:".length);
     assert.ok(exists(program), `${program} does not exist`);
