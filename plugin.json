@@ -80,7 +80,7 @@
     "account-login": { "program": "plugin:bin/account-login.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }] },
     "account-logout": { "program": "plugin:bin/account-logout.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }] },
     "home-prepare": { "program": "plugin:bin/home-prepare.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/[a-z][a-z0-9-]{0,39}" }, { "pattern": "/.+" }] },
-    "session": { "program": "plugin:bin/session.mjs", "args": [{ "pattern": "(locate|read|watch|relay|codex-locate|codex-watch)" }, { "pattern": "([1-9][0-9]{0,9}|/.+)" }, { "pattern": "(/.+|0|[1-9][0-9]{0,15})" }] },
+    "session": { "program": "plugin:bin/session.mjs", "args": [{ "pattern": "(locate|read|watch|relay|history|codex-locate|codex-watch)" }, { "pattern": "([1-9][0-9]{0,9}|/.+)" }, { "pattern": "(/.+|0|[1-9][0-9]{0,15})" }] },
     "relay-install": { "program": "plugin:bin/relay-install.mjs", "args": [{ "pattern": "(install|remove|state)" }, { "pattern": "/.+/\\.claude" }] }
   },
   "exposes": {
@@ -90,7 +90,7 @@
       { "name": "agents.session.list", "description": "One row for each tab of the window whose program state names the app of a known agent kind, in the order the section first saw the tab: the tab, the kind, the session, its title and second line, its state (waiting, working, failed, unread or idle), its folder and branch, its pull requests, the unread mark, the time of its last record and the error of its last read. The rules are in docs/spec/sessions.md#rows.", "schema": { "type": "array", "items": { "type": "object", "properties": { "tab": { "type": "string" }, "kind": { "type": "string" }, "session": { "type": ["string", "null"] }, "title": { "type": ["string", "null"] }, "subtitle": { "type": ["string", "null"] }, "state": { "type": "string", "enum": ["waiting", "working", "failed", "unread", "idle"] }, "cwd": { "type": ["string", "null"] }, "branch": { "type": ["string", "null"] }, "prs": { "type": "array", "items": { "type": "object" } }, "unread": { "type": "boolean" }, "last": { "type": ["string", "null"] }, "error": { "type": ["string", "null"] } }, "required": ["tab", "kind", "session", "title", "subtitle", "state", "cwd", "branch", "prs", "unread", "last", "error"] } } }
     ],
     "element": [
-      { "name": "agents.running.row", "description": "One visible row of the running agents tree, as the tree library draws it: a group, a card or a running agent CLI.", "many": true },
+      { "name": "agents.running.row", "description": "One visible row of the running agents tree, as the tree library draws it: a group, a card, a running agent CLI, or a past session of the group 지난 세션, whose press resumes it with agents.session.resume.", "many": true },
       { "name": "agents.definitions.row", "description": "One visible row of the definitions tree, as the tree library draws it: a group or a definition.", "many": true },
       { "name": "agents.definitions.leader", "description": "The icon of a definition row of the definitions tree, the star on the row of the leader of its group; a press runs agents.group.leader with the group and the identifier of the row.", "many": true },
       { "name": "agents.definitions.add-definition", "description": "The + at the right end of a group row of the definitions tree that opens the dialog that adds a definition to the group.", "many": true },
@@ -188,6 +188,12 @@
         "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.",
         "params": { "type": "object", "properties": { "kind": { "type": "string" }, "session": { "type": "string" }, "cwd": { "type": "string" }, "home": { "type": "string" } }, "required": ["kind", "session", "cwd", "home"] },
         "result": { "type": "object" }
+      },
+      {
+        "name": "agents.session.history",
+        "description": "Returns the past sessions of the homes of the kind (default claude), newest first, without the sessions of the followed tabs: {sessions, next}, each session {kind, home, session, file, cwd, title, prompt, last, size}, at most limit (1 to 50, default 50) whose session file changed before the time before (milliseconds, default 0 for now); next is the before of the next page, or null. The rules are in docs/spec/sessions.md#past-sessions.",
+        "params": { "type": "object", "properties": { "kind": { "type": "string" }, "limit": { "type": "integer" }, "before": { "type": "integer" } } },
+        "result": { "type": "object", "properties": { "sessions": { "type": "array", "items": { "type": "object" } }, "next": { "type": ["integer", "null"] } }, "required": ["sessions", "next"] }
       },
       {
         "name": "agents.session.relay",

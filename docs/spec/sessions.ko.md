@@ -57,6 +57,7 @@ Codex가 스레드에 붙인 이름은 `<home>/session_index.jsonl`에서 그 �
 - `session read <file> <offset>`은 아직 만들어지지 않은 세션 파일을 빈 파일로 읽는다. 세션 파일은 프로세스 항목보다 뒤, 세션의 첫 프롬프트에서 만들어진다. 세션 파일의 레코드를 바이트 offset부터 한 줄에 하나씩, 모델이 그리지 않는 레코드와 멤버를 뺀 채 출력하고, 마지막에 `{next, size, restarted}` 한 줄을 출력한다. 프로그램 실행의 출력 한도보다 작은 900000바이트 전의 완전한 줄에서 멈추고, 줄바꿈이 없는 마지막 줄은 다음 읽기로 남긴다. 더 짧아진 파일의 끝을 넘는 offset은 처음부터 읽고 `restarted`를 켠다.
 - `session watch <root> <since>`는 프로세스 항목(`<home>/sessions/<pid>.json`), 실행 중인 프로세스의 세션 파일, 그 서브에이전트의 세션 파일이나 세션의 중계된 입력(`hooks.jsonl`과 `status.json`)이 `since`(epoch 이후 밀리초) 뒤에 바뀌었으면 바로, 아니면 다음 변경에서 끝나며 `{changed, time}`을 출력한다. `root`는 홈이거나, 계정 홈 폴더처럼 홈을 담은 폴더이며 그 안의 홈을 모두 따라간다. 에이전트가 만들고 아직 쓰지 않은 항목은 세션을 부르지 않으며 watch를 끝내지 않는다. 시스템의 감시는 만들어지고 잠시 뒤에야 변경을 알리므로, 감시를 먼저 시작한 뒤 시각을 비교하고 250 ms 뒤에 한 번 더 비교한다. 첫 프롬프트의 `projects`나 첫 중계 입력의 `soksak-sessions`처럼 홈이 나중에 만드는 폴더는 홈이 바뀔 때 본다.
 - `session relay <folder> <offset>`은 세션의 중계된 입력 `<home>/soksak-sessions/<session>`을 읽는다. `hooks.jsonl`의 훅 레코드를 바이트 offset부터 한 줄에 하나씩 출력하고, 마지막에 `{next, size, restarted, status}` 한 줄을 출력한다. `status`는 `status.json`의 status line 입력이거나 `null`이다. 줄바꿈이 없는 마지막 줄은 다음 읽기로 남긴다.
+- `session history <home> <before>`는 홈의 지난 세션, 즉 비어 있지 않은 세션 파일 `<home>/projects/<folder>/<session>.jsonl`을 마지막으로 바뀐 시각이 새로운 순서로 나열하되, `before`(epoch 이후 밀리초) 전에 바뀐 것만, `0`이면 모두 나열한다. 한 줄에 하나씩 `{kind, home, session, file, cwd, title, prompt, last, size}`로 최대 50개의 한 쪽을 출력하고, 마지막에 `{next, total}` 한 줄을 출력한다. `next`는 다음 쪽의 `before`로, 쪽의 마지막 세션 시각과 같거나 그 뒤의 정수 밀리초이며 다음 쪽이 그 세션을 되풀이할 수 있고, 없으면 `null`이다. `total`은 `before` 전의 세션 수다. 폴더는 시각과 함께 나열하고 그 쪽의 파일만, 그것도 처음과 마지막 65536바이트만 열므로, 세션이 수천 개인 홈도 한 번에 나열한다. `title`은 그 바이트가 부르는 사람의 제목, 에이전트의 제목, 에이전트의 이름, 첫 프롬프트, 마지막 프롬프트 순이고, `prompt`는 사람의 첫 프롬프트의 첫 줄, `cwd`는 작업 폴더를 부르는 첫 레코드의 폴더다.
 - `session codex-locate <pid> <home>`은 codex 홈에서 codex 프로세스 `pid`의 스레드를 `locate`처럼 출력하며, 스레드 이름 `title`과 rollout `file`을 함께 준다. `file`은 첫 프롬프트 전이면 `null`이고, 프로세스가 그 홈의 잠금을 열지 않았으면 `null`을 출력한다([codex](#codex)). rollout은 스레드 시각의 로컬 날짜 폴더와 그 앞뒤 날짜에서 찾는다.
 - `session codex-watch <root> <since>`는 root의 codex 홈에서 잠금 폴더, 잠금, 실행 중인 스레드의 rollout, `session_index.jsonl`이 `since` 뒤에 바뀌었거나, 본 잠금이 사라지면 끝나며 `{changed, time}`을 출력한다. rollout을 열어 둔 채 덧붙이는 프로세스는 모든 시스템의 파일 이벤트가 쓰기마다 알리지 않으므로, 이 파일들의 시각을 100 ms마다 읽는다.
 
@@ -80,6 +81,12 @@ Codex가 스레드에 붙인 이름은 `<home>/session_index.jsonl`에서 그 �
 `agents.session.relay {action, confirm?}`은 사람의 홈에 그 프로그램을 `action` `state`, `install`, `remove`로 돌리고 `{home, installed}`를 돌려준다. `install`과 `remove`는 사람의 설정을 바꾸므로, `confirm: true`가 없으면 프로그램을 돌리기 전에 `<action> changes the settings of the person in <home>/settings.json; ask the person, then run it again with confirm true, or open the dialog with agents.session.relay.open`으로 거부한다. 실행 중인 에이전트 섹션 머리의 버튼 `세션 중계`는 `agents.session.relay.open`을 돌려 중계 대화상자를 연다. 대화상자는 설치가 바꾸는 것을 말하고 `설치되어 있어요.`나 `설치되어 있지 않아요.`를 보이며, 버튼 `설치`나 `제거`가 `confirm: true`로 `agents.session.relay`를 돌리므로 사람이 누른 것이 확인이다.
 
 tracker는 세션 파일을 읽을 때마다 `session relay`로 마지막 읽기의 offset부터 중계된 입력을 읽는다. 훅마다 어댑터의 `wait` 이벤트를 내고, 지난 것과 다른 status line 입력은 `status` 이벤트를 낸다. `claude` 어댑터(`ui/sessions/claude/relay.js`)는 `PermissionRequest`, `Notification`, `Elicitation`에 `wait`를, `UserPromptSubmit`, `Stop`, `StopFailure`, `ElicitationResult`, `SessionEnd`에 `wait.end`를 낸다.
+
+## 지난 세션
+
+`agents.session.history {kind?, limit?, before?}`는 종류(기본 `claude`)의 홈마다 `session history`를 돌려 쪽을 새로운 순서로 합치고, 따라가는 탭의 세션을 빼서 `{sessions, next}`를 돌려준다. 세션은 최대 `limit`개(1부터 50, 기본 50)이고, `next`는 다음 쪽의 `before`이거나, 더 오래된 세션을 가진 홈이 없으면 `null`이다. 다른 종류는 `the past sessions of kind <kind> are not listed`로 거부한다.
+
+실행 중인 에이전트 섹션은 트리 끝에 그룹 `지난 세션`을 둔다. 가장 새로운 지난 세션 20개이고, 행마다 제목으로 부르며 끝에 마지막으로 바뀐 날과 시각을 보인다. 섹션이 시작할 때와, 세션이 끝날 때처럼 따라가는 세션의 집합이 바뀔 때 다시 읽는다. 행을 누르면 `agents.session.resume {kind, session, cwd, home}`이 돌아 그 종류의 재개 인자와 홈으로 터미널 탭에서 세션을 연다. 파일이 작업 폴더를 부르지 않는 세션은 아무것도 돌리지 않는다.
 
 ## 추적
 

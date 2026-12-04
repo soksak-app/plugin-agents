@@ -7,6 +7,8 @@
 //                                       relayed input
 //   session.mjs relay <folder> <offset> the relayed input of a session, <home>/soksak-sessions/<session> (relay.mjs): the hook records from
 //                                       a byte offset of hooks.jsonl, then one line {"next", "size", "restarted", "status"}
+//   session.mjs history <home> <before> the past sessions of a home, newest first, whose session file changed before the time before
+//                                       (milliseconds, 0 for now): a page of HISTORY_PAGE entries, then one line {"next", "total"}
 //   session.mjs codex-locate <pid> <home>   the thread of the codex process pid in a codex home: the thread whose lock the process holds
 //   session.mjs codex-watch <root> <since>  as watch, for the threads of the running codex processes in the home root or in each home inside
 // The output of a program run keeps 1048576 bytes, so read stops at a complete line before 900000 bytes and names the next offset.
@@ -16,6 +18,9 @@ import { basename, join } from "node:path";
 
 const LIMIT = 900000;
 const CHUNK = 1 << 20;
+// The past sessions of one page of history, and the bytes that history reads at the head and at the tail of each session file.
+const HISTORY_PAGE = 50;
+const HISTORY_BYTES = 65536;
 
 function fail(text) {
   process.stderr.write(`session: ${text}\n`);
@@ -290,6 +295,91 @@ function relay(folder, offset) {
   process.stdout.write(`${out.length > 0 ? `${out.join("\n")}\n` : ""}${JSON.stringify({ next, size, restarted: offset > size, status })}\n`);
 }
 
+// Reads at most HISTORY_BYTES of a file from a position and returns the records of its complete lines; a cut line at either end is left out.
+function records(fd, position, length, fromStart) {
+  const buffer = Buffer.alloc(length);
+  const count = readSync(fd, buffer, 0, length, position);
+  let text = buffer.subarray(0, count).toString("utf8");
+  if (!fromStart) text = text.slice(text.indexOf("\n") + 1);
+  const lines = text.split("\n");
+  lines.pop();
+  return lines.flatMap((line) => {
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+// The first prompt of the person among records: a user record of text that is not a note of the program, a command or a markup.
+function promptOf(record) {
+  if (record?.type !== "user" || record.isMeta === true || record.isSidechain === true) return null;
+  const content = record.message?.content;
+  const text = typeof content === "string" ? content : Array.isArray(content) ? content.find((block) => block?.type === "text")?.text : null;
+  if (typeof text !== "string" || text.trim() === "" || text.trimStart().startsWith("<")) return null;
+  return text.trim().split("\n")[0].slice(0, 200);
+}
+
+// One past session from the head and the tail of its file: the title of the person, then of the agent, then the name of the agent, then
+// the first prompt, then the last prompt; the working folder of its first record that names one.
+function pastSession(home, file, info) {
+  const fd = openSync(file, "r");
+  let head;
+  let tail;
+  try {
+    head = records(fd, 0, Math.min(HISTORY_BYTES, info.size), true);
+    tail = info.size > HISTORY_BYTES ? records(fd, info.size - HISTORY_BYTES, HISTORY_BYTES, false) : [];
+  } finally {
+    closeSync(fd);
+  }
+  const all = [...head, ...tail];
+  const last = (type, key) => all.findLast((record) => record?.type === type && typeof record[key] === "string" && record[key] !== "")?.[key] ?? null;
+  const prompt = head.map(promptOf).find((text) => text !== null) ?? null;
+  const title = last("custom-title", "customTitle") ?? last("ai-title", "aiTitle") ?? last("agent-name", "agentName") ?? prompt ?? last("last-prompt", "lastPrompt");
+  return {
+    kind: "claude",
+    home,
+    session: basename(file, ".jsonl"),
+    file,
+    cwd: all.find((record) => typeof record?.cwd === "string")?.cwd ?? null,
+    title,
+    prompt,
+    last: new Date(info.mtimeMs).toISOString(),
+    size: info.size,
+  };
+}
+
+// The past sessions of a home: each session file <home>/projects/<folder>/<session>.jsonl by the time of its last change, newest first,
+// before the time before. Only the page of HISTORY_PAGE files is opened, and of each only its head and its tail, so a home of thousands of
+// sessions is listed in one pass of the folder entries.
+function history(home, before) {
+  const projects = join(home, "projects");
+  const files = [];
+  if (existsSync(projects)) {
+    for (const folder of readdirSync(projects, { withFileTypes: true })) {
+      if (!folder.isDirectory()) continue;
+      for (const entry of readdirSync(join(projects, folder.name), { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+        const file = join(projects, folder.name, entry.name);
+        try {
+          const info = statSync(file);
+          if (info.size > 0 && (before === 0 || info.mtimeMs < before)) files.push({ file, info });
+        } catch {
+          // A file removed while the folder is listed is no past session.
+        }
+      }
+    }
+  }
+  files.sort((a, b) => b.info.mtimeMs - a.info.mtimeMs);
+  const page = files.slice(0, HISTORY_PAGE);
+  const out = page.map(({ file, info }) => JSON.stringify(pastSession(home, file, info)));
+  // The time of the next page is a whole millisecond at or after the last session of the page, which the next page may repeat, so no
+  // session of the same millisecond is passed over.
+  const next = files.length > page.length ? Math.ceil(page.at(-1).info.mtimeMs) : null;
+  process.stdout.write(`${out.length > 0 ? `${out.join("\n")}\n` : ""}${JSON.stringify({ next, total: files.length })}\n`);
+}
+
 // Codex keeps no entry by process. A process holds open the lock thread-writer-locks/<thread>.lock of each thread that it writes, from the
 // start of the thread or of its resume until the process ends: the thread of its session, a thread that /new started after it, and the
 // thread of each subagent. The files that a process holds open are listed by the system (/proc/<pid>/fd, else lsof), so the threads of a
@@ -495,6 +585,10 @@ if (mode === "locate") {
   if (typeof first !== "string" || !/^\/.+\/soksak-sessions\/[A-Za-z0-9-]{1,128}$/.test(first)) fail("relay needs the absolute folder <home>/soksak-sessions/<session>");
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("relay needs a byte offset");
   relay(first, Number(second));
+} else if (mode === "history") {
+  if (typeof first !== "string" || !first.startsWith("/")) fail("history needs an absolute home folder");
+  if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("history needs a time in milliseconds");
+  history(first, Number(second));
 } else if (mode === "codex-locate") {
   if (!/^[1-9][0-9]*$/.test(first ?? "")) fail("codex-locate needs a process id");
   if (typeof second !== "string" || !second.startsWith("/")) fail("codex-locate needs an absolute home folder");
@@ -504,5 +598,5 @@ if (mode === "locate") {
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("codex-watch needs a time in milliseconds");
   codexWatch(first, Number(second));
 } else {
-  fail("the mode is locate, read, watch, relay, codex-locate or codex-watch");
+  fail("the mode is locate, read, watch, relay, history, codex-locate or codex-watch");
 }

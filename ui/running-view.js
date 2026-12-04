@@ -16,6 +16,7 @@ import { createSessionTracker } from "./sessions/tracker.js";
 import { answerSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
 import { terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
+import { historyGroup, pastSessions, resumeParams } from "./sessions/history.js";
 import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
 const SELECT = "agents.running.select";
@@ -55,30 +56,45 @@ let activity = {};
 // agents.session.show for a session that no tab shows.
 const view = createTreeView(list, {
   exposure,
-  rowOf: (node) => ({ name: ROW, ...(node.kind === "tab"
-    ? { command: SELECT, params: { tab: node.id } } : { command: SHOW, params: { session: node.id } }) }),
+  // A row of a past session resumes it (docs/spec/sessions.md#past-sessions); one without a working folder runs nothing.
+  rowOf: (node) => {
+    if (node.kind === "past") {
+      const params = resumeParams(node.past);
+      return { name: ROW, command: params === null ? null : "agents.session.resume", params };
+    }
+    return { name: ROW, ...(node.kind === "tab" ? { command: SELECT, params: { tab: node.id } } : { command: SHOW, params: { session: node.id } }) };
+  },
   picked: () => {},
   // The end of a row shows the state of its session (docs/spec/sessions.md#rows), or the program state of a CLI without a session.
-  detail: (node) => rowDetail(node),
+  detail: (node) => (node.kind === "past" ? pastDetail(node.past) : rowDetail(node)),
   // A row of a known agent CLI shows the icon of its program (A32); a row named by the title of its session keeps the program name.
   icon: (node) => iconProgram(node.agent ?? node.name, Object.keys(AGENT_ICON_SYMBOLS)),
   elements: [ROW],
   failed: (error) => reportError("agents.running", `row: ${error?.message ?? error}`),
 });
 
-// Draws the tree of the agent tabs and sessions; an invalid status is reported and the tree keeps what it showed.
+// The end of the row of a past session: the day and the time of its last change, in the local time.
+function pastDetail(past) {
+  const time = new Date(past.last);
+  const two = (value) => String(value).padStart(2, "0");
+  return `${two(time.getMonth() + 1)}-${two(time.getDate())} ${two(time.getHours())}:${two(time.getMinutes())}`;
+}
+
+// Draws the tree of the agent tabs and sessions, then the group 지난 세션; an invalid status is reported and the tree keeps what it showed.
 function render() {
   if (grid === null || sessions === null) return;
   let tree;
+  let all;
   try {
     tree = decorateTree(runningTree(grid, activity, sessions), tracker.row);
-    view.show(runningNodes(tree));
+    all = [...tree, ...historyGroup(history)];
+    view.show(runningNodes(all));
   } catch (error) {
     reportError("agents.running", `the tree could not be drawn: ${error?.message ?? error}`);
     return;
   }
   empty.hidden = tree.length > 0;
-  list.hidden = tree.length === 0;
+  list.hidden = all.length === 0;
 }
 
 // The command agents.running.select {tab}: selects the tab of the row in the window.
@@ -128,6 +144,34 @@ async function runSession(args, { signal } = {}) {
   return result.stdout;
 }
 
+// The past sessions of the group 지난 세션 (docs/spec/sessions.md#past-sessions): the newest of the homes of claude without the followed
+// sessions, read at the start and again when the set of followed sessions changes, such as when a session ends.
+const HISTORY_ROWS = 20;
+let history = [];
+let historyKey = null;
+let historyRun = null;
+
+const followedSessions = () => tracker.rows().map((row) => row?.session).filter((session) => typeof session === "string");
+
+async function sessionHistory(params = {}) {
+  const kind = params.kind ?? "claude";
+  return pastSessions(runSession, await homes(kind), { ...params, kind, exclude: followedSessions() });
+}
+
+function refreshHistory() {
+  const key = JSON.stringify([...followedSessions()].sort());
+  if (key === historyKey) return;
+  historyKey = key;
+  historyRun = (historyRun ?? Promise.resolve()).then(async () => {
+    try {
+      history = (await sessionHistory({ limit: HISTORY_ROWS })).sessions;
+    } catch (error) {
+      reportError("agents.running", `the past sessions could not be read: ${error?.message ?? error}`);
+    }
+    render();
+  });
+}
+
 const listeners = new Set();
 const tracker = createSessionTracker({
   run: runSession,
@@ -135,6 +179,7 @@ const tracker = createSessionTracker({
   roots: watchRoots,
   changed: () => {
     render();
+    refreshHistory();
     const value = sessionStatus(tracker.rows());
     for (const listener of listeners) listener(value);
   },
@@ -144,6 +189,7 @@ const tracker = createSessionTracker({
 const sessionCommands = {
   "agents.session.read": async (params) => readSession(tracker, params),
   "agents.session.relay": relaySession,
+  "agents.session.history": sessionHistory,
   "agents.session.relay.open": async () => openRelay(),
   "agents.session.meta": async (params) => sessionMeta(tracker, params),
   "agents.session.submit": (params) => submitSession(callCore, grid, params),
