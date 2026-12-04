@@ -189,7 +189,7 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     },
     {
       name: "agents.session.seen",
-      description: "Marks the session of the tab seen, so its row no longer shows a new answer. A tab whose session the service does not follow is refused.",
+      description: "Marks the session of the tab seen, so its row no longer shows a new answer. A page that shows the session of the tab, such as a tab of another plugin, runs it while the person sees the session. A tab whose session the service does not follow is refused.",
       params: { type: "object", properties: { tab: { type: "string" } }, required: ["tab"] },
       result: { type: "null" },
     },

@@ -92,7 +92,7 @@ tracker는 세션 파일을 읽을 때마다 `session relay`로 마지막 읽기
 
 ## 추적
 
-[서비스](service.ko.md)는 program state가 어댑터의 app(`claude`는 `claude-code`, `codex`는 `codex`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 어떤 종류의 탭을 따라가는 동안 서비스는 그 종류의 홈 root, 즉 사람의 홈과 계정 홈 폴더마다 `session watch`(`codex`는 `session codex-watch`)를 마지막 읽기의 가장 이른 시작을 `since`로 하여 돌리고, watch가 끝나면 따라가는 탭을 모두 읽는다. 그래서 프로그램이 `done`을 알린 뒤에 쓰는 답과, 새 프로세스가 시작하고 잠시 뒤 부르는 이어 연 세션이 행에 닿는다. 그 종류의 탭이 남지 않으면 watch를 취소하며, 서비스는 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 탭이 카드에서 보이는 탭이 아니면 세션은 탭이 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다.
+[서비스](service.ko.md)는 program state가 어댑터의 app(`claude`는 `claude-code`, `codex`는 `codex`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 어떤 종류의 탭을 따라가는 동안 서비스는 그 종류의 홈 root, 즉 사람의 홈과 계정 홈 폴더마다 `session watch`(`codex`는 `session codex-watch`)를 마지막 읽기의 가장 이른 시작을 `since`로 하여 돌리고, watch가 끝나면 따라가는 탭을 모두 읽는다. 그래서 프로그램이 `done`을 알린 뒤에 쓰는 답과, 새 프로세스가 시작하고 잠시 뒤 부르는 이어 연 세션이 행에 닿는다. 그 종류의 탭이 남지 않으면 watch를 취소하며, 서비스는 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 탭이 카드에서 보이는 탭이 아니면 세션은 탭이 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다. 다른 plugin의 탭처럼 터미널 탭의 세션을 자기 탭에 보여 주는 페이지는, 자기 탭이 보일 때와 보이는 동안 세션 행이 미확인이 될 때마다 그 터미널 탭으로 `agents.session.seen {tab}`을 실행한다. 터미널 탭이 숨어 있어도 사람은 그곳에서 세션을 보기 때문이다.
 
 ## 알림
 
