@@ -149,6 +149,42 @@
         "result": { "type": "null" }
       },
       {
+        "name": "agents.session.read",
+        "description": "Returns a page of the conversation of the session of a followed tab from the item index from (default 0), at most count items (default 300, at most 1000): {tab, kind, session, title, total, from, next, items, tools}, where tools holds the calls of the items of the page and every running call. The rules are in docs/spec/sessions.md#commands.",
+        "params": { "type": "object", "properties": { "tab": { "type": "string" }, "from": { "type": "integer" }, "count": { "type": "integer" } }, "required": ["tab"] },
+        "result": { "type": "object" }
+      },
+      {
+        "name": "agents.session.meta",
+        "description": "Returns the meta values of the session of a followed tab: its place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, queued prompts, turn, recap and the counts of unknown records.",
+        "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
+        "result": { "type": "object" }
+      },
+      {
+        "name": "agents.session.submit",
+        "description": "Submits the text as one line to the session of the tab with core.session.submit. The tab must show an owned session; a text with CR or LF is refused.",
+        "params": { "type": "object", "properties": { "tab": { "type": "string" }, "text": { "type": "string" } }, "required": ["tab", "text"] },
+        "result": { "type": "null" }
+      },
+      {
+        "name": "agents.session.choices",
+        "description": "Reads the screen of the session of the tab with core.session.read and returns the choices {index, text, current} of the cursor list that the program shows, or none. The tab must show an owned session.",
+        "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
+        "result": { "type": "array", "items": { "type": "object" } }
+      },
+      {
+        "name": "agents.session.answer",
+        "description": "Selects the choice index of the cursor list that the session of the tab shows: reads the screen again, refuses a choice that the screen does not show or whose text differs from text when text is given, then types the arrow keys and Enter with core.session.input. Returns {index, text}.",
+        "params": { "type": "object", "properties": { "tab": { "type": "string" }, "index": { "type": "integer" }, "text": { "type": "string" } }, "required": ["tab", "index"] },
+        "result": { "type": "object" }
+      },
+      {
+        "name": "agents.session.resume",
+        "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: opens an owned session with the resume arguments of the kind in the folder cwd, with the home variable when home is not the default home of the person, and shows it in the current card. Returns {session}.",
+        "params": { "type": "object", "properties": { "kind": { "type": "string" }, "session": { "type": "string" }, "cwd": { "type": "string" }, "home": { "type": "string" } }, "required": ["kind", "session", "cwd", "home"] },
+        "result": { "type": "object" }
+      },
+      {
         "name": "agents.session.start",
         "description": "Opens the owned session of a definition of the group, or of the leader of the group without a definition. Submits the message as its first input when it is given. The options acceptAll, agent and resume add to the arguments of the session. Returns the session. The rules are in docs/spec/definitions.md#soul-sessions.",
         "params": { "type": "object", "properties": { "group": { "type": "string" }, "definition": { "type": "string" }, "project": { "type": "string" }, "message": { "type": "string" }, "acceptAll": { "type": "boolean" }, "agent": { "type": "string" }, "resume": { "type": "array", "items": { "type": "string" } } }, "required": ["group", "project"] },

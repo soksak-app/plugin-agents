@@ -52,3 +52,16 @@ A tab row of a followed session is named by the title of its session, with a sla
 The state of a session is `waiting` for the program state `blocked`, `working` for `working`, `unread` for an unread session, else `idle`. The second line of a session is the wait message while it waits, the line of its last running call while it works, else the recap, the last answer or the last prompt.
 
 The status `agents.session.list` holds one row for each followed tab, in the order the section first saw it: `{tab, kind, session, title, subtitle, state, cwd, branch, prs, unread, last, error}`, where `prs` holds `{url, number, repository}` and `error` is the text of the last failed read, or `null`.
+
+## Commands
+
+The running agents section serves these commands for the tabs that it follows:
+
+- `agents.session.read {tab, from?, count?}` returns a page of the conversation: `{tab, kind, session, title, total, from, next, items, tools}`. `from` is an item index, default 0, and `count` is 1 to 1000, default 300; `tools` holds the calls of the items of the page and every running call.
+- `agents.session.meta {tab}` returns the values of the panel and the status line of the session: place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, the queued prompts of the person, the open turn, the number of turns, the recap and the counts of unknown records.
+- `agents.session.submit {tab, text}` submits one line with `core.session.submit`.
+- `agents.session.choices {tab}` reads the screen with `core.session.read` and returns the choices `{index, text, current}` of the cursor list that the program shows; a row of the list starts with `❯`, `›` or `>` at the cursor and in the same column at the other choices.
+- `agents.session.answer {tab, index, text?}` reads the screen again, refuses a choice that the screen does not show or whose text differs from `text`, and types the arrow keys from the cursor to the choice and Enter with `core.session.input`.
+- `agents.session.resume {kind, session, cwd, home}` opens an owned session of the terminal plugin of the setting `terminalPlugin` with the resume arguments of the kind, `claude --resume <session>`, in `cwd`, with `CLAUDE_CONFIG_DIR` set to `home` when it is not the default home of the person, and shows it in the current card.
+
+A write goes through the terminal session of the tab, so `submit`, `choices` and `answer` need a tab that shows an owned session, such as one that a definition, a room or a resume opened; a tab of a terminal session of its own is refused with `tab <tab> shows no owned session, so the plugin cannot write to it; write in the tab`.

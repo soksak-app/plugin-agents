@@ -1,0 +1,72 @@
+// Checks the commands of the followed sessions: the page of a conversation, the meta values, the line and the answer that go through the
+// owned session of the tab, and the resume of a past session in the terminal plugin.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { answerSession, readSession, resumeSession, screenChoices, sessionMeta, shownSession, submitSession } from "../ui/sessions/commands.js";
+import { apply, emptyState } from "../ui/sessions/model.js";
+
+function tracker() {
+  const state = emptyState("claude", "s1");
+  apply(state, { type: "user", id: "u1", time: "2026-12-01T10:00:00Z", text: "go" });
+  apply(state, { type: "tool.call", id: "t1", name: "Bash", kind: "bash", input: { command: "ls" }, time: "2026-12-01T10:00:01Z" });
+  apply(state, { type: "tool.result", id: "t1", state: "done", result: { text: "a" }, time: "2026-12-01T10:00:02Z" });
+  apply(state, { type: "tool.call", id: "t2", name: "Read", kind: "read", input: { file_path: "/a" }, time: "2026-12-01T10:00:03Z" });
+  apply(state, { type: "queue", op: "enqueue", text: "next" });
+  apply(state, { type: "queue", op: "enqueue", text: "<task-notification>x" });
+  const row = { tab: "t", kind: "claude", session: "s1", title: "go", state: "working" };
+  return { stateOf: (tab) => (tab === "t" ? state : null), row: (tab) => (tab === "t" ? row : null) };
+}
+
+const grid = { cards: [{ id: "c", tabs: [{ tab: "t", params: { session: "o1" } }, { tab: "plain", params: null }] }], groups: [] };
+
+test("readSession pages the items with the calls of the page and the running calls", () => {
+  const page = readSession(tracker(), { tab: "t", from: 1, count: 1 });
+  assert.deepEqual([page.total, page.from, page.next, page.items.map((item) => item.id)], [3, 1, 2, ["t1"]]);
+  assert.deepEqual(Object.keys(page.tools).sort(), ["t1", "t2"]);
+  assert.throws(() => readSession(tracker(), { tab: "x" }), /tab x runs no agent of a known kind/);
+  assert.throws(() => readSession(tracker(), { tab: "t", count: 0 }), /count must be an integer from 1 to 1000/);
+});
+
+test("sessionMeta gives the panel values and shows only the queued prompts of the person", () => {
+  const meta = sessionMeta(tracker(), { tab: "t" });
+  assert.deepEqual(meta.queue, ["next"]);
+  assert.equal(meta.session, "s1");
+});
+
+test("submitSession submits to the owned session of the tab and refuses a tab without one", async () => {
+  const calls = [];
+  const call = async (name, params) => { calls.push([name, params]); return {}; };
+  await submitSession(call, grid, { tab: "t", text: "hello" });
+  assert.deepEqual(calls, [["core.session.submit", { session: "o1", text: "hello" }]]);
+  await assert.rejects(submitSession(call, grid, { tab: "plain", text: "x" }), /tab plain shows no owned session/);
+  await assert.rejects(submitSession(call, grid, { tab: "t", text: "a\nb" }), /must not contain CR or LF/);
+  assert.throws(() => shownSession(grid, "gone"), /tab gone is not in the window/);
+});
+
+const SCREEN = ["Do you want to proceed?", " ❯ 1. Yes", "   2. Yes, and don't ask again", "   3. No", ""];
+
+test("screenChoices reads the cursor list, and answerSession types the arrows from the cursor and Enter", async () => {
+  assert.deepEqual(screenChoices(SCREEN), [
+    { index: 0, text: "1. Yes", current: true },
+    { index: 1, text: "2. Yes, and don't ask again", current: false },
+    { index: 2, text: "3. No", current: false },
+  ]);
+  const calls = [];
+  const call = async (name, params) => { calls.push([name, params]); return name === "core.session.read" ? { rows: SCREEN } : {}; };
+  assert.deepEqual(await answerSession(call, grid, { tab: "t", index: 2, text: "3. No" }), { index: 2, text: "3. No" });
+  assert.deepEqual(calls.at(-1), ["core.session.input", { session: "o1", text: "\u001b[B\u001b[B\r" }]);
+  await assert.rejects(answerSession(call, grid, { tab: "t", index: 1, text: "other" }), /choice 1 of tab t reads/);
+  await assert.rejects(answerSession(call, grid, { tab: "t", index: 7 }), /has no choice 7/);
+});
+
+test("resumeSession opens the resume of the session in the terminal plugin with the home of an account and shows it", async () => {
+  const calls = [];
+  const call = async (name, params) => { calls.push([name, params]); return name === "core.session.open" ? { session: "o9" } : {}; };
+  const size = { width: 800, height: 600, scale: 2 };
+  assert.deepEqual(await resumeSession(call, { kind: "claude", session: "s1", cwd: "/w", home: "/data/accounts/a", defaultHome: "/home/.claude", plugin: "terminal", size }), { session: "o9" });
+  assert.deepEqual(calls, [
+    ["core.session.open", { plugin: "terminal", params: { program: "claude", args: ["--resume", "s1"], directory: "/w" }, size, env: [{ name: "CLAUDE_CONFIG_DIR", value: "/data/accounts/a" }] }],
+    ["core.layout.open", { card: "current", plugin: "terminal", params: { session: "o9" } }],
+  ]);
+  await assert.rejects(resumeSession(call, { kind: "claude", session: "s1;rm", cwd: "/w", home: "/h", plugin: "terminal", size }), /identifier of a session/);
+});

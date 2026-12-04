@@ -1,0 +1,147 @@
+// The commands of the followed sessions (docs/spec/sessions.md#commands): a reader such as a GUI page reads the conversation and the meta
+// values of a session, submits a line to it, answers the list that the program waits on, and resumes a past session. Writes go only
+// through the terminal session of the tab: core.session.submit and core.session.input of an owned session that the tab shows.
+
+const LINE_BREAK = /[\r\n]/;
+const PAGE = 300;
+
+function followed(tracker, tab) {
+  const state = tracker.stateOf(tab);
+  const row = tracker.row(tab);
+  if (row === null) throw new Error(`tab ${tab} runs no agent of a known kind`);
+  if (state === null) throw new Error(`the session of tab ${tab} is not read yet`);
+  return { state, row };
+}
+
+/**
+ * The page of the conversation of the session of the tab from the item index from: {tab, kind, session, title, total, from, next, items,
+ * tools}, where tools holds the calls of the items of the page and every running call, by identifier.
+ */
+export function readSession(tracker, { tab, from = 0, count = PAGE }) {
+  if (!Number.isInteger(from) || from < 0) throw new Error("from must be a non-negative integer");
+  if (!Number.isInteger(count) || count < 1 || count > 1000) throw new Error("count must be an integer from 1 to 1000");
+  const { state, row } = followed(tracker, tab);
+  const items = state.items.slice(from, from + count);
+  const tools = {};
+  for (const item of items) if (item.kind === "tool" && state.tools[item.id] !== undefined) tools[item.id] = state.tools[item.id];
+  for (const tool of Object.values(state.tools)) if (tool.state === "running") tools[tool.id] = tool;
+  return { tab, kind: row.kind, session: row.session, title: row.title, total: state.items.length, from, next: from + items.length, items, tools };
+}
+
+/** The meta values of the session of the tab: the values of its panel and status line. */
+export function sessionMeta(tracker, { tab }) {
+  const { state, row } = followed(tracker, tab);
+  return {
+    tab,
+    kind: row.kind,
+    session: row.session,
+    title: row.title,
+    state: row.state,
+    cwd: state.cwd,
+    branch: state.branch,
+    environment: state.environment,
+    model: state.model,
+    permissionMode: state.permissionMode,
+    context: state.context,
+    cost: state.cost,
+    compactions: state.compactions,
+    connectors: state.connectors,
+    files: Object.values(state.files),
+    prs: Object.values(state.prs),
+    tasks: Object.values(state.tasks),
+    queue: state.queue.filter((text) => text !== "" && !text.startsWith("<")),
+    turn: state.turn,
+    turns: state.turns,
+    recap: state.recap,
+    unknown: state.unknown,
+  };
+}
+
+/** The owned session that the tab of grid, a core.grid value, shows; refused for a tab that shows none. */
+export function shownSession(grid, tab) {
+  for (const card of grid?.cards ?? []) {
+    for (const entry of card.tabs ?? []) {
+      if (entry.tab !== tab) continue;
+      const session = entry.params?.session;
+      if (typeof session === "string" && session !== "") return session;
+      throw new Error(`tab ${tab} shows no owned session, so the plugin cannot write to it; write in the tab`);
+    }
+  }
+  throw new Error(`tab ${tab} is not in the window`);
+}
+
+/** Submits a line to the session of the tab. */
+export async function submitSession(call, grid, { tab, text }) {
+  if (typeof text !== "string" || text === "") throw new Error("text must be a non-empty text");
+  if (LINE_BREAK.test(text)) throw new Error("text must not contain CR or LF");
+  await call("core.session.submit", { session: shownSession(grid, tab), text });
+  return null;
+}
+
+// The cursor marks of the selection lists that agent CLIs draw.
+const CURSOR = /^(\s*)[❯›>](\s+)(\S.*)$/u;
+
+/** The choices of the cursor list on the screen rows: {index, text, current}; none when the screen shows no list. */
+export function screenChoices(rows) {
+  const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
+  const at = trimmed.findIndex((row) => CURSOR.test(row));
+  if (at === -1) return [];
+  const match = CURSOR.exec(trimmed[at]);
+  const column = match[1].length + 1 + match[2].length;
+  const option = (row) => row !== undefined && row.length > column && /^\s*$/u.test(row.slice(0, column)) && /\S/u.test(row[column]);
+  let first = at;
+  while (option(trimmed[first - 1])) first -= 1;
+  let last = at;
+  while (option(trimmed[last + 1])) last += 1;
+  return trimmed.slice(first, last + 1).map((row, index) => ({ index, text: row.slice(column).trim(), current: first + index === at }));
+}
+
+async function readChoices(call, session) {
+  const reply = await call("core.session.read", { session });
+  if (!Array.isArray(reply?.rows) || reply.rows.some((row) => typeof row !== "string")) throw new Error(`core.session.read rows of ${session} are not a list of texts`);
+  return screenChoices(reply.rows);
+}
+
+/** The choices of the list that the session of the tab shows now. */
+export async function sessionChoices(call, grid, { tab }) {
+  return readChoices(call, shownSession(grid, tab));
+}
+
+/**
+ * Selects a choice of the list that the session of the tab shows: it reads the screen again, refuses a choice that the screen does not
+ * show or whose text differs from expected, and types the arrow keys from the cursor to the choice and Enter.
+ */
+export async function answerSession(call, grid, { tab, index, text }) {
+  const session = shownSession(grid, tab);
+  const choices = await readChoices(call, session);
+  if (choices.length === 0) throw new Error(`the session of tab ${tab} shows no list to answer`);
+  const choice = choices.find((entry) => entry.index === index);
+  if (choice === undefined) throw new Error(`the list of tab ${tab} has no choice ${index}`);
+  if (typeof text === "string" && choice.text !== text) throw new Error(`choice ${index} of tab ${tab} reads ${JSON.stringify(choice.text)}, not ${JSON.stringify(text)}`);
+  const current = choices.find((entry) => entry.current).index;
+  const keys = index > current ? "\u001b[B".repeat(index - current) : "\u001b[A".repeat(current - index);
+  await call("core.session.input", { session, text: `${keys}\r` });
+  return { index, text: choice.text };
+}
+
+// The resume arguments of each kind.
+const RESUME = { claude: (session) => ({ program: "claude", args: ["--resume", session] }) };
+const HOME_VARIABLES = { claude: "CLAUDE_CONFIG_DIR" };
+
+/**
+ * Resumes a past session of the kind in the terminal plugin: opens an owned session of the plugin with the resume arguments in the working
+ * folder of the session, with the variable of the home when the home is not the default home of the person, and shows it in the current
+ * card. Returns {session} of the new terminal session.
+ */
+export async function resumeSession(call, { kind, session, cwd, home, defaultHome, plugin, size }) {
+  if (!Object.hasOwn(RESUME, kind)) throw new Error(`a session of kind ${kind} cannot be resumed`);
+  if (typeof session !== "string" || !/^[A-Za-z0-9-]{1,128}$/.test(session)) throw new Error("session must be the identifier of a session");
+  if (typeof cwd !== "string" || !cwd.startsWith("/")) throw new Error("cwd must be an absolute folder");
+  if (typeof home !== "string" || !home.startsWith("/")) throw new Error("home must be an absolute folder");
+  if (typeof plugin !== "string" || plugin === "") throw new Error("no terminal plugin is set");
+  const env = home === defaultHome ? [] : [{ name: HOME_VARIABLES[kind], value: home }];
+  const reply = await call("core.session.open", { plugin, params: { ...RESUME[kind](session), directory: cwd }, size, env });
+  if (typeof reply?.session !== "string") throw new Error("core.session.open reply has no session");
+  await call("core.layout.open", { card: "current", plugin, params: { session: reply.session } });
+  return { session: reply.session };
+}

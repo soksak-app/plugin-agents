@@ -52,3 +52,16 @@
 세션 상태는 program state `blocked`이면 `waiting`, `working`이면 `working`, 미확인이면 `unread`, 아니면 `idle`이다. 세션의 둘째 줄은 기다리는 동안 대기 메시지, 일하는 동안 마지막으로 실행 중인 호출의 줄, 아니면 복귀 요약, 마지막 답, 마지막 프롬프트다.
 
 status `agents.session.list`는 따라가는 탭마다 섹션이 처음 본 순서로 한 행 `{tab, kind, session, title, subtitle, state, cwd, branch, prs, unread, last, error}`를 담는다. `prs`는 `{url, number, repository}`를 담고, `error`는 마지막으로 실패한 읽기의 텍스트이거나 `null`이다.
+
+## 명령
+
+실행 중인 에이전트 섹션은 따라가는 탭에 이 명령을 제공한다.
+
+- `agents.session.read {tab, from?, count?}`는 대화의 한 쪽 `{tab, kind, session, title, total, from, next, items, tools}`를 돌려준다. `from`은 항목 번호로 기본 0, `count`는 1부터 1000, 기본 300이며, `tools`는 그 쪽 항목의 호출과 실행 중인 모든 호출을 담는다.
+- `agents.session.meta {tab}`은 세션의 패널과 상태줄 값을 돌려준다. 장소, 환경, 모델, 권한 모드, 컨텍스트, 비용, 압축 수, MCP 서버, 쓴 파일, 풀 리퀘스트, 백그라운드 작업, 사람이 대기열에 넣은 프롬프트, 열린 턴, 턴 수, 복귀 요약, 모르는 레코드 수다.
+- `agents.session.submit {tab, text}`는 `core.session.submit`으로 한 줄을 보낸다.
+- `agents.session.choices {tab}`은 `core.session.read`로 화면을 읽고, 프로그램이 보이는 커서 목록의 선택지 `{index, text, current}`를 돌려준다. 목록의 행은 커서에서 `❯`, `›`, `>`로 시작하고 다른 선택지는 같은 열에서 시작한다.
+- `agents.session.answer {tab, index, text?}`는 화면을 다시 읽고, 화면에 없는 선택지나 텍스트가 `text`와 다른 선택지를 거부한 뒤, `core.session.input`으로 커서에서 선택지까지 화살표 키와 Enter를 친다.
+- `agents.session.resume {kind, session, cwd, home}`은 설정 `terminalPlugin`의 터미널 plugin으로 그 종류의 재개 인자 `claude --resume <session>`를 `cwd`에서 소유 세션으로 열고, `home`이 사람의 기본 홈이 아니면 `CLAUDE_CONFIG_DIR`을 `home`으로 두며, 현재 카드에 보인다.
+
+쓰기는 탭의 터미널 세션을 거치므로 `submit`, `choices`, `answer`는 정의, 방, 재개가 연 것처럼 소유 세션을 보이는 탭이어야 한다. 자기 터미널 세션을 가진 탭은 `tab <tab> shows no owned session, so the plugin cannot write to it; write in the tab`으로 거부한다.
