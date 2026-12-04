@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A117: A row of the trees shows its name with every space, so the row of a session titled `Return PONG` no longer reads `ReturnPONG`.
 - A116: The service `ui/service.html` serves the session commands, `agents.session.list`, `agents.session.status`, `agents.groups` and the commands of the groups and definitions in every window, whatever sections the sidebars show; it owns the resumed and the soul sessions, which open with the size of the window. The plugin requires core 0.0.72.
 - A115: Version 0.0.17 is released.
 - A114: `agents.session.clear {tab}` clears the input line of the agent CLI of the tab with Ctrl+U and returns the removed text, so a line submitted after an interrupt is not appended to the prompt that claude puts back.

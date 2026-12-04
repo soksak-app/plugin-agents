@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A117: 트리의 행은 이름을 모든 공백과 함께 보여 주므로, 제목이 `Return PONG`인 세션의 행이 더는 `ReturnPONG`으로 읽히지 않는다.
 - A116: 서비스 `ui/service.html`이 사이드바가 어떤 섹션을 보여 주든 모든 창에서 세션 명령, `agents.session.list`, `agents.session.status`, `agents.groups`, group과 정의의 명령을 제공한다. 재개한 세션과 혼 세션은 서비스가 소유하고 창의 크기로 열린다. plugin은 core 0.0.72를 요구한다.
 - A115: 버전 0.0.17을 릴리즈한다.
 - A114: `agents.session.clear {tab}`은 탭의 에이전트 CLI 입력 줄을 Ctrl+U로 비우고 지운 글을 돌려주므로, 중단 뒤 제출한 줄이 claude가 되돌려 놓은 프롬프트 뒤에 붙지 않는다.

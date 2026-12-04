@@ -100,7 +100,7 @@ When the program state of a followed tab that is not the shown tab of its card b
 
 ## Rows
 
-A tab row of a followed session is named by the title of its session, with a slash drawn as the division slash, and keeps the icon of its program. Its end shows the state of the session: `응답 필요` while the program waits for the person, `작업 중` while it works, `새 응답` for an unread session and nothing while it rests. A row without a session keeps the program state at its end.
+A tab row of a followed session is named by the title of its session, with a slash drawn as the division slash, and keeps the icon of its program. A row shows its name with every space: the tree library draws a name as two halves in boxes of their own, and the style of the trees keeps the white space at the start and the end of each box (`ui/tree-text.js`), so a title such as `Return PONG` reads as it is. Its end shows the state of the session: `응답 필요` while the program waits for the person, `작업 중` while it works, `새 응답` for an unread session and nothing while it rests. A row without a session keeps the program state at its end.
 
 The state of a session is `waiting` for the program state `blocked`, `working` for `working`, `unread` for an unread session, else `idle`. While it waits, the `wait` of the row is the kind of the relayed wait, such as `permission` or `question`, or `person` without the relay. The second line of a session is the wait message while it waits, of the program state or else of the relayed wait, the line of its last running call while it works, else the recap, the last answer or the last prompt.
 

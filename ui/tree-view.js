@@ -4,6 +4,7 @@
 import { FileTree, themeToTreeStyles } from "./vendor/trees.js";
 import { pathOrder, treePaths } from "./tree-paths.js";
 import { registerTreeElements } from "./tree-elements.js";
+import { ROW_TEXT } from "./tree-text.js";
 import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
 // The rows have the values of the files tree (the files plugin, ui/tree.js): the 12px text and the 20px row of the sidebar list, the
@@ -96,7 +97,8 @@ export function createTreeView(holder, { exposure, rowOf, picked, detail, menu =
     flattenEmptyDirectories: false,
     sort: (left, right) => order(left, right),
     icons: { set: "none", spriteSheet: SPRITES, remap: { "file-tree-icon-file": { name: AGENT_ICON, viewBox: "0 0 24 24" } } },
-    unsafeCSS: SCROLLBAR,
+    // The names keep every space (tree-text.js).
+    unsafeCSS: `${SCROLLBAR}${ROW_TEXT}`,
     composition: {
       contextMenu: {
         triggerMode: "right-click",
