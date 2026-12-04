@@ -317,7 +317,7 @@ test("plugin.json declares the programs person-home, account-status, account-log
     "account-login": { program: "plugin:bin/account-login.mjs", args: [kind, home] },
     "account-logout": { program: "plugin:bin/account-logout.mjs", args: [kind, home] },
     "home-prepare": { program: "plugin:bin/home-prepare.mjs", args: [kind, home, folder] },
-    session: { program: "plugin:bin/session.mjs", args: [{ pattern: "(locate|read|wait)" }, { pattern: "([1-9][0-9]{0,9}|/.+\\.jsonl)" }, { pattern: "(/.+|0|[1-9][0-9]{0,15})" }] },
+    session: { program: "plugin:bin/session.mjs", args: [{ pattern: "(locate|read|watch)" }, { pattern: "([1-9][0-9]{0,9}|/.+)" }, { pattern: "(/.+|0|[1-9][0-9]{0,15})" }] },
   });
   for (const name of ["account-status", "account-login", "account-logout", "home-prepare"]) {
     const program = manifest.programs[name].program.slice("plugin:".length);

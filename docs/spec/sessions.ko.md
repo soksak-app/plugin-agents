@@ -19,6 +19,7 @@
 - 세션의 호출이 만들거나 바꾼 파일마다 `file {path, op}`, 세션의 풀 리퀘스트마다 `pr {url, number, repository}`.
 - `connectors {pending, failed, connected}`: 세션의 MCP 서버.
 - `cost {cost}`와 `context {context}`: 세션의 비용과 줄 수, 마지막 요청의 입력 토큰.
+- `message {id, direction, channel, from, name, text, answers?}`: 다른 세션이 이 세션에 보낸 메시지. `channel`은 다른 Claude 세션의 메시지면 `session`, soksak 에이전트의 메시지면 `soksak`이고, `answers`는 그 보고가 답하는 메시지를 부른다. 세션이 보내는 메시지는 `message {channel, to, text}`를 가진 `message` 종류의 호출이다. `SendMessage`나 셸 명령 `sok message send`다. 애플리케이션의 요청은 `system` 이벤트 `request`, 보낸 메시지의 전달 안내는 `{to, delivered}`를 가진 `system` 이벤트 `delivery`다.
 - `unknown {key}`: 어댑터가 모르는 레코드, `state.unknown`에 센다.
 
 `apply`는 다른 종류의 이벤트를 `session event <type> is not an event of the session model`로 거부한다.
@@ -34,8 +35,8 @@
 페이지는 파일을 읽지 않으므로 프로그램 `session`(`bin/session.mjs`, `programs`에 선언)이 읽는다.
 
 - `session locate <pid> <home>`은 홈에서 프로세스 `pid`의 세션 `{pid, home, session, cwd, status, name, started, version, file}`을 출력한다. `file`은 세션 파일 `<home>/projects/<folder>/<session>.jsonl`이고, 홈에 그 프로세스의 항목이 없으면 `null`을 출력한다.
-- `session read <file> <offset>`은 세션 파일의 레코드를 바이트 offset부터 한 줄에 하나씩, 모델이 그리지 않는 레코드와 멤버를 뺀 채 출력하고, 마지막에 `{next, size, restarted}` 한 줄을 출력한다. 프로그램 실행의 출력 한도보다 작은 900000바이트 전의 완전한 줄에서 멈추고, 줄바꿈이 없는 마지막 줄은 다음 읽기로 남긴다. 더 짧아진 파일의 끝을 넘는 offset은 처음부터 읽고 `restarted`를 켠다.
-- `session wait <file> <offset>`은 파일 크기가 offset과 달라지거나 파일이 없어지면 끝난다.
+- `session read <file> <offset>`은 아직 만들어지지 않은 세션 파일을 빈 파일로 읽는다. 세션 파일은 프로세스 항목보다 뒤, 세션의 첫 프롬프트에서 만들어진다. 세션 파일의 레코드를 바이트 offset부터 한 줄에 하나씩, 모델이 그리지 않는 레코드와 멤버를 뺀 채 출력하고, 마지막에 `{next, size, restarted}` 한 줄을 출력한다. 프로그램 실행의 출력 한도보다 작은 900000바이트 전의 완전한 줄에서 멈추고, 줄바꿈이 없는 마지막 줄은 다음 읽기로 남긴다. 더 짧아진 파일의 끝을 넘는 offset은 처음부터 읽고 `restarted`를 켠다.
+- `session watch <root> <since>`는 프로세스 항목(`<home>/sessions/<pid>.json`), 실행 중인 프로세스의 세션 파일이나 그 서브에이전트의 세션 파일이 `since`(epoch 이후 밀리초) 뒤에 바뀌었으면 바로, 아니면 다음 변경에서 끝나며 `{changed, time}`을 출력한다. `root`는 홈이거나, 계정 홈 폴더처럼 홈을 담은 폴더이며 그 안의 홈을 모두 따라간다.
 
 ## 홈
 
@@ -43,7 +44,7 @@
 
 ## 추적
 
-실행 중인 에이전트 섹션은 program state가 어댑터의 app(`claude`는 `claude-code`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 섹션은 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 탭이 카드에서 보이는 탭이 아니면 세션은 탭이 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다.
+실행 중인 에이전트 섹션은 program state가 어댑터의 app(`claude`는 `claude-code`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 어떤 종류의 탭을 따라가는 동안 섹션은 그 종류의 홈 root, 즉 사람의 홈과 계정 홈 폴더마다 `session watch`를 마지막 읽기의 가장 이른 시작을 `since`로 하여 돌리고, watch가 끝나면 따라가는 탭을 모두 읽는다. 그래서 프로그램이 `done`을 알린 뒤에 쓰는 답과, 새 프로세스가 시작하고 잠시 뒤 부르는 이어 연 세션이 행에 닿는다. 그 종류의 탭이 남지 않으면 watch를 취소하며, 섹션은 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 탭이 카드에서 보이는 탭이 아니면 세션은 탭이 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다.
 
 ## 행
 
@@ -65,3 +66,13 @@ status `agents.session.list`는 따라가는 탭마다 섹션이 처음 본 순�
 - `agents.session.resume {kind, session, cwd, home}`은 설정 `terminalPlugin`의 터미널 plugin으로 그 종류의 재개 인자 `claude --resume <session>`를 `cwd`에서 소유 세션으로 열고, `home`이 사람의 기본 홈이 아니면 `CLAUDE_CONFIG_DIR`을 `home`으로 두며, 현재 카드에 보인다.
 
 쓰기는 탭의 터미널 세션을 거치므로 `submit`, `choices`, `answer`는 정의, 방, 재개가 연 것처럼 소유 세션을 보이는 탭이어야 한다. 자기 터미널 세션을 가진 탭은 `tab <tab> shows no owned session, so the plugin cannot write to it; write in the tab`으로 거부한다.
+
+## Mock
+
+세션 테스트는 손으로 만든 답이 아니라 기록된 세션의 재생으로 돈다(`test/mock/`).
+
+- `record/record.mjs <scenario> <timeline>`은 시나리오가 부르는 CLI를 새 프로젝트 폴더에서 자기 터미널(`record/pty.py`)로 돌리고 시나리오의 단계를 입력한다. 한 줄, 키, 턴 끝 대기, 종료, 새 시작이다. CLI가 홈, `/tmp` 아래 작업 폴더, 프로젝트에 하는 모든 변경을 일어난 순서대로 쓴다. 만든 폴더, 모드와 함께 만든 파일, 세션 파일에 덧붙인 줄, 다시 쓴 작은 파일의 텍스트, 지운 파일이다. Program Status Protocol 보고도 쓰며, 중계기는 soksak 터미널처럼 그 질의에 답한다. CLI가 열어 둔 파일은 감시가 쓰기마다 알리지 않으므로 100 ms마다 다시 읽는다. 시나리오의 답이 모르는 질문이 나오면 기록을 멈추므로, 입력한 키가 사람 대신 고르는 일이 없다.
+- `record/clean.mjs <agent> <timeline>`은 기록된 세션의 항목만 남기고, 같은 시각 같은 홈에서 사람의 다른 세션이 바꾼 것을 버린다. 시나리오의 프롬프트와 호출, 그 결과는 남기고, 다른 텍스트는 글자마다 가린다. 모델의 답과 thinking, 설정, 지침, 도구와 스킬 목록, 계정 값, 사람의 훅이다. 프로젝트 폴더는 `{project-path}`와 `{project}`, 사람의 홈은 `{home}`이 된다. 그 출력이 `timelines/<agent>.jsonl`이다.
+- `replay.mjs`는 타임라인의 항목을 순서대로 mock 홈에 적용하고, 터미널이 `core.grid`에 주듯 보고로부터 탭의 프로그램을 준다.
+- `window.mjs`는 mock 창이다. 재생이 CLI와 터미널을 맡고, 호스트는 mock 홈에서 프로그램 `session`을 돌리며, tracker와 세션 명령이 탭을 따라간다. `toPrompt`는 기록이 입력한 다음 줄까지 재생하고, `submit`은 그 줄을 `agents.session.submit`으로 입력한 뒤 답을 재생하며, tracker가 따라가는 변경은 watch를 거쳐 닿아야 한다.
+

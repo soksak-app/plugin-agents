@@ -1,5 +1,5 @@
 // Checks the exposure port of the agents pages (A23) against createExpose of @soksak/plugin-api, which refuses a port without
-// report or changed; a fake SDK would accept any port.
+// report or changed; a mock SDK would accept any port.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

@@ -1,0 +1,116 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Use the Bash tool to run `ls -la`, then use Write to create notes.txt with the text hello, then Edit it to say hi, then Read it. Answer in one short line."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "text",
+      "text": "Run `sleep 8; echo done` with Bash with run_in_background true, and also launch the Agent tool with run_in_background true asking a subagent to list the files here. Then reply ok."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "sleep",
+      "ms": 25000
+    },
+    {
+      "type": "text",
+      "text": "Use the AskUserQuestion tool to ask me whether to pick red or blue, then reply with my choice."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "text",
+      "text": "Make a todo list with two items using your task tools, mark the first done, and reply ok."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "text",
+      "text": "/rename mock title"
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    },
+    {
+      "type": "text",
+      "text": "/compact"
+    },
+    {
+      "type": "idle",
+      "timeout": 120000
+    },
+    {
+      "type": "text",
+      "text": "Say ok."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "text",
+      "text": "/clear"
+    },
+    {
+      "type": "sleep",
+      "ms": 4000
+    },
+    {
+      "type": "text",
+      "text": "Say hello in one word."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "exit"
+    },
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku",
+        "--continue"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Say bye in one word."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

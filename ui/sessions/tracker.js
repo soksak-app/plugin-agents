@@ -1,8 +1,9 @@
 // The sessions of the agent tabs of a window (docs/spec/sessions.md#tracker). The tracker follows each tab whose program state names the
 // app of an adapter: it finds the session of the foreground process of the tab with the program session locate in each home of the kind,
 // reads the session file in pages with session read, and folds the records into the model. A change of the program state of the tab,
-// which the terminal reports through core.grid, starts the next read, so the tracker runs no timer. A turn that ends while the tab is not
-// the shown tab of its card leaves the session unread until the tab is shown.
+// which the terminal reports through core.grid, starts the next read; while it follows a tab, it also runs session watch for each root of
+// the homes, which exits at the next change of a session of a running process, and reads again then. The tracker runs no timer. A turn that
+// ends while the tab is not the shown tab of its card leaves the session unread until the tab is shown.
 import { createReader as claudeReader } from "./claude/records.js";
 import { apply, emptyState, rowState, subtitleOf, titleOf } from "./model.js";
 import { verbOf } from "./verbs.js";
@@ -13,11 +14,12 @@ export const ADAPTERS = { "claude-code": { kind: "claude", reader: claudeReader 
 const lines = (stdout) => stdout.split("\n").filter((line) => line !== "");
 
 /**
- * Creates the tracker. run(args) runs the declared program session with the arguments and resolves to its stdout, rejecting with the
- * text of a failed run; homes(kind) resolves to the absolute home folders of the kind, the person's first; changed() is called after
- * each change of a session.
+ * Creates the tracker. run(args, {signal}) runs the declared program session with the arguments and resolves to its stdout, rejecting with
+ * the text of a failed run, and a signal that aborts cancels the run; homes(kind) resolves to the absolute home folders of the kind, the
+ * person's first; roots(kind) resolves to the folders that session watch follows for the kind, each a home or a folder of homes; changed()
+ * is called after each change of a session.
  */
-export function createSessionTracker({ run, homes, changed }) {
+export function createSessionTracker({ run, homes, roots = homes, changed }) {
   // By tab: {tab, pid, app, located, file, offset, reader, state, program, unread, shown, busy, again, error}.
   const tabs = new Map();
 
@@ -46,8 +48,19 @@ export function createSessionTracker({ run, homes, changed }) {
     }
   }
 
+  // The reads that run now; settled waits until none runs.
+  const running = new Set();
+
   // Brings the session of the tab up to date; a call while one runs asks for one more run after it.
-  async function refresh(entry) {
+  function refresh(entry) {
+    const work = refreshEntry(entry);
+    running.add(work);
+    work.finally(() => running.delete(work));
+    return work;
+  }
+
+  async function refreshEntry(entry) {
+    entry.readAt = Date.now();
     if (entry.busy) {
       entry.again = true;
       return;
@@ -110,6 +123,13 @@ export function createSessionTracker({ run, homes, changed }) {
       }
     }
     for (const id of [...tabs.keys()]) if (!seen.has(id)) tabs.delete(id);
+    unfollow();
+    for (const kind of new Set([...tabs.values()].map((entry) => ADAPTERS[entry.app].kind))) {
+      follow(kind).catch((error) => {
+        for (const entry of tabs.values()) entry.error = `watch: ${error?.message ?? error}`;
+        changed();
+      });
+    }
     changed();
   }
 
@@ -161,5 +181,51 @@ export function createSessionTracker({ run, homes, changed }) {
     return tabs.get(tab)?.state ?? null;
   }
 
-  return { sync, reread, seen, row, rows, stateOf };
+  // The watch of each root while the tracker follows a tab of its kind: a run of session watch that exits at a change after the earliest
+  // start of the last reads, then a read of every followed tab. A watch whose kind no followed tab has any more is cancelled.
+  const watches = new Map();
+
+  async function follow(kind) {
+    for (const root of await roots(kind)) {
+      if (watches.has(root)) continue;
+      const control = new AbortController();
+      watches.set(root, { kind, control });
+      (async () => {
+        try {
+          while (!control.signal.aborted) {
+            const entries = [...tabs.values()].filter((entry) => ADAPTERS[entry.app].kind === kind);
+            if (entries.length === 0) break;
+            const since = Math.min(...entries.map((entry) => entry.readAt ?? 0));
+            await run(["watch", root, String(since)], { signal: control.signal });
+            for (const entry of tabs.values()) if (ADAPTERS[entry.app].kind === kind) refresh(entry);
+            await settled();
+          }
+        } catch (error) {
+          if (!control.signal.aborted) {
+            for (const entry of tabs.values()) if (ADAPTERS[entry.app].kind === kind) entry.error = `watch ${root}: ${error?.message ?? error}`;
+            changed();
+          }
+        } finally {
+          watches.delete(root);
+        }
+      })();
+    }
+  }
+
+  function unfollow() {
+    const kinds = new Set([...tabs.values()].map((entry) => ADAPTERS[entry.app].kind));
+    for (const watch of watches.values()) if (!kinds.has(watch.kind)) watch.control.abort();
+  }
+
+  /** Cancels every watch, as the section does when it closes. */
+  function close() {
+    for (const watch of watches.values()) watch.control.abort();
+  }
+
+  /** Resolves when no read of a session runs, such as after a sync that started reads. */
+  async function settled() {
+    while (running.size > 0) await Promise.all([...running]);
+  }
+
+  return { sync, reread, seen, row, rows, stateOf, settled, close };
 }

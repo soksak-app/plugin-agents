@@ -101,7 +101,7 @@ async function showAgentSession({ session }) {
 let personHome = null;
 async function homes(kind) {
   if (personHome === null) {
-    const result = await bridge.runtime.program.run({ name: "person-home", args: [] });
+    const result = await bridge.runtime.program.run("person-home", []);
     if (result.code !== 0) throw new Error(`person-home exited with ${result.code}: ${result.stderr.trim()}`);
     personHome = result.stdout.trim();
   }
@@ -111,9 +111,16 @@ async function homes(kind) {
   return [...own, ...accounts.filter((account) => account.kind === kind).map((account) => `${folder}/${account.id}`)];
 }
 
-// The run of the program session, whose stdout is the answer; a failed run is refused with its stderr.
-async function runSession(args) {
-  const result = await bridge.runtime.program.run({ name: "session", args });
+// The folders that session watch follows for a kind: the home of the person and the folder of the account homes.
+async function watchRoots(kind) {
+  const all = await homes(kind);
+  const folder = parseAccountFolder((await bridge.runtime.data.get("account-folder")) ?? null) ?? accountFolderOf(start.dataFolder);
+  return [...new Set(all.map((home) => (home.startsWith(`${folder}/`) ? folder : home)))];
+}
+
+// The run of the program session, whose stdout is the answer; a failed run is refused with its stderr, and signal cancels the run.
+async function runSession(args, { signal } = {}) {
+  const result = await bridge.runtime.program.run("session", args, { signal });
   if (result.code !== 0) throw new Error(`session ${args[0]} exited with ${result.code}: ${result.stderr.trim()}`);
   if (result.truncated?.stdout) throw new Error(`session ${args[0]}: the output passed the limit of a program run`);
   return result.stdout;
@@ -123,6 +130,7 @@ const listeners = new Set();
 const tracker = createSessionTracker({
   run: runSession,
   homes,
+  roots: watchRoots,
   changed: () => {
     render();
     const value = sessionStatus(tracker.rows());

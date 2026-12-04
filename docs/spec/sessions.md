@@ -19,6 +19,7 @@ The session model (`ui/sessions/model.js`) is the same for every agent kind. An 
 - `file {path, op}` for each file that a call of the session created or changed, `pr {url, number, repository}` for each pull request of the session.
 - `connectors {pending, failed, connected}`: the MCP servers of the session.
 - `cost {cost}` and `context {context}`: the cost and line counts of the session, and the input tokens of its last request.
+- `message {id, direction, channel, from, name, text, answers?}`: a message that another session sent to the session, with `channel` `session` for a message of another Claude session and `soksak` for a message of an agent of soksak, whose `answers` names the message that its report answers. A message that the session sends is a call of kind `message` with `message {channel, to, text}`: `SendMessage`, or a shell command `sok message send`. A request of the application is a `system` event `request`, and a notice of the delivery of a sent message is a `system` event `delivery` with `{to, delivered}`.
 - `unknown {key}`: a record that the adapter does not know, counted in `state.unknown`.
 
 `apply` refuses an event of another type with `session event <type> is not an event of the session model`.
@@ -34,8 +35,8 @@ The adapter of `claude` (`ui/sessions/claude/records.js`) reads the records of a
 A page reads no file, so the program `session` (`bin/session.mjs`, declared in `programs`) reads them:
 
 - `session locate <pid> <home>` prints the session of the process `pid` in the home: `{pid, home, session, cwd, status, name, started, version, file}`, where `file` is the session file `<home>/projects/<folder>/<session>.jsonl`, or `null` when the home holds no entry of the process.
-- `session read <file> <offset>` prints the records of the session file from the byte offset, one per line, without the records and members that the model draws nothing of, then one line `{next, size, restarted}`. It stops at a complete line before 900000 bytes, below the output limit of a program run, and a last line without its newline is left for the next read. An offset past the end of a shorter file reads from the start and sets `restarted`.
-- `session wait <file> <offset>` exits when the size of the file differs from the offset or the file is gone.
+- `session read <file> <offset>` reads a session file that is not made yet as empty: a session file is made at the first prompt of its session, after the entry of its process. It prints the records of the session file from the byte offset, one per line, without the records and members that the model draws nothing of, then one line `{next, size, restarted}`. It stops at a complete line before 900000 bytes, below the output limit of a program run, and a last line without its newline is left for the next read. An offset past the end of a shorter file reads from the start and sets `restarted`.
+- `session watch <root> <since>` exits when an entry of a process (`<home>/sessions/<pid>.json`), the session file of a running process or a session file of its subagents changed after `since`, milliseconds since the epoch, and else at the next such change; it prints `{changed, time}`. `root` is a home, or a folder of homes such as the folder of the account homes, whose homes it all follows.
 
 ## Homes
 
@@ -43,7 +44,7 @@ The homes of `claude` are `<HOME>/.claude` of the person, which the program `per
 
 ## Tracker
 
-The running agents section follows each tab of `core.grid` whose program state names the app of an adapter, `claude-code` for `claude`, and has a process id (`ui/sessions/tracker.js`). For a new tab it locates the session of the process and reads its file to the end. A change of the program state of the tab reads the file again from the last offset, and a change of the session of the process, such as a cleared conversation, starts the new file from the start; the section runs no timer. A turn ends when the program state leaves `working`; when the tab is not the shown tab of its card at that moment, the session is unread until the tab is shown or `agents.session.seen {tab}` runs.
+The running agents section follows each tab of `core.grid` whose program state names the app of an adapter, `claude-code` for `claude`, and has a process id (`ui/sessions/tracker.js`). For a new tab it locates the session of the process and reads its file to the end. A change of the program state of the tab reads the file again from the last offset, and a change of the session of the process, such as a cleared conversation, starts the new file from the start. While it follows a tab of a kind, the section also runs `session watch` for each root of the homes of the kind, the home of the person and the folder of the account homes, with the earliest start of its last reads as `since`, and reads every followed tab when the watch ends; so the answer that the program writes after it reports `done`, and the continued session that a new process names a moment after it starts, reach the row. A watch is cancelled when no tab of its kind is left, and the section runs no timer. A turn ends when the program state leaves `working`; when the tab is not the shown tab of its card at that moment, the session is unread until the tab is shown or `agents.session.seen {tab}` runs.
 
 ## Rows
 
@@ -65,3 +66,13 @@ The running agents section serves these commands for the tabs that it follows:
 - `agents.session.resume {kind, session, cwd, home}` opens an owned session of the terminal plugin of the setting `terminalPlugin` with the resume arguments of the kind, `claude --resume <session>`, in `cwd`, with `CLAUDE_CONFIG_DIR` set to `home` when it is not the default home of the person, and shows it in the current card.
 
 A write goes through the terminal session of the tab, so `submit`, `choices` and `answer` need a tab that shows an owned session, such as one that a definition, a room or a resume opened; a tab of a terminal session of its own is refused with `tab <tab> shows no owned session, so the plugin cannot write to it; write in the tab`.
+
+## Mock
+
+The session tests run against the replay of a recorded session, not against answers made by hand (`test/mock/`):
+
+- `record/record.mjs <scenario> <timeline>` runs the CLI that the scenario names in a terminal of its own (`record/pty.py`) in a new project folder and types the steps of the scenario: a line, keys, a wait for the end of a turn, an exit and a new start. It writes each change that the CLI makes to its home, to its task folder under `/tmp` and to the project, in the order in which it happens: a folder made, a file made with its mode, the lines appended to a session file, the text of a small file written again, a file removed. It also writes each report of the Program Status Protocol, which the relay answers as the terminal of soksak does. A file that the CLI keeps open is read again every 100 ms, because the watcher does not report each of its writes. A question that no answer of the scenario knows stops the recording, so no typed key chooses for the person.
+- `record/clean.mjs <agent> <timeline>` keeps the entries of the recorded session and drops what other sessions of the person changed in the same home at that time. It keeps the prompts of the scenario, the calls and their results, and masks every other text letter by letter: the answers and the thinking of the model, the settings, the instructions, the listings of tools and skills, the account values and the hooks of the person. The project folder becomes `{project-path}` and `{project}`, and the home of the person `{home}`. `timelines/<agent>.jsonl` is its output.
+- `replay.mjs` applies the entries of a timeline to a mock home in their order and gives the program of the tab from the reports, as the terminal gives `core.grid`.
+- `window.mjs` is the mock window: the replay plays the CLI and its terminal, the host runs the program `session` on the mock home, and the tracker and the session commands follow the tab. `toPrompt` replays up to the next line that the recording typed, `submit` types it with `agents.session.submit` and replays the answer, and a change that the tracker follows must reach it through a watch.
+

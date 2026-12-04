@@ -1,5 +1,5 @@
 // Checks the session programs (bin/session.mjs): locate finds the session of a process in a home, read pages the records of a session
-// file from an offset and leaves out what the model draws nothing of, and wait exits when the file grows.
+// file from an offset and leaves out what the model draws nothing of, and watch exits at a change of a session of a running process.
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -57,17 +57,31 @@ test("read starts again from the start of a file that is shorter than the offset
   assert.equal(out[1].restarted, true);
 });
 
-test("wait exits when the file grows past the offset", async () => {
+const watchRun = (...args) => new Promise((resolve, reject) => execFile(process.execPath, [PROGRAM, "watch", ...args], (error, stdout) => (error ? reject(error) : resolve(JSON.parse(stdout)))));
+
+test("watch exits at once for a change after since, and else at the next append to a session file of a running process", async () => {
   const folder = home();
   const file = join(folder, "projects", "-work-app", "s1.jsonl");
   writeFileSync(file, "x\n");
-  const exited = new Promise((resolve, reject) => execFile(process.execPath, [PROGRAM, "wait", file, "2"], (error) => (error ? reject(error) : resolve())));
-  setTimeout(() => appendFileSync(file, "y\n"), 100);
-  await exited;
+  const early = await watchRun(folder, "0");
+  assert.ok(early.changed.includes(file));
+  const exited = watchRun(folder, String(Date.now() + 1000));
+  setTimeout(() => appendFileSync(file, "y\n"), 300);
+  assert.ok((await exited).changed.some((path) => path.endsWith("s1.jsonl")));
+});
+
+test("watch of a folder of homes follows each home inside it", async () => {
+  const root = mkdtempSync(join(tmpdir(), "agents-homes-"));
+  const account = home();
+  const inside = join(root, "a1");
+  execFileSync("mv", [account, inside]);
+  const exited = watchRun(root, String(Date.now() + 1000));
+  setTimeout(() => writeFileSync(join(inside, "sessions", "4242.json"), JSON.stringify({ pid: 4242, sessionId: "s2", cwd: "/work/app" })), 300);
+  assert.ok((await exited).changed.some((path) => path.endsWith("4242.json")));
 });
 
 test("the programs refuse arguments of another form", () => {
   assert.throws(() => run("locate", "0", "/home"), /locate needs a process id/);
   assert.throws(() => run("read", "/a.txt", "0"), /read needs the absolute path of a session file/);
-  assert.throws(() => run("other"), /the mode is locate, read or wait/);
+  assert.throws(() => run("other"), /the mode is locate, read or watch/);
 });

@@ -1,0 +1,110 @@
+{
+  "agent": {
+    "program": "/opt/homebrew/bin/codex",
+    "home": ".codex",
+    "ignored": "^(log|cache|plugins|packages|vendor_imports|ambient-suggestions|pets|tui-luna-reserve|computer-use|node_repl|generated_images|visualizations|backups|skills)(/|$)",
+    "exit": "/quit",
+    "answers": [
+      {
+        "pattern": "Update available[\\s\\S]*2\\. Skip",
+        "keys": "2\r"
+      },
+      {
+        "pattern": "Continue without trusting[\\s\\S]*enter confirm",
+        "keys": "3\r"
+      },
+      {
+        "pattern": "Do you trust the contents of this directory[\\s\\S]*(Press enter|enter confirm)",
+        "keys": "1\r"
+      }
+    ],
+    "ready": "Ask Codex to do anything|›\\s*$"
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--no-daemon",
+        "-m",
+        "gpt-5.6-luna"
+      ],
+      "ms": 10000
+    },
+    {
+      "type": "text",
+      "text": "Run `ls -la` in the shell, then create notes.txt with the text hello, then change it to say hi, then show its content. Answer in one short line."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "text",
+      "text": "Make a plan with two steps using your plan tool, mark the first done, and reply ok."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "text",
+      "text": "Start a subagent to list the files here and report back, then reply ok."
+    },
+    {
+      "type": "idle",
+      "timeout": 240000
+    },
+    {
+      "type": "text",
+      "text": "/compact"
+    },
+    {
+      "type": "idle",
+      "timeout": 120000
+    },
+    {
+      "type": "text",
+      "text": "Say ok."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "text",
+      "text": "/new"
+    },
+    {
+      "type": "sleep",
+      "ms": 4000
+    },
+    {
+      "type": "text",
+      "text": "Say hello in one word."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "exit"
+    },
+    {
+      "type": "start",
+      "args": [
+        "--no-daemon",
+        "-m",
+        "gpt-5.6-luna",
+        "resume",
+        "--last"
+      ],
+      "ms": 10000
+    },
+    {
+      "type": "text",
+      "text": "Say bye in one word."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}
