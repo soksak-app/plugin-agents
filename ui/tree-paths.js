@@ -43,6 +43,17 @@ export function treePaths(nodes) {
   return { paths, items, folders };
 }
 
+/**
+ * The sort comparator of the tree library that keeps the order of paths, the paths of treePaths in the order of the tree. The library
+ * sorts the siblings by name without one, which moves a card whose name sorts after 지난 세션 below the past sessions (A111).
+ */
+export function pathOrder(paths) {
+  const index = new Map(paths.map((path, at) => [path, at]));
+  // default: a path that the list lacks, which the library does not ask for, goes after the listed paths.
+  const at = (path) => index.get(path) ?? paths.length;
+  return (left, right) => at(left.path) - at(right.path);
+}
+
 /** The tree nodes of the running agents tree of runningTree: a group, a card and a row, each by its name. */
 export function runningNodes(tree) {
   return tree.map((node) => {

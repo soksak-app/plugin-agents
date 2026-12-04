@@ -2,7 +2,7 @@
 // paths come from tree-paths.js. The library draws its rows in the open shadow root of its container and has no hook for a row element,
 // so the view marks each drawn row with its command when the root changes, and the binder delegates the presses in that root.
 import { FileTree, themeToTreeStyles } from "./vendor/trees.js";
-import { treePaths } from "./tree-paths.js";
+import { pathOrder, treePaths } from "./tree-paths.js";
 import { registerTreeElements } from "./tree-elements.js";
 import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
@@ -79,6 +79,8 @@ export function createTreeView(holder, { exposure, rowOf, picked, detail, menu =
   let items = new Map();
   let folders = new Map();
   let syncing = false;
+  // The rows keep the order of the nodes that show gives, such as the cards in drawn order and the group 지난 세션 after them.
+  let order = pathOrder([]);
   if (!document.getElementById("tree-menu-style")) {
     const style = document.createElement("style");
     style.id = "tree-menu-style";
@@ -92,6 +94,7 @@ export function createTreeView(holder, { exposure, rowOf, picked, detail, menu =
     initialExpansion: "open",
     // The rows are agents and definitions, not files, so the library draws no file icon.
     flattenEmptyDirectories: false,
+    sort: (left, right) => order(left, right),
     icons: { set: "none", spriteSheet: SPRITES, remap: { "file-tree-icon-file": { name: AGENT_ICON, viewBox: "0 0 24 24" } } },
     unsafeCSS: SCROLLBAR,
     composition: {
@@ -223,6 +226,7 @@ export function createTreeView(holder, { exposure, rowOf, picked, detail, menu =
       const next = treePaths(nodes);
       items = next.items;
       folders = next.folders;
+      order = pathOrder(next.paths);
       syncing = true;
       try {
         tree.resetPaths(next.paths);
