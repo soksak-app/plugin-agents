@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A124: Version 0.0.19 is released.
 - A123: `agents.session.view {viewer, tab}` declares that a view of another plugin shows the session of a terminal tab; while that view is the shown tab of its card, the session gives no notice and is not unread, and the declaration ends when the view or the tab leaves `core.grid`.
 - A122: An interrupt of a turn is the system event `interrupt` with `data {reason, message}`, which ends the turn: the claude record `[Request interrupted by user]` is no longer a prompt of the person, and the codex record `turn_aborted` no longer a notice.
 - A121: Version 0.0.18 is released.
