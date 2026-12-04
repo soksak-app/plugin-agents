@@ -1,6 +1,7 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
+- [o] A108 — P0: 릴리즈 파일이 프로그램 `session`을 실행 파일로 담아 `sok plugin install agents`가 설치된다. 입력: 릴리즈 0.0.14와 0.0.15의 `sok plugin install agents`. 기대: plugin.json의 프로그램이 `plugin:<path>`로 부르는 파일은 모두 실행 비트를 가진 채 묶인다. Red: 설치가 `plugin agents: programs.session program plugin:bin/session.mjs is not a regular executable file`로 거부됐다. pnpm pack은 파일 모드를 package.json의 `bin`에서 정하는데 `bin`이 `bin/session.mjs`를 부르지 않았고, `test/pack-modes.test.mjs`는 그 파일을 `-rw-r--r--`로 읽었다. 검증: package.json이 `bin`에 `bin/session.mjs`를 부르고, 저장소를 묶어 각 `plugin:` 프로그램의 모드를 읽는 `test/pack-modes.test.mjs`와 `test/manifest-shape.test.mjs`가 통과한다.
 - [o] A107 — P0, A106 다음: A106을 0.0.15로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.15를 게시했고 registry가 그 버전을 나열한다(registry G175).
   - [o] A107-1 — 버전 0.0.15를 선언해 릴리즈 실행이 A106을 게시하게 한다.
   - [o] A107-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다. 결과: 릴리즈 실행이 soksak-plugin-agents-0.0.15.tgz와 함께 성공했고, 게시된 인덱스가 0.0.15를 나열한다.

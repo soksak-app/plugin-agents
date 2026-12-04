@@ -20,7 +20,8 @@
     "sok-agents-home-prepare": "bin/home-prepare.mjs",
     "sok-agents-statusline": "bin/statusline.mjs",
     "sok-agents-relay": "bin/relay.mjs",
-    "sok-agents-relay-install": "bin/relay-install.mjs"
+    "sok-agents-relay-install": "bin/relay-install.mjs",
+    "sok-agents-session": "bin/session.mjs"
   },
   "files": [
     "plugin.json",

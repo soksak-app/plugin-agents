@@ -1,6 +1,7 @@
 # Features
 
 Items use the states `[ ]` waiting, `[~]` active, `[o]` complete, `[!]` held and `[-]` closed.
+- [o] A108 — P0: The release file holds the program `session` as an executable file, so `sok plugin install agents` installs it. Input: `sok plugin install agents` of the releases 0.0.14 and 0.0.15. Expected: every file that a program of plugin.json names as `plugin:<path>` is packed with an execute bit. Red: the installation refused with `plugin agents: programs.session program plugin:bin/session.mjs is not a regular executable file`, because pnpm pack sets the mode of a file from the `bin` of package.json, which did not name `bin/session.mjs`, and `test/pack-modes.test.mjs` read `-rw-r--r--` for it. Verified: package.json names `bin/session.mjs` in `bin`, and `test/pack-modes.test.mjs`, which packs the repository and reads the mode of each `plugin:` program, and `test/manifest-shape.test.mjs` pass.
 - [o] A107 — P0, follows A106: Release A106 as 0.0.15. Result: the release run published v0.0.15, and the registry lists it (registry G175).
   - [o] A107-1 — Declare the version 0.0.15, so the release run publishes A106.
   - [o] A107-2 — Push the candidate, confirm that the release run concludes success, and list the version in the registry. Result: the release run concluded success with soksak-plugin-agents-0.0.15.tgz, and the published index lists 0.0.15.

@@ -281,7 +281,7 @@ test("plugin.json declares the extension point agents.makers in extends with its
   });
 });
 
-test("package.json declares the core range of the plugin, the files of its release and the bin programs of the accounts and the statusline", () => {
+test("package.json declares the core range of the plugin, the files of its release and the bin programs of the accounts, the statusline, the relay and the session", () => {
   // Core 0.0.61 sizes the seat of a settings view by the content height that the view reports (core F1213), which the settings view of
   // the plugin reports through followSeatHeight (A61).
   assert.deepEqual(pkg.engines, { soksak: "^0.0.61" });
@@ -295,6 +295,7 @@ test("package.json declares the core range of the plugin, the files of its relea
     "sok-agents-statusline": "bin/statusline.mjs",
     "sok-agents-relay": "bin/relay.mjs",
     "sok-agents-relay-install": "bin/relay-install.mjs",
+    "sok-agents-session": "bin/session.mjs",
   });
   for (const file of Object.values(pkg.bin)) assert.ok(exists(file), `${file} does not exist`);
   assert.equal(pkg.private, true);
