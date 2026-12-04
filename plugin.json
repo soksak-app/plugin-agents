@@ -161,7 +161,7 @@
       },
       {
         "name": "agents.session.meta",
-        "description": "Returns the meta values of the session of a followed tab: its place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, queued prompts, turn, recap, the relayed status line values and wait, and the counts of unknown records.",
+        "description": "Returns the meta values of the session of a followed tab: its kind, session and home, which agents.session.resume takes, its place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, queued prompts, turn, recap, the relayed status line values and wait, and the counts of unknown records.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
         "result": { "type": "object" }
       },
@@ -181,6 +181,12 @@
         "name": "agents.session.answer",
         "description": "Selects the choice index of the cursor list that the session of the tab shows: reads the screen again, refuses a choice that the screen does not show or whose text differs from text when text is given, then types the arrow keys and Enter with core.session.input. Returns {index, text}.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" }, "index": { "type": "integer" }, "text": { "type": "string" } }, "required": ["tab", "index"] },
+        "result": { "type": "object" }
+      },
+      {
+        "name": "agents.session.interrupt",
+        "description": "Stops the running turn of the agent session of the tab: types Escape into the owned session that the tab shows, as the person presses it in the terminal. Returns {tab}.",
+        "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
         "result": { "type": "object" }
       },
       {

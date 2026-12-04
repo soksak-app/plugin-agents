@@ -113,6 +113,7 @@ status `agents.session.list`는 따라가는 탭마다 섹션이 처음 본 순�
 - `agents.session.submit {tab, text}`는 `core.session.submit`으로 한 줄을 보낸다.
 - `agents.session.choices {tab}`은 `core.session.read`로 화면을 읽고, 프로그램이 보이는 커서 목록의 선택지 `{index, text, current}`를 돌려준다. 목록의 행은 커서에서 `❯`, `›`, `>`로 시작하고 다른 선택지는 같은 열에서 시작한다.
 - `agents.session.answer {tab, index, text?}`는 화면을 다시 읽고, 화면에 없는 선택지나 텍스트가 `text`와 다른 선택지를 거부한 뒤, `core.session.input`으로 커서에서 선택지까지 화살표 키와 Enter를 친다.
+- `agents.session.interrupt {tab}`은 진행 중인 턴을 멈춘다. 탭이 보이는 소유 세션에 사람이 터미널에서 누르듯 Escape를 친다.
 - `agents.session.resume {kind, session, cwd, home}`은 설정 `terminalPlugin`의 터미널 plugin으로 그 종류의 재개 인자 `claude --resume <session>`나 `codex --no-daemon resume <thread>`를 `cwd`에서 소유 세션으로 열고, `home`이 사람의 기본 홈이 아니면 그 종류의 홈 변수 `CLAUDE_CONFIG_DIR`나 `CODEX_HOME`을 `home`으로 두며, 현재 카드에 보인다.
 
 쓰기는 탭의 터미널 세션을 거치므로 `submit`, `choices`, `answer`는 정의, 방, 재개가 연 것처럼 소유 세션을 보이는 탭이어야 한다. 자기 터미널 세션을 가진 탭은 `tab <tab> shows no owned session, so the plugin cannot write to it; write in the tab`으로 거부한다.

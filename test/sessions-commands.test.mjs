@@ -2,7 +2,7 @@
 // owned session of the tab, and the resume of a past session in the terminal plugin.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerSession, readSession, resumeSession, screenChoices, sessionMeta, shownSession, submitSession } from "../ui/sessions/commands.js";
+import { answerSession, interruptSession, readSession, resumeSession, screenChoices, sessionMeta, shownSession, submitSession } from "../ui/sessions/commands.js";
 import { apply, emptyState } from "../ui/sessions/model.js";
 
 function tracker() {
@@ -82,4 +82,12 @@ test("resumeSession resumes a codex thread without the daemon, with CODEX_HOME f
   assert.deepEqual(opens[0].params, { program: "codex", args: ["--no-daemon", "resume", thread], directory: "/w" });
   assert.deepEqual(opens[0].env, [{ name: "CODEX_HOME", value: "/data/accounts/c" }]);
   assert.deepEqual(opens[1].env, []);
+});
+
+test("interruptSession types Escape into the owned session of the tab and refuses a tab without one", async () => {
+  const calls = [];
+  const call = async (name, params) => { calls.push([name, params]); return {}; };
+  assert.deepEqual(await interruptSession(call, grid, { tab: "t" }), { tab: "t" });
+  assert.deepEqual(calls, [["core.session.input", { session: "o1", text: "\u001b" }]]);
+  await assert.rejects(interruptSession(call, grid, { tab: "plain" }));
 });

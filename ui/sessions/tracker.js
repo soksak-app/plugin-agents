@@ -201,6 +201,8 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
       kind: ADAPTERS[entry.app].kind,
       session: entry.located?.session ?? null,
       file: entry.file,
+      // The home of the session, which a resume of the session needs.
+      home: entry.located?.home ?? null,
       title: state === null ? null : titleOf(state) ?? entry.located?.name ?? null,
       subtitle: state === null ? null : subtitleOf(state, entry.program, verbOf),
       state: rowState(entry.program, entry.unread),

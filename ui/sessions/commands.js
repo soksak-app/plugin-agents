@@ -35,6 +35,7 @@ export function sessionMeta(tracker, { tab }) {
     tab,
     kind: row.kind,
     session: row.session,
+    home: row.home,
     title: row.title,
     state: row.state,
     cwd: state.cwd,
@@ -125,6 +126,16 @@ export async function answerSession(call, grid, { tab, index, text }) {
   const keys = index > current ? "\u001b[B".repeat(index - current) : "\u001b[A".repeat(current - index);
   await call("core.session.input", { session, text: `${keys}\r` });
   return { index, text: choice.text };
+}
+
+// The key that stops the running turn of an agent CLI of every known kind: Escape, as the person presses it in the terminal.
+const INTERRUPT = "\u001b";
+
+/** Stops the running turn of the session of the tab: types Escape into the owned session that the tab shows. Returns {tab}. */
+export async function interruptSession(call, grid, { tab }) {
+  const session = shownSession(grid, tab);
+  await call("core.session.input", { session, text: INTERRUPT });
+  return { tab };
 }
 
 // The resume arguments of each kind. Codex runs without its daemon, so the resumed process holds its own thread and its commands run in the

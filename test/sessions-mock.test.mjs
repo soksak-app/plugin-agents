@@ -142,3 +142,18 @@ test("the row waits for the person while the question of the recording is open",
     window.close();
   }
 });
+
+test("the meta of a followed tab names the kind, the session and the home that a resume of the session takes", async () => {
+  const window = createMockWindow(TIMELINE, { app: "claude-code" });
+  try {
+    await window.submit(await window.toPrompt());
+    const meta = window.meta();
+    assert.equal(meta.kind, "claude");
+    assert.equal(meta.session, window.row().session);
+    assert.equal(meta.home, window.replay.home);
+    assert.ok(meta.cwd.startsWith("/"));
+  } finally {
+    window.close();
+  }
+});
+

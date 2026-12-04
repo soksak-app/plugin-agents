@@ -13,7 +13,7 @@ import { createTreeView } from "./tree-view.js";
 import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { decorateTree, rowDetail, sessionStatus } from "./sessions/rows.js";
 import { createSessionTracker } from "./sessions/tracker.js";
-import { answerSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
+import { answerSession, interruptSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
 import { terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { historyGroup, pastSessions, resumeParams } from "./sessions/history.js";
@@ -201,6 +201,7 @@ const sessionCommands = {
   "agents.session.submit": (params) => submitSession(callCore, grid, params),
   "agents.session.choices": (params) => sessionChoices(callCore, grid, params),
   "agents.session.answer": (params) => answerSession(callCore, grid, params),
+  "agents.session.interrupt": (params) => interruptSession(callCore, grid, params),
   "agents.session.resume": async (params) => resumeSession(callCore, {
     ...params,
     defaultHome: (await homes(params.kind))[0] ?? null,
