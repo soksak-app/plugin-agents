@@ -112,13 +112,13 @@ status `agents.session.list`는 따라가는 탭마다 섹션이 처음 본 순�
 
 - `agents.session.read {tab, from?, count?}`는 대화의 한 쪽 `{tab, kind, session, title, total, from, next, items, tools}`를 돌려준다. `from`은 항목 번호로 기본 0, `count`는 1부터 1000, 기본 300이며, `tools`는 그 쪽 항목의 호출과 실행 중인 모든 호출을 담는다.
 - `agents.session.meta {tab}`은 세션의 패널과 상태줄 값을 돌려준다. 장소, 환경, 모델, 권한 모드, 컨텍스트, 비용, 압축 수, MCP 서버, 쓴 파일, 풀 리퀘스트, 백그라운드 작업, 사람이 대기열에 넣은 프롬프트, 열린 턴, 턴 수, 복귀 요약, 중계된 `status`와 `wait`([중계](#중계), 중계가 없으면 `null`), 모르는 레코드 수다.
-- `agents.session.submit {tab, text}`는 `core.session.submit`으로 한 줄을 보낸다.
-- `agents.session.choices {tab}`은 `core.session.read`로 화면을 읽고, 프로그램이 보이는 커서 목록의 선택지 `{index, text, current}`를 돌려준다. 커서 행은 `❯`, `›`, `>`로 시작하고, 목록은 화면 맨 아래에 가장 가까우면서 선택지가 둘 이상인 커서 행의 목록이다. 그 위의 사람 프롬프트도 같은 표시로 시작하기 때문이다. 선택지는 커서 행의 글자 열에서 시작하고, 번호 목록에서는 그 열에서 `2.` 같은 번호로 시작하는 행이 모두 선택지다. 더 들여 쓴 행은 위 선택지를 잇는다. 첫 단어가 화면의 열 수 안에서 위 행에 들어가지 못한 줄바꿈 행은 글자에 이어 붙이는데, 위 행이 `/`나 `-`로 끝나면 바로, 아니면 공백 하나를 두고 붙인다. 설명 같은 다른 깊은 행은 글자에 들지 않는다. 빈 행이나 글자 열보다 앞에서 시작하는 행은 목록을 끝낸다.
-- `agents.session.answer {tab, index, text?}`는 화면을 다시 읽고, 화면에 없는 선택지나 텍스트가 `text`와 다른 선택지를 거부한 뒤, `core.session.input`으로 커서에서 선택지까지 화살표 키와 Enter를 친다.
-- `agents.session.interrupt {tab}`은 진행 중인 턴을 멈춘다. 탭이 보이는 소유 세션에 사람이 터미널에서 누르듯 Escape를 친다.
+- `agents.session.submit {tab, text}`는 한 줄을 보낸다.
+- `agents.session.choices {tab}`은 화면을 읽고, 프로그램이 보이는 커서 목록의 선택지 `{index, text, current}`를 돌려준다. 커서 행은 `❯`, `›`, `>`로 시작하고, 목록은 화면 맨 아래에 가장 가까우면서 선택지가 둘 이상인 커서 행의 목록이다. 그 위의 사람 프롬프트도 같은 표시로 시작하기 때문이다. 선택지는 커서 행의 글자 열에서 시작하고, 번호 목록에서는 그 열에서 `2.` 같은 번호로 시작하는 행이 모두 선택지다. 더 들여 쓴 행은 위 선택지를 잇는다. 첫 단어가 화면의 열 수 안에서 위 행에 들어가지 못한 줄바꿈 행은 글자에 이어 붙이는데, 위 행이 `/`나 `-`로 끝나면 바로, 아니면 공백 하나를 두고 붙인다. 설명 같은 다른 깊은 행은 글자에 들지 않는다. 빈 행이나 글자 열보다 앞에서 시작하는 행은 목록을 끝낸다.
+- `agents.session.answer {tab, index, text?}`는 화면을 다시 읽고, 화면에 없는 선택지나 텍스트가 `text`와 다른 선택지를 거부한 뒤, 커서에서 선택지까지 화살표 키와 Enter를 친다.
+- `agents.session.interrupt {tab}`은 진행 중인 턴을 멈춘다. 탭의 터미널 세션에 사람이 터미널에서 누르듯 Escape를 친다.
 - `agents.session.resume {kind, session, cwd, home}`은 설정 `terminalPlugin`의 터미널 plugin으로 그 종류의 재개 인자 `claude --resume <session>`나 `codex --no-daemon resume <thread>`를 `cwd`에서 소유 세션으로 열고, `home`이 사람의 기본 홈이 아니면 그 종류의 홈 변수 `CLAUDE_CONFIG_DIR`나 `CODEX_HOME`을 `home`으로 두며, 현재 카드에 보인다.
 
-쓰기는 탭의 터미널 세션을 거치므로 `submit`, `choices`, `answer`는 정의, 방, 재개가 연 것처럼 소유 세션을 보이는 탭이어야 한다. 자기 터미널 세션을 가진 탭은 `tab <tab> shows no owned session, so the plugin cannot write to it; write in the tab`으로 거부한다.
+쓰기는 탭의 터미널 세션을 거친다. 정의, 방, 재개가 연 것처럼 소유 세션을 보이는 탭에서 `submit`, `choices`, `answer`, `interrupt`는 `core.session.submit`, `core.session.read`, `core.session.input`을 쓴다. 사람이 셸에서 띄운 claude처럼 설정 `terminalPlugin`이 부르는 터미널 plugin의 다른 탭에서는, view가 카테고리 설정의 plugin 명령을 돌리듯 그 plugin의 선언된 명령을 탭의 surface, 곧 `core.grid`의 탭 식별자에서 돌린다. 한 줄은 `<plugin>.submit {text}`, 키는 `<plugin>.input {bytes}`, 화면은 `<plugin>.screen.rows {screen, from, count}`다. 화면은 터미널이 지금 보이는 화면에 대해 간직한 행이고, surface의 상태 `<plugin>.session`에서 읽는다. `alternate.active`이면 `alternate`, 아니면 `primary`이고, 그 화면의 `dropped + history`부터 `rows`개를 읽으므로 프로그램에 입력을 보내지 않고 사람이 viewport를 어디로 스크롤했는지와 무관하다. 다른 plugin의 탭은 `tab <tab> shows no owned session and is not a tab of the terminal plugin <plugin>; write in the tab`으로, 설정이 plugin을 부르지 않을 때 소유 세션이 없는 탭은 `tab <tab> shows no owned session, and no terminal plugin is set to write to it; write in the tab`으로 거부한다.
 
 ## Mock
 

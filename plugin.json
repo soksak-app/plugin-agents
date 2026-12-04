@@ -167,25 +167,25 @@
       },
       {
         "name": "agents.session.submit",
-        "description": "Submits the text as one line to the session of the tab with core.session.submit. The tab must show an owned session; a text with CR or LF is refused.",
+        "description": "Submits the text as one line to the session of the tab: with core.session.submit to the owned session that the tab shows, else with <plugin>.submit of the terminal plugin of the setting terminalPlugin on the surface of a tab of that plugin. Another tab and a text with CR or LF are refused.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" }, "text": { "type": "string" } }, "required": ["tab", "text"] },
         "result": { "type": "null" }
       },
       {
         "name": "agents.session.choices",
-        "description": "Reads the screen of the session of the tab with core.session.read and returns the choices {index, text, current} of the cursor list that the program shows, or none. The tab must show an owned session.",
+        "description": "Reads the screen of the session of the tab, with core.session.read for the owned session that the tab shows, else with <plugin>.screen.rows of the terminal plugin of the setting terminalPlugin on the surface of a tab of that plugin, and returns the choices {index, text, current} of the cursor list nearest the bottom of the screen, or none. Another tab is refused.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
         "result": { "type": "array", "items": { "type": "object" } }
       },
       {
         "name": "agents.session.answer",
-        "description": "Selects the choice index of the cursor list that the session of the tab shows: reads the screen again, refuses a choice that the screen does not show or whose text differs from text when text is given, then types the arrow keys and Enter with core.session.input. Returns {index, text}.",
+        "description": "Selects the choice index of the cursor list that the session of the tab shows: reads the screen again, refuses a choice that the screen does not show or whose text differs from text when text is given, then types the arrow keys and Enter with core.session.input, or for a tab of the terminal plugin of the setting terminalPlugin with <plugin>.input on its surface. Returns {index, text}.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" }, "index": { "type": "integer" }, "text": { "type": "string" } }, "required": ["tab", "index"] },
         "result": { "type": "object" }
       },
       {
         "name": "agents.session.interrupt",
-        "description": "Stops the running turn of the agent session of the tab: types Escape into the owned session that the tab shows, as the person presses it in the terminal. Returns {tab}.",
+        "description": "Stops the running turn of the agent session of the tab: types Escape, as the person presses it in the terminal, into the owned session that the tab shows with core.session.input, else with <plugin>.input of the terminal plugin of the setting terminalPlugin on the surface of a tab of that plugin. Returns {tab}.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
         "result": { "type": "object" }
       },

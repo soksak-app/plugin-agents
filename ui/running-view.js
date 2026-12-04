@@ -196,6 +196,38 @@ const tracker = createSessionTracker({
   },
 });
 
+// The terminal plugin of the setting terminalPlugin, whose declared commands write to a tab that runs its own terminal session, on the
+// surface of the tab (docs/spec/sessions.md#commands); null while the setting names none, so only the owned sessions take writes.
+async function terminalWrites() {
+  const settings = await bridge.runtime.settings.read();
+  const plugin = typeof settings?.terminalPlugin === "string" && settings.terminalPlugin !== "" ? settings.terminalPlugin : null;
+  if (plugin === null) return null;
+  return {
+    plugin,
+    command: (name, params, surface) => bridge.runtime.command(name, params, { surface }),
+    session: (surface) => statusOnce(`${plugin}.session`, surface),
+  };
+}
+
+// The value that the status name of the plugin of surface has now: the first value of a watch on the surface, which then ends.
+function statusOnce(name, surface) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let stop = null;
+    stop = bridge.runtime.status.watch(name, (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+      queueMicrotask(() => stop?.());
+    }, { surface });
+    stop.ready.catch((error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
+  });
+}
+
 // The commands that read, write and resume the followed sessions (docs/spec/sessions.md#commands).
 const sessionCommands = {
   "agents.session.read": async (params) => readSession(tracker, params),
@@ -203,10 +235,10 @@ const sessionCommands = {
   "agents.session.history": sessionHistory,
   "agents.session.relay.open": async () => openRelay(),
   "agents.session.meta": async (params) => sessionMeta(tracker, params),
-  "agents.session.submit": (params) => submitSession(callCore, grid, params),
-  "agents.session.choices": (params) => sessionChoices(callCore, grid, params),
-  "agents.session.answer": (params) => answerSession(callCore, grid, params),
-  "agents.session.interrupt": (params) => interruptSession(callCore, grid, params),
+  "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.choices": async (params) => sessionChoices(callCore, grid, params, await terminalWrites()),
+  "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
   "agents.session.resume": async (params) => resumeSession(callCore, {
     ...params,
     defaultHome: (await homes(params.kind))[0] ?? null,

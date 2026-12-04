@@ -11,7 +11,7 @@
     "url": "https://github.com/soksak-app/plugin-agents"
   },
   "engines": {
-    "soksak": "^0.0.61"
+    "soksak": "^0.0.69"
   },
   "bin": {
     "sok-agents-account-status": "bin/account-status.mjs",
@@ -36,8 +36,8 @@
     "@lobehub/icons-static-svg": "1.105.0",
     "@pierre/trees": "1.0.0-beta.4",
     "@soksak/kit": "https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz",
-    "@soksak/plugin-api": "https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz",
-    "@soksak/window-check": "https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz",
+    "@soksak/plugin-api": "https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-plugin-api-0.0.69.tgz",
+    "@soksak/window-check": "https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-window-check-0.0.69.tgz",
     "@xterm/headless": "5.5.0",
     "esbuild": "0.28.2"
   }

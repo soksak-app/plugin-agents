@@ -18,11 +18,11 @@ importers:
         specifier: https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz
         version: https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz
       '@soksak/plugin-api':
-        specifier: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz
-        version: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz
+        specifier: https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-plugin-api-0.0.69.tgz
+        version: https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-plugin-api-0.0.69.tgz
       '@soksak/window-check':
-        specifier: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz
-        version: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz
+        specifier: https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-window-check-0.0.69.tgz
+        version: https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-window-check-0.0.69.tgz
       '@xterm/headless':
         specifier: 5.5.0
         version: 5.5.0
@@ -302,18 +302,18 @@ packages:
     version: 0.0.14
     hasBin: true
 
-  '@soksak/plugin-api@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz':
-    resolution: {integrity: sha512-HQXfygsunzVWKYv6vX3CvRft1o0fv22BY6qQ44gBKAJnRaJlbPnxK3mYguN4xZwSTgXVF7F9rjLO8pJPoOOiMw==, tarball: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz}
-    version: 0.0.61
+  '@soksak/plugin-api@https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-plugin-api-0.0.69.tgz':
+    resolution: {integrity: sha512-I3HafLYDO1ynYFZ0ViONzKTch+WD0/lGn7t7CyEu0uRuUCkauFCcCtkdQSpBJUNKDCwrg7H1tvkeuDUb5i8uEg==, tarball: https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-plugin-api-0.0.69.tgz}
+    version: 0.0.69
     peerDependencies:
       jsdom: ^30.0.1
     peerDependenciesMeta:
       jsdom:
         optional: true
 
-  '@soksak/window-check@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz':
-    resolution: {integrity: sha512-382o6Zqb2qzlH7sQd9olroOVK6/LJhXVmFS34dlXQYj1kf1VmQPAfd64xzG87XJz0480r3emu2mx/N7wD7ViJw==, tarball: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz}
-    version: 0.0.61
+  '@soksak/window-check@https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-window-check-0.0.69.tgz':
+    resolution: {integrity: sha512-RK8yWELklB707e4DkF3THEKKH0k03jWJAW+D0w6KRNSa4GN651AxgMoQX62CTSbvKRyjmbOrBhTFtt68bGFNjg==, tarball: https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-window-check-0.0.69.tgz}
+    version: 0.0.69
     hasBin: true
     bundledDependencies:
       - '@soksak/client'
@@ -545,11 +545,11 @@ snapshots:
       ajv: 8.20.0
       smol-toml: 1.9.1
 
-  '@soksak/plugin-api@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz':
+  '@soksak/plugin-api@https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-plugin-api-0.0.69.tgz':
     dependencies:
       es-module-lexer: 3.0.5
 
-  '@soksak/window-check@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-window-check-0.0.61.tgz':
+  '@soksak/window-check@https://github.com/soksak-app/core/releases/download/v0.0.69/soksak-window-check-0.0.69.tgz':
     dependencies:
       ajv: 8.20.0
       detect-libc: 2.1.2
