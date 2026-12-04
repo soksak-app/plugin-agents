@@ -5,7 +5,7 @@
 // the context that Codex adds to a prompt; a call is read from its response item. In code mode the model calls one tool, exec, whose
 // JavaScript calls the tools of Codex; the completed items of the commands, file changes and subagents that the code runs come between the
 // call and its output and fill its result.
-import { messageEvents, sokMessage } from "../claude/records.js";
+import { interruptEvents, messageEvents, sokMessage } from "../claude/records.js";
 
 // The kind of each tool of Codex. A tool of a namespace is named <namespace>__<tool>, and a tool of an MCP server mcp__<server>__<tool>.
 const KINDS = {
@@ -81,7 +81,7 @@ function functionCall(payload) {
 // The state of a call from the first line of its output: the script of exec completed, failed or was terminated.
 function outputState(text, payload) {
   if (/^Script (failed|error)/u.test(text)) return "failed";
-  if (/^Script terminated/u.test(text)) return "stopped";
+  if (/^Script terminated|^aborted by user/u.test(text)) return "stopped";
   if (payload.output !== null && typeof payload.output === "object" && payload.output.success === false) return "failed";
   return "done";
 }
@@ -264,8 +264,9 @@ export function createReader() {
             return itemEvents(payload.item, time);
           case "task_complete":
             return [{ type: "turn.end", time, durationMs: payload.duration_ms ?? null }];
+          // A turn that the person interrupted, or that another turn replaced, ends without its streamed answer, which Codex does not write.
           case "turn_aborted":
-            return [{ type: "system", subtype: "notice", time, text: payload.reason ?? "aborted" }, { type: "turn.end", time, durationMs: null }];
+            return interruptEvents(time, { reason: payload.reason ?? "interrupted", durationMs: payload.duration_ms ?? null });
           case "token_count": {
             const usage = payload.info?.last_token_usage;
             if (typeof usage?.input_tokens !== "number") return [];

@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A122: An interrupt of a turn is the system event `interrupt` with `data {reason, message}`, which ends the turn: the claude record `[Request interrupted by user]` is no longer a prompt of the person, and the codex record `turn_aborted` no longer a notice.
 - A121: Version 0.0.18 is released.
 - A120: `agents.session.resume` opens a tab of the terminal plugin whose program runs the resume, through `/usr/bin/env` with the variable of the home of an account, and returns `{card, tab}`; the tab owns the session, so no restart of the service ends it.
 - A119: The tests of a terminal tab answer `<plugin>.screen.rows` with the cells of the recorded screens and their text by the rule of the terminal, a blank cell as a space and no cell after a wide character, and `choices` and `clear` read them.

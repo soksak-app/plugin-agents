@@ -13,7 +13,7 @@
 - `user {id, text, command?, images?}`: 사람의 프롬프트, `/model` 같은 명령, 셸 줄(`command` `!`).
 - `assistant {block, id, text, durationMs?}`, `block`은 `text` 또는 `thinking`.
 - `tool.call {id, name, kind, input}`과 `tool.result {id, state, result}`. `kind`는 `bash`, `read`, `edit`, `search`, `web`, `mcp`, `agent`, `todo`, `plan`, `question`, `message`, `skill`, `other` 중 하나이고, `state`는 `done`, `failed`, `stopped`, `denied`이며, 결과가 없는 호출은 `running`이다.
-- `turn.end {durationMs}`, 압축(`compact`), 세션 복귀 요약(`recap`), 명령 출력, 안내, 오류, 예약 실행, 훅 오류, 플랜 모드, 목표의 `system {subtype, text, data}`.
+- `turn.end {durationMs}`, 압축(`compact`), 세션 복귀 요약(`recap`), 중단(`interrupt`), 명령 출력, 안내, 오류, 예약 실행, 훅 오류, 플랜 모드, 목표의 `system {subtype, text, data}`.
 - `queue {op, text}`, `op`은 `enqueue`, `dequeue`, `remove`, `clear`: 턴이 끝나기를 기다리는 프롬프트. 항목은 텍스트 없이 들어올 수 있고, 제거는 그 텍스트의 항목을, 없으면 텍스트 없는 항목을 뺀다.
 - `task {id, taskKind, description, state, output}`: 백그라운드 작업, `bash` 또는 `agent`, `running`, `completed`, `failed`, `stopped`.
 - 세션의 호출이 만들거나 바꾼 파일마다 `file {path, op}`, 세션의 풀 리퀘스트마다 `pr {url, number, repository}`.
@@ -24,13 +24,15 @@
 - `wait {kind, tool, message}`와 `wait.end`: 중계된 훅에서 읽은, 세션이 기다리는 것. 호출과 함께 `permission`(예: `Bash: touch notes.txt`), 첫 질문과 함께 `question`, `elicitation`, 또는 알림의 종류(`permission`, `idle`, `question`, `notice`)다. 다음 프롬프트, 턴의 끝, elicitation 결과, 세션의 끝까지 `state.wait`이다.
 - `unknown {key}`: 어댑터가 모르는 레코드, `state.unknown`에 센다.
 
+턴의 중단은 `subtype` `interrupt`, `text` `null`, `data {reason, message}`인 `system` 이벤트이고, 그 뒤에 `turn.end`가 온다. 중단이 멈춘 턴이 그곳에서 끝나기 때문이다. `reason`은 사람이 중단했으면 `interrupted`이고, 멈춘 턴의 다른 끝이면 에이전트가 주는 그 이유다. `message`는 중단이 멈춘 메시지의 식별자이고, 에이전트가 부르지 않으면 `null`이다. 중단은 사람의 프롬프트도 안내도 아니므로 마지막 프롬프트와 제목을 바꾸지 않는다. 페이지는 그것을 멈춘 턴의 끝으로, 항목 `{kind: "system", subtype: "interrupt", time, text: null, data: {reason, message}}`과 그 뒤의 항목 `{kind: "turn", time, durationMs}`로 그린다. 다음 프롬프트가 새 턴을 연다.
+
 `apply`는 다른 종류의 이벤트를 `session event <type> is not an event of the session model`로 거부한다.
 
 세션의 제목은 사람의 제목, 에이전트의 제목, 에이전트의 이름, 첫 프롬프트의 첫 줄, 작업 폴더의 마지막 이름 순이다.
 
 ## Claude
 
-`claude` 어댑터(`ui/sessions/claude/records.js`)는 Claude Code 세션 파일의 레코드를 읽는다. 결과는 호출의 식별자만 부르므로, 읽은 도구 호출의 이름을 기억한다. 파일 이력 스냅샷이나 요청 레코드처럼 대화가 없는 레코드는 이벤트를 내지 않는다. 작업은 백그라운드 셸 명령이나 백그라운드 에이전트의 결과에서 시작해 알림이나 중지에서 끝나고, 파일은 그 파일을 쓰는 호출이 성공한 결과에서 기록한다.
+`claude` 어댑터(`ui/sessions/claude/records.js`)는 Claude Code 세션 파일의 레코드를 읽는다. 결과는 호출의 식별자만 부르므로, 읽은 도구 호출의 이름을 기억한다. 파일 이력 스냅샷이나 요청 레코드처럼 대화가 없는 레코드는 이벤트를 내지 않는다. 작업은 백그라운드 셸 명령이나 백그라운드 에이전트의 결과에서 시작해 알림이나 중지에서 끝나고, 파일은 그 파일을 쓰는 호출이 성공한 결과에서 기록한다. 사람이 턴을 중단하면 Claude Code는 텍스트가 `[Request interrupted by user]`이고 `interruptedMessageId`가 멈춘 메시지를 부르는 자기 user 레코드(`rowSource` `harness`)를 쓴다. 어댑터는 그것을 프롬프트가 아니라 그 `message`의 중단으로 읽는다. 에이전트가 중단 전에 흘려 쓴 답은 그 앞에 쓰이므로 페이지에 남는다.
 
 ## Codex
 
@@ -39,8 +41,9 @@
 - `session_meta`는 스레드와 그 폴더, 버전을 부른다. 서브에이전트의 스레드는 `parent_thread_id`로 부모를 부른다.
 - `turn_context`는 턴의 모델과 샌드박스를 준다. 샌드박스가 권한 모드이며 `workspace-write` 같은 값이다.
 - `event_msg` `item_completed`는 프롬프트(`UserMessage`), 답(`AgentMessage`), reasoning 요약(`Reasoning`), 그리고 호출이 돌린 명령(`CommandExecution`), 파일 변경(`FileChange`), 서브에이전트(`CollabAgentToolCall`)를 준다. 프롬프트는 Codex가 덧붙이는 맥락이 없는 텍스트를 가진 그 항목에서 읽는다.
-- `response_item`은 호출(`custom_tool_call`, `function_call`)과 그 출력을 준다. code mode에서 모델은 도구 `exec` 하나를 부르고, 그 JavaScript가 Codex의 도구를 부른다. 호출의 이름은 코드가 처음 부르는 도구(`exec_command`, `apply_patch`, `multi_agent_v1__spawn_agent` 등)이고, 종류도 그 도구를 따른다. 코드가 돌린 항목은 호출과 그 출력 사이에 오며 결과를 채운다. 셸 명령의 출력, 종료 코드와 명령, 패치의 파일, 시작한 서브에이전트다. 출력의 첫 줄이 상태를 준다. `Script completed`는 `done`, `Script failed`와 `Script error`는 `failed`, `Script terminated`는 `stopped`다.
+- `response_item`은 호출(`custom_tool_call`, `function_call`)과 그 출력을 준다. code mode에서 모델은 도구 `exec` 하나를 부르고, 그 JavaScript가 Codex의 도구를 부른다. 호출의 이름은 코드가 처음 부르는 도구(`exec_command`, `apply_patch`, `multi_agent_v1__spawn_agent` 등)이고, 종류도 그 도구를 따른다. 코드가 돌린 항목은 호출과 그 출력 사이에 오며 결과를 채운다. 셸 명령의 출력, 종료 코드와 명령, 패치의 파일, 시작한 서브에이전트다. 출력의 첫 줄이 상태를 준다. `Script completed`는 `done`, `Script failed`와 `Script error`는 `failed`, `Script terminated`와, 중단이 멈춘 호출의 `aborted by user`로 시작하는 출력은 `stopped`다.
 - `event_msg` `task_complete`는 턴을 끝내고, `token_count`는 마지막 요청의 입력 토큰과 컨텍스트 창을 주며, `compacted`는 압축이다.
+- `event_msg` `turn_aborted`는 멈춘 턴을 끝낸다. 그 `reason`(사람이 중단했으면 `interrupted`)과 `message` `null`의 중단이고, 그 `turn.end`는 레코드의 `duration_ms`를 담는다. Codex는 멈춘 턴에서 흘려 쓴 텍스트를 rollout에 쓰지 않으므로, 에이전트가 중단 전에 쓴 답은 이벤트에 없다. 페이지는 그 턴의 프롬프트, 호출, reasoning, 그리고 중단을 담는다.
 - 서브에이전트는 시작부터, 부모의 대기나 `<subagent_notification>` 안내가 주는 끝까지 `agent` 종류의 작업이다. 파일은 완료된 변경에서 기록한다.
 
 지침, 도구 목록, Codex가 보내는 세계 상태, 요청마다의 토큰 레코드는 이벤트를 내지 않는다.
@@ -126,7 +129,7 @@ status `agents.session.list`는 따라가는 탭마다 서비스가 처음 본 �
 세션 테스트는 손으로 만든 답이 아니라 기록된 세션의 재생으로 돈다(`test/mock/`).
 
 - `record/record.mjs <scenario> <timeline>`은 시나리오가 부르는 CLI를 새 프로젝트 폴더에서 자기 터미널(`record/pty.py`)로 돌리고 시나리오의 단계를 입력한다. 한 줄, 키, 턴 끝 대기, 종료, 새 시작이다. CLI가 홈, `/tmp` 아래 작업 폴더, 프로젝트에 하는 모든 변경을 일어난 순서대로 쓴다. 만든 폴더, 모드와 함께 만든 파일, 세션 파일에 덧붙인 줄, 다시 쓴 작은 파일의 텍스트, 지운 파일이다. Program Status Protocol 보고도 쓰며, 중계기는 soksak 터미널처럼 그 질의에 답한다. CLI가 열어 둔 파일은 감시가 쓰기마다 알리지 않으므로 100 ms마다 다시 읽는다. 시나리오의 답이 모르는 질문이 나오면 기록을 멈추므로, 입력한 키가 사람 대신 고르는 일이 없다.
-- `agent.relay`가 true인 시나리오는 CLI를 `--settings`로 [중계](#중계)의 status line과 훅을 주고 `SOKSAK_CONFIG_DIR`을 둔 채 시작하므로, 중계가 soksak 안에서처럼 홈에 입력을 두고 타임라인은 그 파일을 순서대로 담는다. 타임라인은 더한 설정 없이 시나리오의 인자를 부른다. `scenarios/claude-relay.json`은 기본 권한 모드에서 권한 요청과 질문을 기록한다.
+- `agent.relay`가 true인 시나리오는 CLI를 `--settings`로 [중계](#중계)의 status line과 훅을 주고 `SOKSAK_CONFIG_DIR`을 둔 채 시작하므로, 중계가 soksak 안에서처럼 홈에 입력을 두고 타임라인은 그 파일을 순서대로 담는다. 타임라인은 더한 설정 없이 시나리오의 인자를 부른다. `scenarios/claude-relay.json`은 기본 권한 모드에서 권한 요청과 질문을 기록한다. `scenarios/claude-interrupt.json`과 `scenarios/codex-interrupt.json`은 에이전트가 호출을 돌리거나 생각하는 동안 한 번, 답을 쓰는 동안 한 번, 두 턴을 Escape로 중단한 뒤 턴이 끝나는 줄을 입력한다.
 - `record/clean.mjs <agent> <timeline>`은 기록된 세션의 항목만 남기고, 같은 시각 같은 홈에서 사람의 다른 세션이 바꾼 것을 버린다. 시나리오의 프롬프트와 호출, 그 결과는 남기고, 다른 텍스트는 글자마다 가린다. 모델의 답과 thinking, 설정, 지침, 도구와 스킬 목록, 계정 값, 사람의 훅이다. 중계된 입력에서는 이벤트 이름, 식별자, 모드, 모델, 폴더, 시나리오의 프롬프트를 남기고, 호출의 인자는 호출의 규칙대로 둔다. 프로젝트 폴더는 `{project-path}`와 `{project}`, 사람의 홈은 `{home}`이 된다. `codex`는 `session_meta`가 프로젝트 폴더를 부르는 스레드와 그 잠금, 그 스레드를 부르는 `history.jsonl`과 `session_index.jsonl`의 줄을 남기고, 호출의 코드는 남기되 모델이 서브에이전트, 목표, 계획에 준 말은 가리며, 서브에이전트의 프롬프트를 가리고, 남긴 텍스트의 한글 글자를 가린다. 그 출력이 `timelines/<agent>.jsonl`이다.
 - `record/screen.mjs <timeline.screen> <shown> <kept> [<bytes>]`는 `record.mjs`가 타임라인 옆에 쓴 터미널 기록을 녹화와 같은 크기의 터미널에서 재생하고, 녹화기의 답이 바꾸기 전 `shown`에 맞는 마지막 화면의 행을 출력한다. `bytes`가 있으면 녹화의 한 키 앞까지처럼 기록의 앞 bytes만 재생하고, 그 화면은 `shown`에 맞아야 한다. 프로젝트 폴더는 `{project-path}`가 되고, 사람의 hook 출력, 계정의 요금제, 모델의 글처럼 `kept`에 맞지 않는 행은 글자마다 가린다. `screens/claude-question.json`은 `scenarios/claude-question.json`의 AskUserQuestion 질문을, `screens/codex-approval.json`은 `scenarios/codex-approval.json`의 승인을 담고, 커서 목록의 선택지는 이 행들로 시험한다. 화면 `claude-input-*`와 `codex-input-*`는 `scenarios/claude-input-clear.json`, `claude-input-placeholder.json`, `codex-input-clear.json`, `codex-input-interrupt.json`의 입력 줄을 녹화의 각 Ctrl+U 앞뒤로 담고, `clear`의 시험은 그 순서대로 재생한다.
 - `replay.mjs`는 타임라인의 항목을 순서대로 mock 홈에 적용하고, 터미널이 `core.grid`에 주듯 보고로부터 탭의 프로그램을 준다. Codex처럼 프로세스별 항목이 없는 CLI는 시작마다 mock 프로세스를 돌려, 그 시작이 만들거나 덧붙이는 잠금과 rollout을 열고 파일이 지워지거나 프로세스가 끝나면 닫는다. 그래서 `codex-locate`는 CLI의 파일처럼 그 프로세스의 파일을 읽는다. 프로세스는 항목이 지워질 때, 아니면 종료 다음 단계에서 끝난다.

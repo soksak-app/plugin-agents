@@ -137,8 +137,18 @@ export function sokMessage(command) {
   return { channel: "soksak", to: rest[0], text: rest.slice(1).join(" "), reply, answers };
 }
 
+// The text that Claude Code writes as a user record of the harness (rowSource harness) when the person interrupts a turn, with the
+// identifier of the message that it stopped in interruptedMessageId: [Request interrupted by user], read with any words before its bracket.
+const INTERRUPT = /^\[Request interrupted by user[^\]]*\]$/u;
+
+/** The events of an interrupt: the system event interrupt and the end of the turn that it stopped. */
+export function interruptEvents(time, { reason = "interrupted", message = null, durationMs = null } = {}) {
+  return [{ type: "system", subtype: "interrupt", time, text: null, data: { reason, message } }, { type: "turn.end", time, durationMs }];
+}
+
 function userText(record, text) {
   const time = record.timestamp;
+  if (INTERRUPT.test(text.trim())) return interruptEvents(time, { message: record.interruptedMessageId ?? null });
   if (text.includes("<task-notification>")) return notification(text, time);
   const message = messageEvents(text, record.uuid, time, record.origin);
   if (message !== null) return message;

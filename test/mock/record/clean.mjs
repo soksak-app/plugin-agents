@@ -35,6 +35,7 @@ const STRUCTURAL = new Set([
   "version", "entrypoint", "gitBranch", "isSidechain", "isMeta", "hookEvent", "toolUseID", "promptId", "cwd", "pid", "startedAt",
   "procStart", "peerProtocol", "nameSource", "nameSince", "waitingFor", "customTitle", "aiTitle", "agentName", "leafUuid", "messageId",
   "requestId", "lastPrompt", "call_id", "turn_id", "cli_version", "model_provider", "task_id", "outputFilePath", "outputFile",
+  "rowSource", "interruptedMessageId",
 ]);
 
 // A value of the conversation: the content of a prompt, an answer, a call or a result, kept whole.
@@ -180,6 +181,8 @@ function codexRecord(record, path) {
     return { ...rest, payload: codexScrub(payload, "") };
   }
   if (record.type === "event_msg") {
+    // The end of an interrupted turn holds identifiers, its reason and its times.
+    if (payload.type === "turn_aborted") return { ...rest, payload: codexKeep(payload) };
     if (payload.type === "item_completed" || payload.type === "item_started") return { ...rest, payload: { ...codexScrub({ ...payload, item: null }, ""), item: subagent && payload.item?.type === "UserMessage" ? codexScrub(payload.item, "") : codexItem(payload.item) } };
     if (payload.type === "user_message") return { ...rest, payload: { ...codexScrub({ ...payload, message: null }, ""), message: codexKept(payload.message ?? "") } };
   }

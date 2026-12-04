@@ -1,6 +1,7 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
+- [o] A122 — P0, A93 다음: 턴의 중단은 턴을 끝내는 세션 모델의 system 이벤트 `interrupt`다([모델](spec/sessions.ko.md#모델)). 입력: 사람이 두 턴을 Escape로 중단한 claude와 codex 세션의 재생. 한 번은 에이전트가 호출을 돌리거나 생각하는 동안, 한 번은 답을 쓰는 동안이다(`test/mock/timelines/claude-interrupt.jsonl`과 `codex-interrupt.jsonl`, claude 2.1.337과 codex 0.174.0으로 기록). 기대: 중단마다 `system {subtype: "interrupt", text: null, data: {reason: "interrupted", message}}`와 그 뒤 `turn.end`가 나온다. harness가 쓴 claude 레코드 `[Request interrupted by user]`는 프롬프트가 아니고 멈춘 메시지를 `message`로 부른다. codex 레코드 `turn_aborted`는 안내가 아니며, `message`는 `null`이고 `turn.end`는 `duration_ms`를 담는다. codex가 멈춘, 출력이 `aborted by user`로 시작하는 호출은 `stopped`다. 페이지의 프롬프트는 사람이 입력한 줄뿐이다. spec은 codex가 멈춘 턴에서 흘려 쓴 텍스트를 쓰지 않아 그 텍스트가 이벤트에 없다고 적는다. Red: claude의 표시는 페이지에서 사람의 프롬프트였고 codex의 중단은 안내 `interrupted`였다. 프롬프트 사이에 `[Request interrupted by user]`가 있고 중단이 없어 `test/sessions-interrupt.test.mjs`가 실패했다. 확인: `test/sessions-interrupt.test.mjs`가 통과한다.
 - [o] A121 — P0, A116~A120 다음: A116~A120을 0.0.18로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.18을 게시했고 registry가 그 버전을 나열한다(registry G186).
   - [o] A121-1 — 버전 0.0.18을 선언해 릴리즈 실행이 A116~A120을 게시하게 한다.
   - [o] A121-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.
