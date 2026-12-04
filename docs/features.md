@@ -1,6 +1,9 @@
 # Features
 
 Items use the states `[ ]` waiting, `[~]` active, `[o]` complete, `[!]` held and `[-]` closed.
+- [~] A107 — P0, follows A106: Release A106 as 0.0.15.
+  - [o] A107-1 — Declare the version 0.0.15, so the release run publishes A106.
+  - [ ] A107-2 — Push the candidate, confirm that the release run concludes success, and list the version in the registry.
 - [o] A106 — P2, follows A99 and A98: The past sessions list the threads of the codex homes too ([past sessions](spec/sessions.md#past-sessions)). Input: `agents.session.history` refused the kind `codex`, and the group 지난 세션 showed only claude sessions. Expected: `session codex-history <home> <before>` lists the rollouts newest first without the subagent threads, with the thread name as title, and the group merges the newest sessions of both kinds. Red: the kind `codex` was refused. Verified: the codex case of `test/history.test.mjs` on the replay of `test/mock/timelines/codex.jsonl`, `test/session-program.test.mjs` and `test/manifest-shape.test.mjs` pass.
 - [o] A105 — P0, follows A94 to A104: Release A94 to A104 as 0.0.14. Result: the release run published v0.0.14, and the registry lists it (registry G173).
   - [o] A105-1 — Declare the version 0.0.14, so the release run publishes A94 to A104.

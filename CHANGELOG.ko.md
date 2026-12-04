@@ -2,6 +2,8 @@
 
 [English](CHANGELOG.md)
 
+- A107: 버전 0.0.15를 릴리즈한다.
+- A106: 지난 세션에 codex 홈의 thread도 나온다. `session codex-history`는 서브에이전트 thread 없이 thread 이름으로 rollout을 나열하고, 지난 세션 그룹은 두 종류를 합친다.
 - A105: 버전 0.0.14를 릴리즈한다.
 - A104: `agents.session.interrupt {tab}`은 Escape로 진행 중인 턴을 멈추고, 행과 `agents.session.meta`는 `agents.session.resume`이 받는 세션의 home을 부른다.
 - A101: 세션 모델은 세션 사이의 메시지를 담는다. 다른 Claude 세션이나 soksak 에이전트가 보낸 메시지는 보낸 이를 가진 항목이고, 요청과 전달 안내는 system 항목이며, 세션이 보낸 메시지는 `message` 종류의 호출이다.

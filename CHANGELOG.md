@@ -2,6 +2,8 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A107: Version 0.0.15 is released.
+- A106: The past sessions list the threads of the codex homes too: `session codex-history` lists the rollouts without subagent threads, named by the thread index, and the group 지난 세션 merges both kinds.
 - A105: Version 0.0.14 is released.
 - A104: `agents.session.interrupt {tab}` stops the running turn with Escape, and the row and `agents.session.meta` name the home of the session, which `agents.session.resume` takes.
 - A101: The session model holds the messages between sessions: an incoming message of another Claude session or of an agent of soksak is an item with its sender, a request and a delivery notice are system items, and a message that the session sends is a call of kind `message`.
