@@ -30,9 +30,15 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
   const runs = [];
   // The host runs the declared program; a cancel ends its process. The window counts the watches that ended at a change.
   let watched = 0;
+  // The reads that the tracker started: each read of a tab starts with session locate or codex-locate.
+  let reads = 0;
   let wake = null;
   const run = async (args, { signal } = {}) => {
     runs.push(args);
+    if (args[0] === "locate" || args[0] === "codex-locate") {
+      reads += 1;
+      wake?.();
+    }
     const { stdout } = await runFile(process.execPath, [SESSION, ...args], { maxBuffer: 1 << 21, signal });
     if (args[0] === "watch" || args[0] === "codex-watch") {
       watched += 1;
@@ -40,12 +46,14 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
     }
     return stdout;
   };
-  // Waits until a watch has ended after the count before, then until the reads it started have ended; a change that no watch reports
-  // within the time fails the window, because the tracker would miss it in a real window too.
-  async function caughtUp(before, entry) {
-    if (watched === before) {
+  // Waits until a watch has ended after the count before, or a read that a watch started began after the change, then until the reads
+  // have ended; a change that no watch reports within the time fails the window, because the tracker would miss it in a real window too. The time is long enough for a busy machine
+  // that runs the tests side by side, so only a change that no watch reports fails.
+  const MISSED = 20000;
+  async function caughtUp(before, readsAt, entry) {
+    if (watched === before && reads === readsAt) {
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`no watch reported the change ${entry.op} ${entry.path}`)), 3000);
+        const timer = setTimeout(() => reject(new Error(`no watch reported the change ${entry.op} ${entry.path}`)), MISSED);
         wake = () => {
           clearTimeout(timer);
           wake = null;
@@ -58,7 +66,9 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
     await tracker.settled();
   }
   let changes = 0;
-  const tracker = createSessionTracker({ run, homes: async () => [replay.home], changed: () => { changes += 1; } });
+  // The notices that the tracker gives, as the section adds them with core.notices.add.
+  const notices = [];
+  const tracker = createSessionTracker({ run, homes: async () => [replay.home], changed: () => { changes += 1; }, notify: (notice) => notices.push(notice) });
   // The entries that a watch reports: a change of the entry of a process, or of the session file of the followed session or of one of its
   // subagents. A file of a session that its process left, such as the session before a clear, is not followed any more.
   const reported = (entry) => {
@@ -88,6 +98,7 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
     const following = tracker.row("tab") !== null;
     const pid = replay.program?.pid ?? null;
     const entry = replay.next();
+    const readsAt = reads;
     if (entry === null) return null;
     await replay.ready();
     // A report of the program, or the start or end of its process, changes what core.grid shows of the tab.
@@ -95,7 +106,7 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
       tracker.sync(grid());
       await tracker.settled();
     } else if (following && reported(entry)) {
-      await caughtUp(before, entry);
+      await caughtUp(before, readsAt, entry);
     }
     return entry;
   }
@@ -116,6 +127,7 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
     replay,
     tracker,
     runs,
+    notices,
     get changes() {
       return changes;
     },

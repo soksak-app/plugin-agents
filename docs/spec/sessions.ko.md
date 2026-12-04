@@ -92,6 +92,10 @@ tracker는 세션 파일을 읽을 때마다 `session relay`로 마지막 읽기
 
 실행 중인 에이전트 섹션은 program state가 어댑터의 app(`claude`는 `claude-code`, `codex`는 `codex`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 어떤 종류의 탭을 따라가는 동안 섹션은 그 종류의 홈 root, 즉 사람의 홈과 계정 홈 폴더마다 `session watch`(`codex`는 `session codex-watch`)를 마지막 읽기의 가장 이른 시작을 `since`로 하여 돌리고, watch가 끝나면 따라가는 탭을 모두 읽는다. 그래서 프로그램이 `done`을 알린 뒤에 쓰는 답과, 새 프로세스가 시작하고 잠시 뒤 부르는 이어 연 세션이 행에 닿는다. 그 종류의 탭이 남지 않으면 watch를 취소하며, 섹션은 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 탭이 카드에서 보이는 탭이 아니면 세션은 탭이 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다.
 
+## 알림
+
+따라가는 탭이 카드에서 보이는 탭이 아닐 때 그 program state가 `blocked`가 되거나 `working`에서 `blocked`가 아닌 상태로 바뀌면, 섹션은 `core.notices.add {card, kind, title, text, system: true, action}`으로 탭의 카드에 알림을 준다. 사람을 기다리는 세션은 텍스트 `응답이 필요해요.`의 `warning`, 끝난 턴은 `턴을 마쳤어요.`의 `info`다. 제목은 120자로 자른 세션 제목이고, 없으면 종류다. 동작 `탭 보기`는 `agents.running.select {tab}`을 돌린다. `system`이 있으므로 호스트는 알림을 시스템 알림으로도 올린다. 보이는 탭은 알리지 않으며, 알림은 섹션이 아니라 에이전트 탭의 카드에 속한다.
+
 ## 행
 
 따라가는 세션의 탭 행은 세션 제목으로 부르고(슬래시는 나눗셈 슬래시로 그림), 프로그램 아이콘을 유지한다. 행 끝은 세션 상태를 보여 준다. 프로그램이 사람을 기다리면 `응답 필요`, 일하면 `작업 중`, 미확인이면 `새 응답`, 쉬면 아무것도 없다. 세션이 없는 행은 끝에 program state를 그대로 둔다.

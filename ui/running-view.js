@@ -17,6 +17,7 @@ import { answerSession, readSession, resumeSession, sessionChoices, sessionMeta,
 import { terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { historyGroup, pastSessions, resumeParams } from "./sessions/history.js";
+import { sessionNotice } from "./sessions/notices.js";
 import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
 const SELECT = "agents.running.select";
@@ -177,6 +178,11 @@ const tracker = createSessionTracker({
   run: runSession,
   homes,
   roots: watchRoots,
+  // A session of a hidden tab that waits for the person or ended its turn gives its card a notice, also as a system notification
+  // (docs/spec/sessions.md#notices).
+  notify: (notice) => {
+    callCore("core.notices.add", sessionNotice(notice)).catch((error) => reportError("agents.running", `notice: ${error?.message ?? error}`));
+  },
   changed: () => {
     render();
     refreshHistory();

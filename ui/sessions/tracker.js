@@ -4,7 +4,8 @@
 // which the terminal reports through core.grid, starts the next read; while it follows a tab, it also runs session watch for each root of
 // the homes, which exits at the next change of a session of a running process, and reads again then. The tracker runs no timer. A turn that
 // ends while the tab is not the shown tab of its card leaves the session unread until the tab is shown. After the session file, it reads the
-// relayed input of the session with session relay (docs/spec/sessions.md#relay): the status line input and the hooks.
+// relayed input of the session with session relay (docs/spec/sessions.md#relay): the status line input and the hooks. A session whose
+// tab is hidden gives a notice when it starts to wait for the person and when its turn ends (docs/spec/sessions.md#notices).
 import { createReader as claudeReader } from "./claude/records.js";
 import { hookEvents as claudeHooks, statusEvent as claudeStatus } from "./claude/relay.js";
 import { createReader as codexReader } from "./codex/records.js";
@@ -27,7 +28,7 @@ const lines = (stdout) => stdout.split("\n").filter((line) => line !== "");
  * person's first; roots(kind) resolves to the folders that session watch follows for the kind, each a home or a folder of homes; changed()
  * is called after each change of a session.
  */
-export function createSessionTracker({ run, homes, roots = homes, changed }) {
+export function createSessionTracker({ run, homes, roots = homes, changed, notify = () => {} }) {
   // By tab: {tab, pid, app, located, file, offset, reader, state, program, unread, shown, busy, again, error}.
   const tabs = new Map();
 
@@ -150,7 +151,13 @@ export function createSessionTracker({ run, homes, roots = homes, changed }) {
           continue;
         }
         const ended = entry.program.state === "working" && program.state !== "working";
+        const blocked = entry.program.state !== "blocked" && program.state === "blocked";
         if (ended && !shown) entry.unread = true;
+        // A hidden tab tells the person that its session waits for them or ended its turn; a shown tab does not.
+        if (!shown && (blocked || (ended && program.state !== "blocked"))) {
+          const reason = blocked ? "waiting" : "turn";
+          Promise.resolve().then(() => notify({ tab: tab.tab, card: card.id, kind: ADAPTERS[entry.app].kind, reason, title: row(tab.tab)?.title ?? null })).catch(() => {});
+        }
         if (shown) entry.unread = false;
         const moved = entry.program.state !== program.state;
         entry.program = program;
