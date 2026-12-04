@@ -10,10 +10,15 @@ import { runningTree } from "./running.js";
 import { showSession } from "./sessions.js";
 import { iconProgram, runningNodes } from "./tree-paths.js";
 import { createTreeView } from "./tree-view.js";
+import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
+import { decorateTree, rowDetail, sessionStatus } from "./sessions/rows.js";
+import { createSessionTracker } from "./sessions/tracker.js";
 import { AGENT_ICON_SYMBOLS } from "./vendor/agent-icons.js";
 
 const SELECT = "agents.running.select";
 const SHOW = "agents.session.show";
+const SEEN = "agents.session.seen";
+const LIST = "agents.session.list";
 // The element of the rows of the running tree, declared in plugin.json under exposes.element (A80).
 const ROW = "agents.running.row";
 
@@ -49,10 +54,10 @@ const view = createTreeView(list, {
   rowOf: (node) => ({ name: ROW, ...(node.kind === "tab"
     ? { command: SELECT, params: { tab: node.id } } : { command: SHOW, params: { session: node.id } }) }),
   picked: () => {},
-  // The end of a row shows the program state of the CLI, idle, working or blocked, and nothing when the CLI reports none.
-  detail: (node) => node.program?.state ?? null,
-  // A row of a known agent CLI shows the icon of its program (A32).
-  icon: (node) => iconProgram(node.name, Object.keys(AGENT_ICON_SYMBOLS)),
+  // The end of a row shows the state of its session (docs/spec/sessions.md#rows), or the program state of a CLI without a session.
+  detail: (node) => rowDetail(node),
+  // A row of a known agent CLI shows the icon of its program (A32); a row named by the title of its session keeps the program name.
+  icon: (node) => iconProgram(node.agent ?? node.name, Object.keys(AGENT_ICON_SYMBOLS)),
   elements: [ROW],
   failed: (error) => reportError("agents.running", `row: ${error?.message ?? error}`),
 });
@@ -62,7 +67,7 @@ function render() {
   if (grid === null || sessions === null) return;
   let tree;
   try {
-    tree = runningTree(grid, activity, sessions);
+    tree = decorateTree(runningTree(grid, activity, sessions), tracker.row);
     view.show(runningNodes(tree));
   } catch (error) {
     reportError("agents.running", `the tree could not be drawn: ${error?.message ?? error}`);
@@ -90,12 +95,61 @@ async function showAgentSession({ session }) {
   return null;
 }
 
+// The homes of each agent kind: the home of the person, then the homes of the accounts of the kind (docs/spec/sessions.md#homes).
+let personHome = null;
+async function homes(kind) {
+  if (personHome === null) {
+    const result = await bridge.runtime.program.run({ name: "person-home", args: [] });
+    if (result.code !== 0) throw new Error(`person-home exited with ${result.code}: ${result.stderr.trim()}`);
+    personHome = result.stdout.trim();
+  }
+  const accounts = parseAccounts((await bridge.runtime.data.get("accounts")) ?? []);
+  const folder = parseAccountFolder((await bridge.runtime.data.get("account-folder")) ?? null) ?? accountFolderOf(start.dataFolder);
+  const own = kind === "claude" ? [`${personHome}/.claude`] : [];
+  return [...own, ...accounts.filter((account) => account.kind === kind).map((account) => `${folder}/${account.id}`)];
+}
+
+// The run of the program session, whose stdout is the answer; a failed run is refused with its stderr.
+async function runSession(args) {
+  const result = await bridge.runtime.program.run({ name: "session", args });
+  if (result.code !== 0) throw new Error(`session ${args[0]} exited with ${result.code}: ${result.stderr.trim()}`);
+  if (result.truncated?.stdout) throw new Error(`session ${args[0]}: the output passed the limit of a program run`);
+  return result.stdout;
+}
+
+const listeners = new Set();
+const tracker = createSessionTracker({
+  run: runSession,
+  homes,
+  changed: () => {
+    render();
+    const value = sessionStatus(tracker.rows());
+    for (const listener of listeners) listener(value);
+  },
+});
+
+// The command agents.session.seen {tab}: marks the session of the tab seen.
+async function seenSession({ tab }) {
+  tracker.seen(tab);
+  return null;
+}
+
 await Promise.all([
   exposure.command(SELECT, select), bridge.commands.register(SELECT, select),
+  exposure.command(SEEN, seenSession), bridge.commands.register(SEEN, seenSession),
+  exposure.status(LIST, () => sessionStatus(tracker.rows()), (listener) => { listeners.add(listener); return () => listeners.delete(listener); }),
   exposure.command(SHOW, showAgentSession), bridge.commands.register(SHOW, showAgentSession),
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
 ]);
-bridge.runtime.status.watch("core.grid", (value) => { grid = value; render(); });
+bridge.runtime.status.watch("core.grid", (value) => {
+  grid = value;
+  try {
+    tracker.sync(value);
+  } catch (error) {
+    reportError("agents.running", `the sessions could not follow core.grid: ${error?.message ?? error}`);
+  }
+  render();
+});
 bridge.runtime.status.watch("core.activity", (value) => { activity = value?.tabs ?? {}; render(); });
 bridge.runtime.status.watch("core.sessions", (value) => { sessions = value; render(); });
 // Every page of the plugin that a window starts lists the connected maker groups (docs/spec/makers.md#listing), so the groups do not depend on

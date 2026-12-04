@@ -1,0 +1,54 @@
+# 에이전트 세션
+
+[English](sessions.md)
+
+터미널 탭에서 도는 에이전트 CLI는 자기 홈의 세션 파일에 대화를 쓴다. plugin은 창의 에이전트 탭마다 그 파일을 읽으므로, 실행 중인 에이전트 섹션은 탭을 세션의 제목으로 부르고 세션이 하는 일을 보여 준다. CLI를 정의가 띄웠든, 방이 띄웠든, 사람이 셸에서 띄웠든 같다. plugin은 CLI의 파일을 쓰지 않으며, 세션에 쓰는 쪽은 터미널 하나다.
+
+## 모델
+
+세션 모델(`ui/sessions/model.js`)은 모든 에이전트 종류에 같다. 종류의 어댑터가 세션 파일의 레코드를 이벤트로 바꾸고, `apply`가 이벤트를 하나의 평범한 상태 객체로 접는다.
+
+- `title {source, text}`: 사람이 준 제목은 `person`, 에이전트가 준 제목은 `agent`, 세션 에이전트의 이름은 `name`.
+- `place {cwd, branch}`, `environment {cwd, isGitRepo, isWorktree, directories}`, `model {model}`, 권한 모드 `mode {mode}`.
+- `user {id, text, command?, images?}`: 사람의 프롬프트, `/model` 같은 명령, 셸 줄(`command` `!`).
+- `assistant {block, id, text, durationMs?}`, `block`은 `text` 또는 `thinking`.
+- `tool.call {id, name, kind, input}`과 `tool.result {id, state, result}`. `kind`는 `bash`, `read`, `edit`, `search`, `web`, `mcp`, `agent`, `todo`, `plan`, `question`, `message`, `skill`, `other` 중 하나이고, `state`는 `done`, `failed`, `stopped`, `denied`이며, 결과가 없는 호출은 `running`이다.
+- `turn.end {durationMs}`, 압축(`compact`), 세션 복귀 요약(`recap`), 명령 출력, 안내, 오류, 예약 실행, 훅 오류, 플랜 모드, 목표의 `system {subtype, text, data}`.
+- `queue {op, text}`, `op`은 `enqueue`, `dequeue`, `remove`, `clear`: 턴이 끝나기를 기다리는 프롬프트. 항목은 텍스트 없이 들어올 수 있고, 제거는 그 텍스트의 항목을, 없으면 텍스트 없는 항목을 뺀다.
+- `task {id, taskKind, description, state, output}`: 백그라운드 작업, `bash` 또는 `agent`, `running`, `completed`, `failed`, `stopped`.
+- 세션의 호출이 만들거나 바꾼 파일마다 `file {path, op}`, 세션의 풀 리퀘스트마다 `pr {url, number, repository}`.
+- `connectors {pending, failed, connected}`: 세션의 MCP 서버.
+- `cost {cost}`와 `context {context}`: 세션의 비용과 줄 수, 마지막 요청의 입력 토큰.
+- `unknown {key}`: 어댑터가 모르는 레코드, `state.unknown`에 센다.
+
+`apply`는 다른 종류의 이벤트를 `session event <type> is not an event of the session model`로 거부한다.
+
+세션의 제목은 사람의 제목, 에이전트의 제목, 에이전트의 이름, 첫 프롬프트의 첫 줄, 작업 폴더의 마지막 이름 순이다.
+
+## Claude
+
+`claude` 어댑터(`ui/sessions/claude/records.js`)는 Claude Code 세션 파일의 레코드를 읽는다. 결과는 호출의 식별자만 부르므로, 읽은 도구 호출의 이름을 기억한다. 파일 이력 스냅샷이나 요청 레코드처럼 대화가 없는 레코드는 이벤트를 내지 않는다. 작업은 백그라운드 셸 명령이나 백그라운드 에이전트의 결과에서 시작해 알림이나 중지에서 끝나고, 파일은 그 파일을 쓰는 호출이 성공한 결과에서 기록한다.
+
+## 프로그램
+
+페이지는 파일을 읽지 않으므로 프로그램 `session`(`bin/session.mjs`, `programs`에 선언)이 읽는다.
+
+- `session locate <pid> <home>`은 홈에서 프로세스 `pid`의 세션 `{pid, home, session, cwd, status, name, started, version, file}`을 출력한다. `file`은 세션 파일 `<home>/projects/<folder>/<session>.jsonl`이고, 홈에 그 프로세스의 항목이 없으면 `null`을 출력한다.
+- `session read <file> <offset>`은 세션 파일의 레코드를 바이트 offset부터 한 줄에 하나씩, 모델이 그리지 않는 레코드와 멤버를 뺀 채 출력하고, 마지막에 `{next, size, restarted}` 한 줄을 출력한다. 프로그램 실행의 출력 한도보다 작은 900000바이트 전의 완전한 줄에서 멈추고, 줄바꿈이 없는 마지막 줄은 다음 읽기로 남긴다. 더 짧아진 파일의 끝을 넘는 offset은 처음부터 읽고 `restarted`를 켠다.
+- `session wait <file> <offset>`은 파일 크기가 offset과 달라지거나 파일이 없어지면 끝난다.
+
+## 홈
+
+`claude`의 홈은 프로그램 `person-home`이 부르는 사람의 `<HOME>/.claude`, 그다음 그 종류의 각 계정 홈이다([계정 홈](definitions.ko.md#계정-home)). `locate`는 이 순서로 찾는다.
+
+## 추적
+
+실행 중인 에이전트 섹션은 program state가 어댑터의 app(`claude`는 `claude-code`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 섹션은 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 탭이 카드에서 보이는 탭이 아니면 세션은 탭이 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다.
+
+## 행
+
+따라가는 세션의 탭 행은 세션 제목으로 부르고(슬래시는 나눗셈 슬래시로 그림), 프로그램 아이콘을 유지한다. 행 끝은 세션 상태를 보여 준다. 프로그램이 사람을 기다리면 `응답 필요`, 일하면 `작업 중`, 미확인이면 `새 응답`, 쉬면 아무것도 없다. 세션이 없는 행은 끝에 program state를 그대로 둔다.
+
+세션 상태는 program state `blocked`이면 `waiting`, `working`이면 `working`, 미확인이면 `unread`, 아니면 `idle`이다. 세션의 둘째 줄은 기다리는 동안 대기 메시지, 일하는 동안 마지막으로 실행 중인 호출의 줄, 아니면 복귀 요약, 마지막 답, 마지막 프롬프트다.
+
+status `agents.session.list`는 따라가는 탭마다 섹션이 처음 본 순서로 한 행 `{tab, kind, session, title, subtitle, state, cwd, branch, prs, unread, last, error}`를 담는다. `prs`는 `{url, number, repository}`를 담고, `error`는 마지막으로 실패한 읽기의 텍스트이거나 `null`이다.

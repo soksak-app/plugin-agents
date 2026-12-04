@@ -141,7 +141,7 @@ test("plugin.json declares no sidecar, because a maker group writes no file into
   assert.equal(Object.hasOwn(manifest, "dependencies"), false);
 });
 
-test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select, agents.session.start, agents.definition.launch, agents.session.end and agents.session.show with their parameters and results", () => {
+test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select, agents.session.seen, agents.session.start, agents.definition.launch, agents.session.end and agents.session.show with their parameters and results", () => {
   assert.deepEqual(manifest.exposes.commands, [
     {
       name: "agents.group.create",
@@ -176,6 +176,12 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     {
       name: "agents.running.select",
       description: "Selects the tab of a running agent in the window, the tab that the row of the running agents section names.",
+      params: { type: "object", properties: { tab: { type: "string" } }, required: ["tab"] },
+      result: { type: "null" },
+    },
+    {
+      name: "agents.session.seen",
+      description: "Marks the session of the tab seen, so its row no longer shows a new answer. A tab whose session the section does not follow is refused.",
       params: { type: "object", properties: { tab: { type: "string" } }, required: ["tab"] },
       result: { type: "null" },
     },
@@ -278,8 +284,11 @@ test("package.json declares the core range of the plugin, the files of its relea
 // accounts (F1075), and the settings tab draws the accounts through core. The statuses of the plugin are agents.groups, which each
 // section publishes with the maker groups it last read (A77, docs/spec/makers.md#status), and agents.session.status, the state of the
 // sessions that the section started (docs/spec/definitions.md#soul-sessions).
-test("plugin.json declares the statuses agents.groups and agents.session.status, with their schemas", () => {
-  assert.deepEqual(manifest.exposes.status.map((entry) => entry.name), ["agents.groups", "agents.session.status"]);
+// agents.session.list holds the rows of the sessions that the running section follows (docs/spec/sessions.md#rows).
+test("plugin.json declares the statuses agents.groups, agents.session.status and agents.session.list, with their schemas", () => {
+  assert.deepEqual(manifest.exposes.status.map((entry) => entry.name), ["agents.groups", "agents.session.status", "agents.session.list"]);
+  assert.deepEqual(manifest.exposes.status[2].schema.items.required, ["tab", "kind", "session", "title", "subtitle", "state", "cwd", "branch", "prs", "unread", "last", "error"]);
+  assert.deepEqual(manifest.exposes.status[2].schema.items.properties.state.enum, ["waiting", "working", "failed", "unread", "idle"]);
   assert.deepEqual(manifest.exposes.status[0].schema, { type: ["array", "null"], items: { type: "string" } });
   assert.deepEqual(manifest.exposes.status[1].schema, {
     type: ["array", "null"],
@@ -290,7 +299,9 @@ test("plugin.json declares the statuses agents.groups and agents.session.status,
 // The programs of the account homes (docs/spec/definitions.md#account-homes): the person home and the three programs of the accounts, and
 // home-prepare, which a member start runs for the home of its account (docs/spec/definitions.md#home-preparation).
 // Each program takes the kind and the home of the account, and each argument is a pattern that keeps the home in the accounts folder.
-test("plugin.json declares the programs person-home, account-status, account-login, account-logout and home-prepare, whose arguments stay in the account homes", () => {
+// The program session reads the session files of the homes (docs/spec/sessions.md#programs): its mode, then a process id or the path of a
+// session file, then a home folder or a byte offset.
+test("plugin.json declares the programs person-home, account-status, account-login, account-logout, home-prepare and session, whose account arguments stay in the account homes", () => {
   const kind = { pattern: "(claude|codex)" };
   const home = { pattern: "/.+/accounts/[a-z][a-z0-9-]{0,39}" };
   const folder = { pattern: "/.+" };
@@ -300,6 +311,7 @@ test("plugin.json declares the programs person-home, account-status, account-log
     "account-login": { program: "plugin:bin/account-login.mjs", args: [kind, home] },
     "account-logout": { program: "plugin:bin/account-logout.mjs", args: [kind, home] },
     "home-prepare": { program: "plugin:bin/home-prepare.mjs", args: [kind, home, folder] },
+    session: { program: "plugin:bin/session.mjs", args: [{ pattern: "(locate|read|wait)" }, { pattern: "([1-9][0-9]{0,9}|/.+\\.jsonl)" }, { pattern: "(/.+|0|[1-9][0-9]{0,15})" }] },
   });
   for (const name of ["account-status", "account-login", "account-logout", "home-prepare"]) {
     const program = manifest.programs[name].program.slice("plugin:".length);
