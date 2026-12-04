@@ -1,6 +1,9 @@
 # Features
 
 Items use the states `[ ]` waiting, `[~]` active, `[o]` complete, `[!]` held and `[-]` closed.
+- [~] A115 — P0, follows A114: Release A114 as 0.0.17.
+  - [o] A115-1 — Declare the version 0.0.17, so the release run publishes A114.
+  - [ ] A115-2 — Push the candidate, confirm that the release run concludes success, and list the version in the registry.
 - [o] A114 — P1, follows A104 and A96-1: `agents.session.clear {tab}` clears the input line of the agent CLI of the tab ([commands](spec/sessions.md#commands)). Input: a claude tab whose turn a page interrupted, with the interrupted prompt put back into its input line, and codex tabs with a typed line and with an empty composer. Expected: the command reads the input line of the kind on the screen, types Ctrl+U until it reads empty and returns `{cleared: true, text}` with the removed prompt; an empty line gets no key, a placeholder that Ctrl+U leaves as it is reads as empty, and the command is refused like the other write commands, for a tab without an agent CLI of a known kind, for a screen with a list and for a line that stays. Red: the line submitted after an interrupt was appended to the restored prompt, as no command cleared the line; `test/sessions-clear.test.mjs` failed, as `clearSession` and `inputLine` did not exist. Verified: `test/sessions-clear.test.mjs` passes on the recorded screens of claude and codex before and after each Ctrl+U, in the order of their recordings; the recordings showed that claude erases one row of its line with each Ctrl+U and codex the whole line.
 - [o] A113 — P0, follows A108 to A112 and A96-1: Release A108 to A112 and A96-1 as 0.0.16. Result: the release run published v0.0.16, and the registry lists it (registry G178).
   - [o] A113-1 — Declare the version 0.0.16, so the release run publishes A108 to A112 and A96-1.

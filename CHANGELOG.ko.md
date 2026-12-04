@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A115: 버전 0.0.17을 릴리즈한다.
 - A114: `agents.session.clear {tab}`은 탭의 에이전트 CLI 입력 줄을 Ctrl+U로 비우고 지운 글을 돌려주므로, 중단 뒤 제출한 줄이 claude가 되돌려 놓은 프롬프트 뒤에 붙지 않는다.
 - A113: 버전 0.0.16을 릴리즈한다.
 - A96-1: `agents.session.submit`, `choices`, `answer`, `interrupt`가 소유 세션이 없는 `terminalPlugin` 터미널 plugin 탭에 탭의 surface에서 `<plugin>.submit`, `<plugin>.input`, `<plugin>.screen.rows`로 쓴다. plugin은 core 0.0.69를 요구한다.
