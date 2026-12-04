@@ -1,6 +1,9 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
+- [~] A113 — P0, A108~A112와 A96-1 다음: A108~A112와 A96-1을 0.0.16으로 릴리즈한다.
+  - [o] A113-1 — 버전 0.0.16을 선언해 릴리즈 실행이 A108~A112와 A96-1을 게시하게 한다.
+  - [ ] A113-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.
 - [o] A112 — P2, A100 다음: 가려진 세션의 알림 `응답이 필요해요.`가 기다림이 끝나면 닫힌다([알림](spec/sessions.ko.md#알림)). 입력: 사람이 질문에 답한 가려진 claude 탭. 기대: tracker가 탭과 그 카드의 기다림 끝을 알리고, 섹션은 기다림 알림을 `core.notices.close {id}`로 닫는다. 더는 보이지 않는 알림은 그대로 두고, 턴 알림은 남는다. Red: 섹션이 알림을 더하기만 해서, 답한 뒤에도 카드 꼬리와 토스트에 `응답이 필요해요.`가 남았다. tracker가 기다림 끝을 알리지 않았고 `createSessionNotices`가 없어 `test/notices.test.mjs`의 새 시험이 실패했다. 검증: `test/mock/timelines/claude.jsonl` 재생에서 질문의 기다림 끝이 창에 닿고, `test/notices.test.mjs`가 통과한다.
 - [o] A111 — P1: `agents.session.choices`가 프로그램이 지금 묻는 목록을 모든 선택지와 함께 읽는다([명령](spec/sessions.ko.md#명령)). 입력: 위에 사람 프롬프트가 있는 claude AskUserQuestion 질문 화면과, 둘째 선택지가 두 행으로 줄바꿈되는 codex 승인 화면. `test/mock/record/record.mjs`로 녹화하고 `test/mock/record/screen.mjs`로 잘라 `test/mock/screens/`에 두었다. 기대: claude는 설명 행 없이 `1. Apple`, `2. Banana`, `3. Type something.`을, codex는 줄바꿈된 글자를 이어 붙인 세 선택지를 준다. Red: 파서가 화면의 첫 커서 행을 잡아, claude는 사람 프롬프트와 그 둘째 행을 선택지 0과 1로 주었고 codex도 프롬프트를 같은 식으로 주었다. 프롬프트를 빼면 줄바꿈 행이 선택지 3 전에 codex 목록을 끝냈다. 검증: `test/screen-choices.test.mjs`와 `test/sessions-commands.test.mjs`가 통과한다.
 - [o] A110 — P1: 실행 중인 에이전트 섹션이 이름과 상관없이 카드를 그룹 `지난 세션` 위에 그린다([지난 세션](spec/sessions.ko.md#지난-세션)). 입력: GUI 탭 옆에서 에이전트를 돌리는 카드가 탭 제목으로 `탭 2 · GUI 탭 3 · PINEAPPLE`이라 불리고, 지난 세션이 20개인 창. 기대: 트리 라이브러리가 행을 트리의 순서로, 카드를 그려진 순서로, `지난 세션`을 마지막에 그린다. 원인: 트리 라이브러리가 형제 행을 이름순으로 정렬해, 이름이 `지난 세션` 뒤로 가는 카드가 그 20행 아래, 섹션의 보이는 영역 밖에 그려졌다. `agents.session.list`와 `runningTree`의 트리는 그 카드를 갖고 있었다. Red: `test/tree-order.test.mjs`가 정렬된 경로의 22번째 행에서 카드를 찾았고 `pathOrder`가 없었다. 검증: 트리 view가 보여 줄 경로의 정렬 `pathOrder`를 넘기고, `test/tree-order.test.mjs`와 `test/tree-paths.test.mjs`가 통과한다.

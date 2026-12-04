@@ -2,6 +2,13 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A113: Version 0.0.16 is released.
+- A96-1: `agents.session.submit`, `choices`, `answer` and `interrupt` write to a tab of the terminal plugin of `terminalPlugin` that shows no owned session, through `<plugin>.submit`, `<plugin>.input` and `<plugin>.screen.rows` on the surface of the tab; the plugin requires core 0.0.69.
+- A112: The notice `응답이 필요해요.` of a hidden session closes with `core.notices.close` when its wait ends.
+- A111: `agents.session.choices` reads the cursor list nearest the bottom of the screen, joins wrapped choices and leaves out description rows; the tests read recorded screens of a claude question and a codex approval.
+- A110: The running agents section draws its cards above the group 지난 세션, because the tree keeps its own order instead of sorting by name.
+- A109: The pages run the program `person-home` with its declared argument `HOME`.
+- A108: The release file holds `bin/session.mjs` as an executable file, so the installation accepts the program `session`.
 - A107: Version 0.0.15 is released.
 - A106: The past sessions list the threads of the codex homes too: `session codex-history` lists the rollouts without subagent threads, named by the thread index, and the group 지난 세션 merges both kinds.
 - A105: Version 0.0.14 is released.

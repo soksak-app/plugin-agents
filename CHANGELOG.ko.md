@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md)
 
+- A113: 버전 0.0.16을 릴리즈한다.
+- A96-1: `agents.session.submit`, `choices`, `answer`, `interrupt`가 소유 세션이 없는 `terminalPlugin` 터미널 plugin 탭에 탭의 surface에서 `<plugin>.submit`, `<plugin>.input`, `<plugin>.screen.rows`로 쓴다. plugin은 core 0.0.69를 요구한다.
+- A112: 가려진 세션의 알림 `응답이 필요해요.`는 기다림이 끝나면 `core.notices.close`로 닫힌다.
+- A111: `agents.session.choices`는 화면 맨 아래에 가장 가까운 커서 목록을 읽고, 줄바꿈된 선택지를 이으며 설명 행을 뺀다. 시험은 녹화한 claude 질문과 codex 승인 화면을 읽는다.
+- A110: 트리가 이름순 정렬 대신 자기 순서를 지키므로, 실행 중인 에이전트 섹션은 카드를 지난 세션 그룹 위에 그린다.
+- A109: 페이지가 프로그램 `person-home`을 선언된 인자 `HOME`으로 실행한다.
+- A108: 릴리즈 파일이 `bin/session.mjs`를 실행 파일로 담아 설치가 프로그램 `session`을 받는다.
 - A107: 버전 0.0.15를 릴리즈한다.
 - A106: 지난 세션에 codex 홈의 thread도 나온다. `session codex-history`는 서브에이전트 thread 없이 thread 이름으로 rollout을 나열하고, 지난 세션 그룹은 두 종류를 합친다.
 - A105: 버전 0.0.14를 릴리즈한다.
