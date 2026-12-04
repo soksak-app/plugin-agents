@@ -165,6 +165,13 @@ async function seenSession({ tab }) {
   return null;
 }
 
+// The command agents.session.view {viewer, tab}: the tab viewer, a view of another plugin, shows the session of the tab, or none for null
+// (docs/spec/sessions.md#views).
+async function viewSession({ viewer, tab }) {
+  tracker.view(viewer, tab);
+  return null;
+}
+
 // The command agents.session.relay {action, confirm}: reads, installs or removes the relay in the claude home of the person
 // (docs/spec/sessions.md#relay); install and remove need confirm true.
 async function relaySession(params) {
@@ -239,6 +246,7 @@ const commands = {
   "agents.running.select": select,
   "agents.session.show": showAgentSession,
   "agents.session.seen": seenSession,
+  "agents.session.view": viewSession,
   "agents.session.read": async (params) => readSession(tracker, params),
   "agents.session.meta": async (params) => sessionMeta(tracker, params),
   "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites()),

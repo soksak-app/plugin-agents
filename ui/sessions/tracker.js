@@ -5,7 +5,9 @@
 // the homes, which exits at the next change of a session of a running process, and reads again then. The tracker runs no timer. A turn that
 // ends while the tab is not the shown tab of its card leaves the session unread until the tab is shown. After the session file, it reads the
 // relayed input of the session with session relay (docs/spec/sessions.md#relay): the status line input and the hooks. A session whose
-// tab is hidden gives a notice when it starts to wait for the person and when its turn ends (docs/spec/sessions.md#notices).
+// tab is hidden gives a notice when it starts to wait for the person and when its turn ends (docs/spec/sessions.md#notices). A tab of
+// another plugin may declare that it shows the session of a tab; while it is the shown tab of its card, the session counts as shown
+// (docs/spec/sessions.md#views).
 import { createReader as claudeReader } from "./claude/records.js";
 import { hookEvents as claudeHooks, statusEvent as claudeStatus } from "./claude/relay.js";
 import { createReader as codexReader } from "./codex/records.js";
@@ -31,6 +33,10 @@ const lines = (stdout) => stdout.split("\n").filter((line) => line !== "");
 export function createSessionTracker({ run, homes, roots = homes, changed, notify = () => {}, answered = () => {} }) {
   // By tab: {tab, pid, app, located, file, offset, reader, state, program, unread, shown, busy, again, error}.
   const tabs = new Map();
+  // The views of the sessions: by the tab of the view, the followed tab whose session it shows. A view lives while its tab is in core.grid.
+  const views = new Map();
+  // The last core.grid value that sync received.
+  let lastGrid = null;
 
   async function locate(entry) {
     const adapter = ADAPTERS[entry.app];
@@ -136,13 +142,24 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
    * marks a session unread when its turn ended while its tab was hidden, and drops the tabs that left.
    */
   function sync(grid) {
+    lastGrid = grid;
     const seen = new Set();
+    // The tabs of the window and the shown tab of each card. A view whose tab left the window ended with it.
+    const present = new Set();
+    const active = new Set();
+    for (const card of grid.cards) for (const tab of card.tabs) {
+      present.add(tab.tab);
+      if (tab.active === true) active.add(tab.tab);
+    }
+    for (const viewer of [...views.keys()]) if (!present.has(viewer)) views.delete(viewer);
+    const viewed = new Set([...views].filter(([viewer]) => active.has(viewer)).map(([, tab]) => tab));
     for (const card of grid.cards) {
       for (const tab of card.tabs) {
         const program = tab.program;
         if (program === null || typeof program?.app !== "string" || !Object.hasOwn(ADAPTERS, program.app) || !Number.isInteger(program.pid)) continue;
         seen.add(tab.tab);
-        const shown = tab.active === true;
+        // The session is shown while its tab or a view of it is the shown tab of its card.
+        const shown = tab.active === true || viewed.has(tab.tab);
         let entry = tabs.get(tab.tab);
         if (entry === undefined || entry.pid !== program.pid || entry.app !== program.app) {
           entry = { tab: tab.tab, pid: program.pid, app: program.app, located: null, file: null, offset: 0, relayOffset: 0, relayStatus: null, reader: null, state: null, program, unread: false, shown, busy: false, again: false, error: null };
@@ -170,6 +187,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
       }
     }
     for (const id of [...tabs.keys()]) if (!seen.has(id)) tabs.delete(id);
+    for (const [viewer, tab] of [...views]) if (!tabs.has(tab)) views.delete(viewer);
     unfollow();
     for (const kind of new Set([...tabs.values()].map((entry) => ADAPTERS[entry.app].kind))) {
       follow(kind).catch((error) => {
@@ -185,6 +203,23 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     const entry = tabs.get(tab);
     if (entry === undefined) throw new Error(`tab ${tab} runs no agent of a known kind`);
     refresh(entry);
+  }
+
+  /**
+   * Declares that the tab viewer, a tab of the window, shows the session of the followed tab, or no session for null; a declaration
+   * replaces the last one of the viewer. The view ends when the viewer or the tab leaves core.grid, and the session counts as shown only
+   * while the viewer is the shown tab of its card.
+   */
+  function view(viewer, tab) {
+    const present = lastGrid?.cards.some((card) => card.tabs.some((entry) => entry.tab === viewer)) === true;
+    if (!present) throw new Error(`viewer ${viewer} is not a tab of the window`);
+    if (tab === null) {
+      views.delete(viewer);
+      return;
+    }
+    if (!tabs.has(tab)) throw new Error(`tab ${tab} runs no agent of a known kind`);
+    views.set(viewer, tab);
+    sync(lastGrid);
   }
 
   /** Marks the session of the tab seen. */
@@ -282,5 +317,5 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     while (running.size > 0) await Promise.all([...running]);
   }
 
-  return { sync, reread, seen, row, rows, stateOf, settled, close };
+  return { sync, reread, seen, view, row, rows, stateOf, settled, close };
 }

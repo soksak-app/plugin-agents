@@ -95,11 +95,23 @@ tracker는 세션 파일을 읽을 때마다 `session relay`로 마지막 읽기
 
 ## 추적
 
-[서비스](service.ko.md)는 program state가 어댑터의 app(`claude`는 `claude-code`, `codex`는 `codex`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 어떤 종류의 탭을 따라가는 동안 서비스는 그 종류의 홈 root, 즉 사람의 홈과 계정 홈 폴더마다 `session watch`(`codex`는 `session codex-watch`)를 마지막 읽기의 가장 이른 시작을 `since`로 하여 돌리고, watch가 끝나면 따라가는 탭을 모두 읽는다. 그래서 프로그램이 `done`을 알린 뒤에 쓰는 답과, 새 프로세스가 시작하고 잠시 뒤 부르는 이어 연 세션이 행에 닿는다. 그 종류의 탭이 남지 않으면 watch를 취소하며, 서비스는 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 탭이 카드에서 보이는 탭이 아니면 세션은 탭이 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다. 다른 plugin의 탭처럼 터미널 탭의 세션을 자기 탭에 보여 주는 페이지는, 자기 탭이 보일 때와 보이는 동안 세션 행이 미확인이 될 때마다 그 터미널 탭으로 `agents.session.seen {tab}`을 실행한다. 터미널 탭이 숨어 있어도 사람은 그곳에서 세션을 보기 때문이다.
+[서비스](service.ko.md)는 program state가 어댑터의 app(`claude`는 `claude-code`, `codex`는 `codex`)을 부르고 process id가 있는 `core.grid`의 탭을 따라간다(`ui/sessions/tracker.js`). 새 탭은 프로세스의 세션을 찾아 파일을 끝까지 읽는다. 탭의 program state가 바뀌면 마지막 offset부터 다시 읽고, 대화를 지운 경우처럼 프로세스의 세션이 바뀌면 새 파일을 처음부터 읽는다. 어떤 종류의 탭을 따라가는 동안 서비스는 그 종류의 홈 root, 즉 사람의 홈과 계정 홈 폴더마다 `session watch`(`codex`는 `session codex-watch`)를 마지막 읽기의 가장 이른 시작을 `since`로 하여 돌리고, watch가 끝나면 따라가는 탭을 모두 읽는다. 그래서 프로그램이 `done`을 알린 뒤에 쓰는 답과, 새 프로세스가 시작하고 잠시 뒤 부르는 이어 연 세션이 행에 닿는다. 그 종류의 탭이 남지 않으면 watch를 취소하며, 서비스는 타이머를 돌리지 않는다. 턴은 program state가 `working`을 떠날 때 끝나고, 그때 세션이 보이지 않으면 세션은 보이거나 `agents.session.seen {tab}`이 실행될 때까지 미확인이다. 세션은 자기 탭이나 세션의 [보기](#보기)가 카드에서 보이는 탭인 동안 보인다. 다른 plugin의 탭처럼 터미널 탭의 세션을 자기 탭에 보여 주는 페이지는, 자기 탭이 보일 때와 보이는 동안 세션 행이 미확인이 될 때마다 그 터미널 탭으로 `agents.session.seen {tab}`을 실행한다. 터미널 탭이 숨어 있어도 사람은 그곳에서 세션을 보기 때문이다.
 
 ## 알림
 
-따라가는 탭이 카드에서 보이는 탭이 아닐 때 그 program state가 `blocked`가 되거나 `working`에서 `blocked`가 아닌 상태로 바뀌면, 서비스는 `core.notices.add {card, kind, title, text, system: true, action}`으로 탭의 카드에 알림을 준다. 사람을 기다리는 세션은 텍스트 `응답이 필요해요.`의 `warning`, 끝난 턴은 `턴을 마쳤어요.`의 `info`다. 제목은 120자로 자른 세션 제목이고, 없으면 종류다. 동작 `탭 보기`는 `agents.running.select {tab}`을 돌린다. `system`이 있으므로 호스트는 알림을 시스템 알림으로도 올린다. 보이는 탭은 알리지 않고 서비스만 알림을 부르며, 알림은 plugin의 페이지가 아니라 에이전트 탭의 카드에 속한다. 사람이 탭에서나 `agents.session.answer`로 답해 탭의 program state가 `blocked`를 벗어나면, 서비스는 `core.notices.add`가 돌려준 `id`로 `core.notices.close {id}`를 불러 탭의 기다림 알림을 닫는다. 그래서 카드와 토스트가 더는 답을 청하지 않는다. 알림 센터의 항목은 남고, 사람이 이미 닫은 것처럼 더는 보이지 않는 알림은 그대로 둔다.
+따라가는 탭의 세션이 자기 탭으로도 [보기](#보기)로도 보이지 않을 때 그 program state가 `blocked`가 되거나 `working`에서 `blocked`가 아닌 상태로 바뀌면, 서비스는 `core.notices.add {card, kind, title, text, system: true, action}`으로 탭의 카드에 알림을 준다. 사람을 기다리는 세션은 텍스트 `응답이 필요해요.`의 `warning`, 끝난 턴은 `턴을 마쳤어요.`의 `info`다. 제목은 120자로 자른 세션 제목이고, 없으면 종류다. 동작 `탭 보기`는 `agents.running.select {tab}`을 돌린다. `system`이 있으므로 호스트는 알림을 시스템 알림으로도 올린다. 보이는 세션은 알리지 않고 서비스만 알림을 부르며, 알림은 plugin의 페이지가 아니라 에이전트 탭의 카드에 속한다. 사람이 탭에서나 `agents.session.answer`로 답해 탭의 program state가 `blocked`를 벗어나면, 서비스는 `core.notices.add`가 돌려준 `id`로 `core.notices.close {id}`를 불러 탭의 기다림 알림을 닫는다. 그래서 카드와 토스트가 더는 답을 청하지 않는다. 알림 센터의 항목은 남고, 사람이 이미 닫은 것처럼 더는 보이지 않는 알림은 그대로 둔다.
+
+## 보기
+
+다른 plugin의 페이지는 터미널 탭의 세션을 자기 탭, 곧 보기 탭에 보여 줄 수 있다. 그때 카드에서 보이는 탭은 보기 탭이고 터미널 탭은 숨어 있지만, 사람은 세션을 본다. `agents.session.view {viewer, tab}`이 그것을 선언한다. `viewer`는 `core.grid`에서 부르는 view의 탭, 곧 view 시작 값의 `surface`이고, `tab`은 보기 탭이 세션을 보여 주는 따라가는 탭이며, 아무 세션도 보여 주지 않으면 `null`이다. 선언은 보기 탭의 지난 선언을 바꾸고, 명령은 `null`을 돌려준다.
+
+명령 handler는 부른 쪽에 대해 매개변수밖에 알지 못하므로, view는 자기 탭을 부르고, 서비스는 그 선언을 `core.grid`가 그 탭에 대해 보이는 것에 묶는다. 그래서 어떤 선언도 보기 탭보다 오래 살지 않는다.
+
+- 보기 탭이 카드에서 보이는 탭(`active`)인 동안 `tab`의 세션은 보인다. 숨은 보기 탭은 선언을 지니되 숨어 있는 동안 세션을 보이게 하지 않고, 그 탭이 다시 보이면 다시 보이게 한다.
+- 보기 탭이 닫히는 것처럼 `core.grid`를 떠나거나 `tab`이 떠나면 선언은 끝난다. 나중에 닫힌 보기 탭의 식별자를 가진 탭은 다시 선언할 때까지 아무 세션도 보여 주지 않는다.
+- `core.grid`가 나열하지 않는 보기 탭은 `viewer <viewer> is not a tab of the window`로 거부한다. 그래서 view는 `core.grid`가 자기 탭을 나열한 뒤에 선언한다. 서비스가 따라가지 않는 `tab`은 `tab <tab> runs no agent of a known kind`로 거부한다.
+
+보기 탭으로 보이는 세션은 자기 탭이 보일 때처럼 [알림](#알림)을 주지 않고 미확인이 되지 않으며, 탭이 보이게 된 보기 탭은 세션을 확인한 것으로 표시한다. 보기 탭은 어떤 탭의 세션을 보여 주기 시작할 때, 다른 탭의 세션을 보여 줄 때 다시, 아무 세션도 보여 주지 않을 때 `tab` `null`로 `agents.session.view`를 실행한다.
 
 ## 행
 
@@ -113,6 +125,7 @@ status `agents.session.list`는 따라가는 탭마다 서비스가 처음 본 �
 
 서비스는 따라가는 탭에 이 명령을 제공한다.
 
+- `agents.session.view {viewer, tab}`은 다른 plugin의 탭 `viewer`가 `tab`의 세션을 보여 준다고, `null`이면 아무것도 보여 주지 않는다고 선언한다([보기](#보기)).
 - `agents.session.read {tab, from?, count?}`는 대화의 한 쪽 `{tab, kind, session, title, total, from, next, items, tools}`를 돌려준다. `from`은 항목 번호로 기본 0, `count`는 1부터 1000, 기본 300이며, `tools`는 그 쪽 항목의 호출과 실행 중인 모든 호출을 담는다.
 - `agents.session.meta {tab}`은 세션의 패널과 상태줄 값을 돌려준다. 장소, 환경, 모델, 권한 모드, 컨텍스트, 비용, 압축 수, MCP 서버, 쓴 파일, 풀 리퀘스트, 백그라운드 작업, 사람이 대기열에 넣은 프롬프트, 열린 턴, 턴 수, 복귀 요약, 중계된 `status`와 `wait`([중계](#중계), 중계가 없으면 `null`), 모르는 레코드 수다.
 - `agents.session.submit {tab, text}`는 한 줄을 보낸다.

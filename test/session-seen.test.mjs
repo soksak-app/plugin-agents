@@ -1,6 +1,7 @@
 // Checks agents.session.seen {tab} (docs/spec/sessions.md#tracker): a page that shows the session of a terminal tab in a tab of its own, such
 // as a tab of another plugin, marks the session seen with the terminal tab, so its row is no longer unread while the terminal tab is hidden.
-// The service serves the command in every window.
+// The service serves the command in every window. agents.session.view {viewer, tab} (docs/spec/sessions.md#views) declares that a tab of
+// another plugin shows the session, which then gives no notice and is not unread while that tab is the shown tab of its card.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { openService, statusOf } from "./service-window.mjs";
@@ -33,6 +34,43 @@ test("the service follows the agent tabs of core.grid, and agents.session.seen m
     const seen = await until(service.view, (rows) => rows[0]?.unread === false);
     assert.deepEqual(seen.map(({ state, unread: mark }) => ({ state, unread: mark })), [{ state: "idle", unread: false }]);
     await assert.rejects(service.view.request("agents.session.seen", { tab: "t9" }), /tab t9 runs no agent of a known kind/u);
+    await service.view.change.status("core.grid", gridOf());
+  } finally {
+    await service.close();
+  }
+});
+
+test("agents.session.view: while the view of another plugin that shows the session is the shown tab of its card, the end of a turn gives no notice and leaves the session seen; hidden or closed, it gives the notice", { timeout: 60000 }, async () => {
+  const notices = [];
+  const view = (active) => ({ ...tab("v1", null, active), plugin: "viewer" });
+  const program = (state) => ({ state, pid: 4242, app: "claude-code" });
+  const service = await openService({
+    statuses: { "core.grid": gridOf(tab("t1", program("working")), view(true)), "core.sessions": [], "core.window.workbench": WORKBENCH },
+    commands: { "core.notices.add": async (params) => { notices.push(params); return { id: `n${notices.length}` }; } },
+  });
+  // Ends a turn of t1 with the view in the state given and gives the row and the notices of that turn.
+  const turn = async (viewer) => {
+    const before = notices.length;
+    await service.view.change.status("core.grid", gridOf(tab("t1", program("working")), ...viewer));
+    await service.view.change.status("core.grid", gridOf(tab("t1", program("idle")), ...viewer));
+    const [row] = await until(service.view, (rows) => rows[0]?.state !== "working");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return { unread: row.unread, notices: notices.slice(before).map(({ text }) => text) };
+  };
+  try {
+    await until(service.view, (rows) => rows.length === 1);
+    assert.equal(await service.view.request("agents.session.view", { viewer: "v1", tab: "t1" }), null);
+    assert.deepEqual(await turn([view(true)]), { unread: false, notices: [] });
+    assert.deepEqual(await turn([view(false), tab("x1", null, true)]), { unread: true, notices: ["턴을 마쳤어요."] });
+    // The view shows again: the session is seen.
+    await service.view.change.status("core.grid", gridOf(tab("t1", program("idle")), view(true)));
+    await until(service.view, (rows) => rows[0]?.unread === false);
+    // The view closes, and a tab with its identifier shows nothing until it declares again.
+    await service.view.change.status("core.grid", gridOf(tab("t1", program("idle")), tab("x1", null, true)));
+    assert.deepEqual(await turn([view(true)]), { unread: true, notices: ["턴을 마쳤어요."] });
+    await assert.rejects(service.view.request("agents.session.view", { viewer: "v9", tab: "t1" }), /viewer v9 is not a tab of the window/u);
+    await assert.rejects(service.view.request("agents.session.view", { viewer: "v1", tab: "t9" }), /tab t9 runs no agent of a known kind/u);
+    assert.equal(await service.view.request("agents.session.view", { viewer: "v1", tab: null }), null);
     await service.view.change.status("core.grid", gridOf());
   } finally {
     await service.close();

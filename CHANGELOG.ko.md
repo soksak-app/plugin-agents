@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A123: `agents.session.view {viewer, tab}`은 다른 plugin의 view가 터미널 탭의 세션을 보여 준다고 선언한다. 그 view가 카드에서 보이는 탭인 동안 세션은 알림을 주지 않고 미확인이 되지 않으며, 선언은 view나 탭이 `core.grid`를 떠나면 끝난다.
 - A122: 턴의 중단은 턴을 끝내는 `data {reason, message}`의 system 이벤트 `interrupt`다. claude 레코드 `[Request interrupted by user]`는 더는 사람의 프롬프트가 아니고, codex 레코드 `turn_aborted`는 더는 안내가 아니다.
 - A121: 버전 0.0.18을 릴리즈한다.
 - A120: `agents.session.resume`은 프로그램이 재개를 실행하는 터미널 plugin 탭을 계정의 홈이면 `/usr/bin/env`로 홈 변수를 두어 열고 `{card, tab}`을 돌려준다. 탭이 세션을 소유하므로 서비스가 다시 시작해도 끝나지 않는다.
