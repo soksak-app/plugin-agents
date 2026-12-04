@@ -43,7 +43,7 @@ export function createMakerListing({ bridge, reportError, dataFolder, root, grou
   // The home of the person, which a codex session of a maker folder gives to the commands that it runs (docs/spec/makers.md#listing): the
   // output of the declared program person-home, printenv HOME.
   async function personHomeOf() {
-    const reply = await bridge.runtime.program.run("person-home", []);
+    const reply = await bridge.runtime.program.run("person-home", ["HOME"]);
     if (reply.code !== 0) throw new Error(`person-home exited with ${reply.code}: ${reply.stderr.trim()}`);
     if (reply.truncated.stdout || reply.truncated.stderr) throw new Error("person-home: output was truncated");
     const home = reply.stdout.replace(/\n$/, "");

@@ -120,7 +120,7 @@ async function showAgentSession({ session }) {
 let personHome = null;
 async function homes(kind) {
   if (personHome === null) {
-    const result = await bridge.runtime.program.run("person-home", []);
+    const result = await bridge.runtime.program.run("person-home", ["HOME"]);
     if (result.code !== 0) throw new Error(`person-home exited with ${result.code}: ${result.stderr.trim()}`);
     personHome = result.stdout.trim();
   }

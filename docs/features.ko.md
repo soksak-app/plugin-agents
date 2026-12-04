@@ -1,6 +1,7 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
+- [o] A109 — P0: 페이지가 프로그램 `person-home`을 선언이 받는 인자로 실행한다([makers](spec/makers.ko.md)). 입력: 실행 중인 에이전트 섹션, maker 목록, 중계 대화상자가 사람의 home을 읽는다. 기대: 각 실행은 `{program: "/usr/bin/printenv", args: ["HOME"]}`의 literal slot 하나에 인자 하나인 `["HOME"]`을 넘긴다. host는 모든 실행에 이를 요구한다. Red: 각 실행이 `[]`를 넘겨 host가 `program person-home takes 1 arguments, 0 given`으로 거부했고, 행에 `watch: program person-home takes 1 arguments, 0 given`이 보였다. `test/program-calls.test.mjs`는 세 실행을 인자 0개로 읽었다. 검증: `ui/`의 모든 프로그램 실행을 읽어 개수와 literal·pattern slot을 plugin.json과 비교하는 `test/program-calls.test.mjs`가 통과한다.
 - [o] A108 — P0: 릴리즈 파일이 프로그램 `session`을 실행 파일로 담아 `sok plugin install agents`가 설치된다. 입력: 릴리즈 0.0.14와 0.0.15의 `sok plugin install agents`. 기대: plugin.json의 프로그램이 `plugin:<path>`로 부르는 파일은 모두 실행 비트를 가진 채 묶인다. Red: 설치가 `plugin agents: programs.session program plugin:bin/session.mjs is not a regular executable file`로 거부됐다. pnpm pack은 파일 모드를 package.json의 `bin`에서 정하는데 `bin`이 `bin/session.mjs`를 부르지 않았고, `test/pack-modes.test.mjs`는 그 파일을 `-rw-r--r--`로 읽었다. 검증: package.json이 `bin`에 `bin/session.mjs`를 부르고, 저장소를 묶어 각 `plugin:` 프로그램의 모드를 읽는 `test/pack-modes.test.mjs`와 `test/manifest-shape.test.mjs`가 통과한다.
 - [o] A107 — P0, A106 다음: A106을 0.0.15로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.15를 게시했고 registry가 그 버전을 나열한다(registry G175).
   - [o] A107-1 — 버전 0.0.15를 선언해 릴리즈 실행이 A106을 게시하게 한다.
