@@ -312,7 +312,7 @@ test("package.json declares the core range of the plugin, the files of its relea
 // agents.session.list holds the rows of the sessions that the running section follows (docs/spec/sessions.md#rows).
 test("plugin.json declares the statuses agents.groups, agents.session.status and agents.session.list, with their schemas", () => {
   assert.deepEqual(manifest.exposes.status.map((entry) => entry.name), ["agents.groups", "agents.session.status", "agents.session.list"]);
-  assert.deepEqual(manifest.exposes.status[2].schema.items.required, ["tab", "kind", "session", "title", "subtitle", "state", "cwd", "branch", "prs", "unread", "last", "error", "input", "wait"]);
+  assert.deepEqual(manifest.exposes.status[2].schema.items.required, ["tab", "kind", "session", "title", "subtitle", "state", "cwd", "branch", "prs", "unread", "last", "error", "input", "wait", "titleFallback"]);
   assert.deepEqual(manifest.exposes.status[2].schema.items.properties.input, { type: ["object", "null"], properties: { text: { type: "string" } } });
   assert.deepEqual(manifest.exposes.status[2].schema.items.properties.state.enum, ["waiting", "working", "failed", "unread", "idle"]);
   assert.deepEqual(manifest.exposes.status[0].schema, { type: ["array", "null"], items: { type: "string" } });

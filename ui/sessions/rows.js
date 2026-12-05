@@ -35,6 +35,7 @@ export function sessionStatus(rows, inputs = null) {
     kind: row.kind,
     session: row.session,
     title: row.title,
+    titleFallback: row.titleFallback ?? null,
     subtitle: row.subtitle,
     state: row.state,
     cwd: row.cwd,

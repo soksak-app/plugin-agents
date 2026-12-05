@@ -238,12 +238,21 @@ export function apply(state, event) {
 }
 
 // The title of the session: the title the person gave, then the title the agent gave, then the name of the agent of the session, then the
-// first line of the first prompt, then the name of the working folder.
+// first line of the first prompt, else null; the name of the working folder or of the live session is no title (titleFallbackOf).
 const TITLE_ORDER = ["person", "agent", "name"];
 export function titleOf(state) {
   for (const source of TITLE_ORDER) if (typeof state.titles[source] === "string" && state.titles[source] !== "") return state.titles[source];
   if (typeof state.firstPrompt === "string" && state.firstPrompt.trim() !== "") return firstLine(state.firstPrompt, 80);
-  if (typeof state.cwd === "string") return state.cwd.split("/").filter(Boolean).pop() ?? state.cwd;
+  return null;
+}
+
+/**
+ * A name for a session that has no title yet, which is not a title: {text, source}, source session-name for the name that claude gives
+ * its live session in its pid file (located.name), folder for the last folder of its working folder; null without either.
+ */
+export function titleFallbackOf(state, located = null) {
+  if (typeof located?.name === "string" && located.name !== "") return { text: located.name, source: "session-name" };
+  if (typeof state.cwd === "string" && state.cwd !== "") return { text: state.cwd.split("/").filter(Boolean).pop() ?? state.cwd, source: "folder" };
   return null;
 }
 

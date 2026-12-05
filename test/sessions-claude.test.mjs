@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createReader, toolKind } from "../ui/sessions/claude/records.js";
-import { apply, emptyState, rowState, subtitleOf, taskSummary, titleOf } from "../ui/sessions/model.js";
+import { apply, emptyState, rowState, subtitleOf, taskSummary, titleFallbackOf, titleOf } from "../ui/sessions/model.js";
 
 const T = (n) => `2026-12-01T10:00:${String(n).padStart(2, "0")}.000Z`;
 const base = (n, extra) => ({ uuid: `u${n}`, timestamp: T(n), cwd: "/work/app", gitBranch: "main", sessionId: "s1", isSidechain: false, ...extra });
@@ -114,7 +114,7 @@ test("the row of a session takes its state from the program state of the tab and
   assert.equal(subtitleOf(state, { state: "idle" }, verb), "Done: parser fixed.");
 });
 
-test("the title falls back from the title of the person to the first prompt and the folder", () => {
+test("the title falls back from the title of the person to the first prompt, and a folder or a live name is no title", () => {
   const read = createReader();
   const state = emptyState("claude", "s2");
   for (const event of read(base(1, { type: "user", message: { role: "user", content: "Make a plan\nnow" } }))) apply(state, event);
@@ -123,7 +123,11 @@ test("the title falls back from the title of the person to the first prompt and 
   assert.equal(titleOf(state), "Mine");
   const empty = emptyState("claude", "s3");
   empty.cwd = "/work/app";
-  assert.equal(titleOf(empty), "app");
+  assert.equal(titleOf(empty), null);
+  assert.deepEqual(titleFallbackOf(empty), { text: "app", source: "folder" });
+  // claude names its live session in its pid file, such as gui-a6y5p4-29, which is no title either.
+  assert.deepEqual(titleFallbackOf(empty, { name: "gui-a6y5p4-29" }), { text: "gui-a6y5p4-29", source: "session-name" });
+  assert.equal(titleFallbackOf(emptyState("claude", "s4")), null);
 });
 
 test("apply refuses an event that is not an event of the model", () => {

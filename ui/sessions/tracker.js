@@ -9,7 +9,7 @@
 import { createReader as claudeReader } from "./claude/records.js";
 import { hookEvents as claudeHooks, hookTurn as claudeTurn, statusEvent as claudeStatus } from "./claude/relay.js";
 import { createReader as codexReader } from "./codex/records.js";
-import { apply, continuesTurn, emptyState, endInterrupted, reopenTurn, rowState, subtitleOf, titleOf } from "./model.js";
+import { apply, continuesTurn, emptyState, endInterrupted, reopenTurn, rowState, subtitleOf, titleFallbackOf, titleOf } from "./model.js";
 import { verbOf } from "./verbs.js";
 
 // The adapters by the app that the terminal reports: the account kind, which names the homes, the reader of the session file, and the modes
@@ -249,7 +249,9 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
       file: entry.file,
       // The home of the session, which a resume of the session needs.
       home: entry.located?.home ?? null,
-      title: state === null ? null : titleOf(state) ?? entry.located?.name ?? null,
+      // The title is a title of the session, its custom title, the title of the CLI or its first prompt, or null: a fallback name is not.
+      title: state === null ? null : titleOf(state),
+      titleFallback: state === null ? null : titleFallbackOf(state, entry.located),
       subtitle: state === null ? null : subtitleOf(state, entry.program, verbOf),
       state: rowState(entry.program, entry.unread),
       // The kind of the wait comes from the relayed hooks: permission, question, elicitation or a notification; person without them.
