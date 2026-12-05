@@ -17,6 +17,24 @@ function followed(tracker, tab) {
 }
 
 /**
+ * The command agents.session.view {tab} (docs/spec/sessions.md#views): the calling surface, which core names in the caller of the request,
+ * shows the session of the followed tab, or none for null. The viewer is the caller and never a parameter, so no caller declares a view for
+ * another surface; a request that core or an outside connection made has no viewer and is refused, as is any parameter other than tab.
+ */
+export function viewSession(tracker, params, context) {
+  const extra = Object.keys(params ?? {}).filter((key) => key !== "tab");
+  if (extra.length > 0) throw new Error(`agents.session.view takes only tab, not ${extra.join(", ")}: the viewer is the calling surface`);
+  const tab = params?.tab;
+  if (tab !== null && (typeof tab !== "string" || tab === "")) throw new Error("agents.session.view needs tab, the tab of a followed session or null");
+  const caller = context?.caller;
+  if (caller?.kind !== "surface") {
+    throw new Error(`agents.session.view is run by the view that shows the session: a request of ${caller?.kind ?? "no caller"} names no viewer`);
+  }
+  tracker.view(caller.surface, tab);
+  return null;
+}
+
+/**
  * The page of the conversation of the session of the tab from the item index from: {tab, kind, session, title, total, from, next, items,
  * tools}, where tools holds the calls of the items of the page and every running call, by identifier.
  */

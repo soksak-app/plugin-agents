@@ -103,13 +103,15 @@ When the program state of a followed tab whose session is not shown, neither by 
 
 ## Views
 
-A page of another plugin can show the session of a terminal tab in a tab of its own, the viewer. The viewer is then the shown tab of the card and the terminal tab is hidden, while the person sees the session. `agents.session.view {viewer, tab}` declares it: `viewer` is the tab of the calling view in `core.grid`, which is the `surface` of the start values of the view, and `tab` the followed tab whose session the viewer shows, or `null` when it shows none. A declaration replaces the last one of the viewer, and the command returns `null`.
+A page of another plugin can show the session of a terminal tab in a tab of its own, the viewer. The viewer is then the shown tab of the card and the terminal tab is hidden, while the person sees the session. `agents.session.view {tab}` declares it: the viewer is the surface that core names as the caller of the request ([the caller of a command](https://github.com/soksak-app/core/blob/main/docs/spec/exposure.md#the-caller-of-a-command)), which is the tab of the calling view in `core.grid`, and `tab` is the followed tab whose session the viewer shows, or `null` when it shows none. A declaration replaces the last one of the viewer, and the command returns `null`.
 
-A command handler learns of its caller only the parameters, so the view names its own tab, and the service holds the declaration to what `core.grid` shows of that tab, so no declaration outlives its viewer:
+Core sets the caller from the channel of the request and never from the request, so a page declares a view only for its own tab, and the service holds the declaration to what `core.grid` shows of that tab, so no declaration outlives its viewer:
 
+- A request whose caller is no surface, one that core made (`{kind: "core"}`) or a connection that no surface started (`{kind: "outside"}`), names no viewer and is refused with `agents.session.view is run by the view that shows the session: a request of <kind> names no viewer`.
+- The viewer is never a parameter: a parameter other than `tab` is refused with `agents.session.view takes only tab, not <names>: the viewer is the calling surface`, and a `tab` that is neither a text nor `null` with `agents.session.view needs tab, the tab of a followed session or null`.
 - The session of `tab` is shown while the viewer is the shown tab (`active`) of its card. A hidden viewer keeps its declaration, gives the session no shown state while it is hidden, and shows it again when its tab is shown.
 - The declaration ends when the viewer leaves `core.grid`, such as when it closes, and when `tab` leaves it. A tab that later has the identifier of a closed viewer shows no session until it declares again.
-- A viewer that `core.grid` does not list is refused with `viewer <viewer> is not a tab of the window`, so a view declares once `core.grid` lists its tab; a `tab` whose session the service does not follow is refused with `tab <tab> runs no agent of a known kind`.
+- A calling surface that `core.grid` does not list as a tab, such as a section or a dialog, is refused with `the calling surface <surface> is not a tab of the window`, so a view declares once `core.grid` lists its tab; a `tab` whose session the service does not follow is refused with `tab <tab> runs no agent of a known kind`.
 
 While a session is shown through a viewer, it gives no [notice](#notices) and is not unread, as while its own tab is shown, and a viewer whose tab becomes shown marks the session seen. A viewer runs `agents.session.view` when it starts to show the session of a tab, again when it shows the session of another tab, and with `tab` `null` when it shows none.
 
@@ -125,7 +127,7 @@ The status `agents.session.list` holds one row for each followed tab, in the ord
 
 The service serves these commands for the tabs that it follows:
 
-- `agents.session.view {viewer, tab}` declares that the tab `viewer` of another plugin shows the session of `tab`, or none for `null` ([views](#views)).
+- `agents.session.view {tab}` declares that the calling tab of another plugin, which core names as the caller, shows the session of `tab`, or none for `null` ([views](#views)).
 - `agents.session.read {tab, from?, count?}` returns a page of the conversation: `{tab, kind, session, title, total, from, next, items, tools}`. `from` is an item index, default 0, and `count` is 1 to 1000, default 300; `tools` holds the calls of the items of the page and every running call.
 - `agents.session.meta {tab}` returns the values of the panel and the status line of the session: place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, the queued prompts of the person, the open turn, the number of turns, the recap, the relayed `status` and `wait` ([relay](#relay)), `null` without the relay, and the counts of unknown records.
 - `agents.session.submit {tab, text}` submits one line.

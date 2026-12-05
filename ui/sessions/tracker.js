@@ -206,13 +206,13 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
   }
 
   /**
-   * Declares that the tab viewer, a tab of the window, shows the session of the followed tab, or no session for null; a declaration
-   * replaces the last one of the viewer. The view ends when the viewer or the tab leaves core.grid, and the session counts as shown only
-   * while the viewer is the shown tab of its card.
+   * Declares that the tab viewer, a tab of the window and the surface that called agents.session.view, shows the session of the followed
+   * tab, or no session for null; a declaration replaces the last one of the viewer. The view ends when the viewer or the tab leaves
+   * core.grid, and the session counts as shown only while the viewer is the shown tab of its card.
    */
   function view(viewer, tab) {
     const present = lastGrid?.cards.some((card) => card.tabs.some((entry) => entry.tab === viewer)) === true;
-    if (!present) throw new Error(`viewer ${viewer} is not a tab of the window`);
+    if (!present) throw new Error(`the calling surface ${viewer} is not a tab of the window`);
     if (tab === null) {
       views.delete(viewer);
       return;
@@ -269,10 +269,12 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
   // The watch of each root while the tracker follows a tab of its kind: a run of session watch that exits at a change after the earliest
   // start of the last reads, then a read of every followed tab. A watch whose kind no followed tab has any more is cancelled.
   const watches = new Map();
+  let closed = false;
 
   async function follow(kind) {
     const mode = Object.values(ADAPTERS).find((adapter) => adapter.kind === kind).watch;
     for (const root of await roots(kind)) {
+      if (closed) return;
       // The homes of the accounts of every kind share one folder, so a watch is kept by its kind and its root.
       const key = `${kind}:${root}`;
       // A watch that was cancelled, such as when the last tab of its kind left a moment before a new one came, is replaced at once.
@@ -307,8 +309,9 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     for (const watch of watches.values()) if (!kinds.has(watch.kind)) watch.control.abort();
   }
 
-  /** Cancels every watch, as the section does when it closes. */
+  /** Cancels every watch, as the section does when it closes; a follow that was on its way when it closed starts none. */
   function close() {
+    closed = true;
     for (const watch of watches.values()) watch.control.abort();
   }
 

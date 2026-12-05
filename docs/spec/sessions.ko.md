@@ -103,13 +103,15 @@ tracker는 세션 파일을 읽을 때마다 `session relay`로 마지막 읽기
 
 ## 보기
 
-다른 plugin의 페이지는 터미널 탭의 세션을 자기 탭, 곧 보기 탭에 보여 줄 수 있다. 그때 카드에서 보이는 탭은 보기 탭이고 터미널 탭은 숨어 있지만, 사람은 세션을 본다. `agents.session.view {viewer, tab}`이 그것을 선언한다. `viewer`는 `core.grid`에서 부르는 view의 탭, 곧 view 시작 값의 `surface`이고, `tab`은 보기 탭이 세션을 보여 주는 따라가는 탭이며, 아무 세션도 보여 주지 않으면 `null`이다. 선언은 보기 탭의 지난 선언을 바꾸고, 명령은 `null`을 돌려준다.
+다른 plugin의 페이지는 터미널 탭의 세션을 자기 탭, 곧 보기 탭에 보여 줄 수 있다. 그때 카드에서 보이는 탭은 보기 탭이고 터미널 탭은 숨어 있지만, 사람은 세션을 본다. `agents.session.view {tab}`이 그것을 선언한다. 보기 탭은 core가 요청을 부른 쪽(caller)으로 알려 주는 surface([the caller of a command](https://github.com/soksak-app/core/blob/main/docs/spec/exposure.md#the-caller-of-a-command)), 곧 `core.grid`에서 부르는 view의 탭이고, `tab`은 보기 탭이 세션을 보여 주는 따라가는 탭이며, 아무 세션도 보여 주지 않으면 `null`이다. 선언은 보기 탭의 지난 선언을 바꾸고, 명령은 `null`을 돌려준다.
 
-명령 handler는 부른 쪽에 대해 매개변수밖에 알지 못하므로, view는 자기 탭을 부르고, 서비스는 그 선언을 `core.grid`가 그 탭에 대해 보이는 것에 묶는다. 그래서 어떤 선언도 보기 탭보다 오래 살지 않는다.
+core는 부른 쪽을 요청이 아니라 요청이 온 통로에서 정하므로 페이지는 자기 탭의 보기만 선언하고, 서비스는 그 선언을 `core.grid`가 그 탭에 대해 보이는 것에 묶는다. 그래서 어떤 선언도 보기 탭보다 오래 살지 않는다.
 
+- 부른 쪽이 surface가 아닌 요청, 곧 core가 한 요청(`{kind: "core"}`)이나 어떤 surface도 시작하지 않은 연결의 요청(`{kind: "outside"}`)은 보기 탭을 부르지 않으므로 `agents.session.view is run by the view that shows the session: a request of <kind> names no viewer`로 거부한다.
+- 보기 탭은 결코 매개변수가 아니다. `tab` 밖의 매개변수는 `agents.session.view takes only tab, not <names>: the viewer is the calling surface`로, 글자도 `null`도 아닌 `tab`은 `agents.session.view needs tab, the tab of a followed session or null`로 거부한다.
 - 보기 탭이 카드에서 보이는 탭(`active`)인 동안 `tab`의 세션은 보인다. 숨은 보기 탭은 선언을 지니되 숨어 있는 동안 세션을 보이게 하지 않고, 그 탭이 다시 보이면 다시 보이게 한다.
 - 보기 탭이 닫히는 것처럼 `core.grid`를 떠나거나 `tab`이 떠나면 선언은 끝난다. 나중에 닫힌 보기 탭의 식별자를 가진 탭은 다시 선언할 때까지 아무 세션도 보여 주지 않는다.
-- `core.grid`가 나열하지 않는 보기 탭은 `viewer <viewer> is not a tab of the window`로 거부한다. 그래서 view는 `core.grid`가 자기 탭을 나열한 뒤에 선언한다. 서비스가 따라가지 않는 `tab`은 `tab <tab> runs no agent of a known kind`로 거부한다.
+- 섹션이나 dialog처럼 `core.grid`가 탭으로 나열하지 않는 부른 surface는 `the calling surface <surface> is not a tab of the window`로 거부한다. 그래서 view는 `core.grid`가 자기 탭을 나열한 뒤에 선언한다. 서비스가 따라가지 않는 `tab`은 `tab <tab> runs no agent of a known kind`로 거부한다.
 
 보기 탭으로 보이는 세션은 자기 탭이 보일 때처럼 [알림](#알림)을 주지 않고 미확인이 되지 않으며, 탭이 보이게 된 보기 탭은 세션을 확인한 것으로 표시한다. 보기 탭은 어떤 탭의 세션을 보여 주기 시작할 때, 다른 탭의 세션을 보여 줄 때 다시, 아무 세션도 보여 주지 않을 때 `tab` `null`로 `agents.session.view`를 실행한다.
 
@@ -125,7 +127,7 @@ status `agents.session.list`는 따라가는 탭마다 서비스가 처음 본 �
 
 서비스는 따라가는 탭에 이 명령을 제공한다.
 
-- `agents.session.view {viewer, tab}`은 다른 plugin의 탭 `viewer`가 `tab`의 세션을 보여 준다고, `null`이면 아무것도 보여 주지 않는다고 선언한다([보기](#보기)).
+- `agents.session.view {tab}`은 core가 부른 쪽으로 알려 주는 다른 plugin의 탭이 `tab`의 세션을 보여 준다고, `null`이면 아무것도 보여 주지 않는다고 선언한다([보기](#보기)).
 - `agents.session.read {tab, from?, count?}`는 대화의 한 쪽 `{tab, kind, session, title, total, from, next, items, tools}`를 돌려준다. `from`은 항목 번호로 기본 0, `count`는 1부터 1000, 기본 300이며, `tools`는 그 쪽 항목의 호출과 실행 중인 모든 호출을 담는다.
 - `agents.session.meta {tab}`은 세션의 패널과 상태줄 값을 돌려준다. 장소, 환경, 모델, 권한 모드, 컨텍스트, 비용, 압축 수, MCP 서버, 쓴 파일, 풀 리퀘스트, 백그라운드 작업, 사람이 대기열에 넣은 프롬프트, 열린 턴, 턴 수, 복귀 요약, 중계된 `status`와 `wait`([중계](#중계), 중계가 없으면 `null`), 모르는 레코드 수다.
 - `agents.session.submit {tab, text}`는 한 줄을 보낸다.

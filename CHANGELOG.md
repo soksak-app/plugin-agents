@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A126: `agents.session.view {tab}` takes its viewer from the caller of the request that core 0.0.73 gives the handler, refuses a request of core or of an outside connection and any parameter other than `tab`, and takes no `viewer`; `engines.soksak` is `^0.0.73`.
 - A125: `session watch` compares the times of its files with `since` every 250 ms while it runs, so a change that no watcher of the system reports, such as one made before a late watcher started on a loaded machine, still ends the watch; an entry that is gone ends it too.
 - A124: Version 0.0.19 is released.
 - A123: `agents.session.view {viewer, tab}` declares that a view of another plugin shows the session of a terminal tab; while that view is the shown tab of its card, the session gives no notice and is not unread, and the declaration ends when the view or the tab leaves `core.grid`.
