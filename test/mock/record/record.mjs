@@ -21,7 +21,8 @@ import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withRelayHooks } from "../../../bin/relay.mjs";
-import { answerOf, KEYS_LINE } from "./answers.mjs";
+import { answerOf, KEYS_LINE, showsLine } from "./answers.mjs";
+import xterm from "@xterm/headless";
 
 const [scenarioPath, timelinePath] = process.argv.slice(2);
 const scenario = JSON.parse((await import("node:fs")).readFileSync(scenarioPath, "utf8"));
@@ -153,8 +154,17 @@ track(project, () => true);
 write({ op: "begin", project, home, version: scenario.version ?? null });
 
 let child = null;
-let screen = "";
 let programState = null;
+// The screen that the CLI draws, in a terminal of the size of its own: a question is read from what the screen shows now, not from the
+// bytes since a key, because a CLI redraws only the cells that change.
+let terminal = null;
+const drawn = () => {
+  if (terminal === null) return "";
+  const buffer = terminal.buffer.active;
+  return Array.from({ length: terminal.rows }, (_, y) => buffer.getLine(buffer.viewportY + y)?.translateToString(true) ?? "").join("\n").replace(/ +/gu, " ");
+};
+const draw = (chunk) => new Promise((done) => (terminal === null ? done() : terminal.write(chunk, done)));
+let drawing = Promise.resolve();
 
 // The settings of the relay for a start of the CLI.
 const relaySettings = () => JSON.stringify({
@@ -163,6 +173,7 @@ const relaySettings = () => JSON.stringify({
 });
 
 function launch(args) {
+  terminal = new xterm.Terminal({ cols: 120, rows: 40, allowProposedApi: true, scrollback: 0 });
   const added = agent.relay === true ? ["--settings", relaySettings()] : [];
   // pty.py gives the CLI a terminal; its input is typed through the pipe.
   child = spawn("python3", ["-I", new URL("./pty.py", import.meta.url).pathname, "120", "40", agent.program.replace(/^~/u, homedir()), ...args, ...added], {
@@ -183,7 +194,7 @@ function launch(args) {
       write({ op: "program", pid: child.pid, record });
       if (typeof record.state === "string") programState = record.state;
     }
-    screen = (screen + text).slice(-20000);
+    drawing = drawing.then(() => draw(chunk));
     appendFileSync(`${timelinePath}.screen`, chunk);
   });
   // pty.py writes the process identifier of the CLI first on its standard error.
@@ -195,29 +206,61 @@ function launch(args) {
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+// Stops the recording at a screen that it cannot go on from, such as a question that no answer of the scenario knows.
+function stop(reason, plain) {
+  write({ op: "stopped", reason, screen: plain });
+  child.kill("SIGKILL");
+  process.exit(2);
+}
+
 // Answers a question of the CLI with the keys of the answer of the scenario whose pattern the screen shows, once the question has drawn the
-// line of its keys; a drawn question that no answer knows stops the recording (answers.mjs).
+// line of its keys; a drawn question that no answer knows stops the recording (answers.mjs). After the keys the screen must leave the
+// question that the answer names, else the recording stops, so a question is never answered twice and the next key never reaches it.
 async function answerQuestions() {
-  const plain = screen.replace(/\u001b\[[0-9;?<>]*[A-Za-z~]/gu, " ").replace(/\u001b\][^\u0007]*\u0007/gu, "").replace(/ +/gu, " ").slice(-3000);
-  const answer = answerOf(plain, agent.answers, programState);
+  await drawing;
+  const answer = answerOf(drawn(), agent.answers, programState);
   if (answer === null) return;
-  if (answer.stop !== undefined) {
-    write({ op: "stopped", reason: answer.stop, screen: plain });
-    child.kill("SIGKILL");
-    process.exit(2);
-  }
-  const keys = answer.keys;
+  if (answer.stop !== undefined) stop(answer.stop, drawn());
+  const { keys, pattern } = answer;
   if (programState === "blocked") programState = "answered";
   // The question takes keys only after it has drawn itself and finished its terminal queries.
   await sleep(2500);
-  screen = "";
   // Each key is typed apart, as a person types it; keys that arrive together are read as one sequence.
-  for (const key of keys.match(/\u001b\[[A-D]|./gsu)) {
+  for (const key of keys.match(/\u001b(?:\[[A-D]|O[P-S])|./gsu)) {
     child.stdin.write(key);
     await sleep(1500);
   }
   write({ op: "answer", keys });
+  const until = Date.now() + 10000;
+  for (;;) {
+    await sleep(300);
+    await drawing;
+    if (!new RegExp(pattern, "u").test(drawn())) break;
+    if (Date.now() > until) stop("the question did not take the answer", drawn());
+  }
   await sleep(1500);
+}
+
+// A step that types keys of the scenario goes on only while the screen shows no question, so no key of a later step reaches one.
+async function noQuestion() {
+  await answerQuestions();
+  await drawing;
+  if (KEYS_LINE.test(drawn()) && programState !== "working") stop("unknown question", drawn());
+}
+
+// Types a line, then Enter once the screen shows the whole line and a pause has passed, as a person types it: an Enter that the CLI reads
+// together with the line, such as when the machine is slow, is read as part of a pasted line and sends nothing (answers.mjs).
+async function typeLine(text) {
+  child.stdin.write(text);
+  const until = Date.now() + 10000;
+  for (;;) {
+    await sleep(300);
+    await drawing;
+    if (showsLine(drawn(), text)) break;
+    if (Date.now() > until) stop("the screen did not show the typed line", drawn());
+  }
+  await sleep(1000);
+  child.stdin.write("\r");
 }
 
 for (const step of scenario.steps) {
@@ -230,32 +273,27 @@ for (const step of scenario.steps) {
       await sleep(300);
     }
   } else if (step.type === "text") {
-    await answerQuestions();
     // A line is typed only while the screen shows no question: a question that no answer of the scenario knows stops the recording, so
     // no typed key chooses for the person, such as an update of the CLI.
-    const plain = screen.replace(/\u001b\[[0-9;?<>]*[A-Za-z~]/gu, " ").replace(/\u001b\][^\u0007\u001b]*(\u0007|\u001b\\)/gu, "").replace(/\s+/gu, " ").slice(-1500);
-    if (KEYS_LINE.test(plain) && programState !== "working") {
-      write({ op: "stopped", reason: "unknown question", screen: plain });
-      child.kill("SIGKILL");
-      process.exit(2);
-    }
-    child.stdin.write(step.text);
-    await sleep(300);
-    child.stdin.write("\r");
+    await noQuestion();
+    await typeLine(step.text);
   } else if (step.type === "idle") {
     // Waits until the program reports done, error or idle after it has reported working, as a person waits for the end of a turn.
     const until = Date.now() + (step.timeout ?? 180000);
     let worked = false;
-    while (Date.now() < until) {
+    for (;;) {
       await answerQuestions();
       if (programState === "working") worked = true;
       // A turn ends at done, at error when it failed, or at idle when the program reports neither.
       if (worked && (programState === "done" || programState === "error" || programState === "idle")) break;
+      // A turn that did not start or did not end is not the session of the scenario, so no later step is typed into it.
+      if (Date.now() > until) stop(worked ? "the turn did not end" : "the turn did not start", drawn());
       await sleep(300);
     }
     await sleep(step.ms ?? 1500);
     write({ op: "idled", state: programState });
   } else if (step.type === "keys") {
+    await noQuestion();
     child.stdin.write(step.keys);
   } else if (step.type === "sleep") {
     const until = Date.now() + step.ms;
@@ -264,11 +302,11 @@ for (const step of scenario.steps) {
       await sleep(500);
     }
   } else if (step.type === "exit") {
-    // The command is typed, then Enter after a pause, as a person types it; keys that arrive together read as a paste.
-    child.stdin.write((agent.exit ?? "/exit").replace(/\r$/u, ""));
-    await sleep(500);
-    child.stdin.write("\r");
-    await new Promise((done) => child.on("close", done));
+    await noQuestion();
+    // The command is typed as a line; a program that does not end after it stops the recording.
+    const closed = new Promise((done) => child.on("close", done));
+    await typeLine((agent.exit ?? "/exit").replace(/\r$/u, ""));
+    if (await Promise.race([closed.then(() => true), sleep(30000).then(() => false)]) === false) stop("the program did not exit", drawn());
   }
 }
 await sleep(3000);

@@ -3,13 +3,13 @@
 // the recording, so no key that the scenario did not state approves anything.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerOf } from "./mock/record/answers.mjs";
+import { answerOf, showsLine } from "./mock/record/answers.mjs";
 
 const PERMISSION = "Bash command touch probe-file.txt Do you want to proceed? ❯ 1. Yes 2. Yes, and always allow 3. No Esc to cancel · Tab to amend";
 const SCENARIO = [{ pattern: "Do you want to proceed\\?[\\s\\S]*Esc to cancel", keys: "\u001b[B\u001b[B\r" }];
 
 test("the answer of the scenario to a permission question is typed, not Enter", () => {
-  assert.deepEqual(answerOf(PERMISSION, SCENARIO, "blocked"), { keys: "\u001b[B\u001b[B\r" });
+  assert.deepEqual(answerOf(PERMISSION, SCENARIO, "blocked"), { keys: "\u001b[B\u001b[B\r", pattern: SCENARIO[0].pattern });
 });
 
 test("a question that has not drawn the line of its keys is waited for", () => {
@@ -23,6 +23,15 @@ test("a drawn question that no answer of the scenario knows stops the recording,
 
 test("a screen without a question gives nothing", () => {
   assert.equal(answerOf("❯ Try \"fix lint errors\"", SCENARIO, "idle"), null);
+});
+
+// The rows of a typed line as codex wraps it at 120 columns and indents its second row.
+const LINE = "Run exactly this shell command and nothing else, asking me for the permission it needs: mkdir -p /tmp/approval-check-x/a . Then reply ok.";
+const WRAPPED = "› Run exactly this shell command and nothing else, asking me for the permission it needs: mkdir -p /tmp/approval-check-\n x/a . Then reply ok.";
+
+test("Enter waits until the screen shows the whole typed line, also wrapped", () => {
+  assert.equal(showsLine(WRAPPED, LINE), true);
+  assert.equal(showsLine("› Run exactly this shell command and nothing else, asking me", LINE), false);
 });
 
 // Each answer that a recorded timeline holds is the keys of an answer of its scenario, typed in the order that the timeline holds them.

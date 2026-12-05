@@ -14,9 +14,19 @@ export const KEYS_LINE = /(enter|Enter) (to )?(confirm|continue|select)|(esc|Esc
 export function answerOf(plain, answers, programState) {
   if (!KEYS_LINE.test(plain)) return null;
   for (const answer of answers ?? []) {
-    if (new RegExp(answer.pattern, "u").test(plain)) return { keys: answer.keys };
+    if (new RegExp(answer.pattern, "u").test(plain)) return { keys: answer.keys, pattern: answer.pattern };
   }
   // A program that reports working draws no question of its own; the line of keys then belongs to its output.
   if (programState === "working") return null;
   return { stop: "unknown question" };
+}
+
+/**
+ * Whether the screen text plain shows the whole line text that the recorder typed, also when the CLI wraps it over rows and indents its
+ * rows. Enter is typed only then: an Enter that the CLI reads together with the line, as a pasted line, becomes a new line of the input and
+ * sends nothing.
+ */
+export function showsLine(plain, text) {
+  const squeeze = (value) => value.replace(/\s+/gu, "");
+  return squeeze(plain).includes(squeeze(text));
 }
