@@ -3,6 +3,8 @@
 // session file holds neither the size of the context window, the rate limits, the effort and the worktree, which only the status line
 // names, nor what a session waits for, which only the hooks name.
 
+import { claudeRateLimits } from "../rate-limits.js";
+
 const text = (value) => (typeof value === "string" && value !== "" ? value : null);
 const number = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
@@ -35,7 +37,7 @@ export function statusEvent(input) {
       linesAdded: number(cost.total_lines_added),
       linesRemoved: number(cost.total_lines_removed),
     },
-    rateLimits: input.rate_limits ?? null,
+    rateLimits: claudeRateLimits(input.rate_limits),
     workspace: input.workspace ? { cwd: text(input.workspace.current_dir), project: text(input.workspace.project_dir), added: Array.isArray(input.workspace.added_dirs) ? input.workspace.added_dirs : [] } : null,
     // A session in a worktree and a session of a pull request name them in the status line input; they are kept as given.
     worktree: input.worktree ?? null,

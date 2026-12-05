@@ -58,3 +58,25 @@ test("a notice of the screen becomes one warning of the session, which the scree
     window.close();
   }
 });
+
+import { screenEffort } from "../ui/sessions/screen-notices.js";
+
+test("claude: the effort row above the input names the effort, which no record of the session file holds", () => {
+  assert.equal(screenEffort("claude", screen("claude-warnings")), "high");
+  assert.equal(screenEffort("codex", screen("codex-warnings")), null, "codex names its effort in its rollout");
+  assert.equal(screenEffort("claude", ["● high · /effort"]), null, "a screen without an input row names none");
+});
+
+test("the effort of the screen is the effort of a session that no relay gives a status line", async () => {
+  const timeline = parseTimeline(readFileSync(new URL("./mock/timelines/claude-error.jsonl", import.meta.url), "utf8"));
+  const window = createMockWindow(timeline, { app: "claude-code" });
+  try {
+    await window.submit(await window.toPrompt());
+    const rows = screen("claude-warnings");
+    window.tracker.screenNoticed("tab", screenNotices("claude", rows), "2026-12-05T06:00:00.000Z", screenEffort("claude", rows));
+    assert.equal(window.meta().status.effort, "high");
+    assert.equal(window.read({ count: 1000 }).items.filter((item) => item.subtype === "warning").length, 1);
+  } finally {
+    window.close();
+  }
+});

@@ -199,9 +199,11 @@ const HANDLERS = {
     state.context = event.context;
   },
   // The status line input of the session, which only the relay gives (docs/spec/sessions.md#relay); each one replaces the last.
+  // The status of the session: a status line input of claude names every member, and the records of codex name the effort and the rate
+  // limits apart, so each status event changes the members that it names.
   status(state, event) {
     const { type, ...status } = event;
-    state.status = status;
+    state.status = { ...(state.status ?? {}), ...status };
   },
   // What the session waits for, from its hooks: a permission, a question, an elicitation or a notification; the wait ends at the next
   // prompt, at the end of the turn or of the session.

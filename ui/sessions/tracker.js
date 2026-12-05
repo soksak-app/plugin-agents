@@ -269,11 +269,20 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     }
   }
 
-  /** Takes the notices that the screen of the tab shows at time: [{key, text, data}] of screenNotices. */
-  function screenNoticed(tab, notices, time) {
+  /**
+   * Takes the notices that the screen of the tab shows at time, [{key, text, data}] of screenNotices, and the effort that it names, the
+   * effort of a session whose status line no relay gives (screenEffort).
+   */
+  function screenNoticed(tab, notices, time, effort = null) {
     const entry = tabs.get(tab);
     if (entry === undefined) return;
     let added = false;
+    const state = entry.state;
+    // The status line of a relay names the effort when it relays the session, so the screen names it only for a session without one.
+    if (effort !== null && state !== null && (state.status?.at ?? null) === null && state.status?.effort !== effort) {
+      apply(state, { type: "status", effort });
+      added = true;
+    }
     for (const notice of notices) {
       if (entry.screen.has(notice.key)) continue;
       entry.screen.set(notice.key, { text: notice.text, data: notice.data, time });

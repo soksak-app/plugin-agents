@@ -6,6 +6,7 @@
 // JavaScript calls the tools of Codex; the completed items of the commands, file changes and subagents that the code runs come between the
 // call and its output and fill its result.
 import { interruptEvents, messageEvents, sokMessage } from "../claude/records.js";
+import { codexRateLimits } from "../rate-limits.js";
 
 // The kind of each tool of Codex. A tool of a namespace is named <namespace>__<tool>, and a tool of an MCP server mcp__<server>__<tool>.
 const KINDS = {
@@ -111,6 +112,7 @@ export function createReader() {
   let place = { cwd: null, branch: null };
   let model = null;
   let mode = null;
+  let effort = null;
 
   function placeEvents(cwd, branch) {
     if (typeof cwd !== "string" || (cwd === place.cwd && branch === place.branch)) return [];
@@ -233,6 +235,11 @@ export function createReader() {
           model = payload.model;
           events.push({ type: "model", time, model });
         }
+        // The reasoning effort of the turn, which the footer of codex shows beside the model.
+        if (typeof payload.effort === "string" && payload.effort !== "" && payload.effort !== effort) {
+          effort = payload.effort;
+          events.push({ type: "status", effort });
+        }
         const next = payload.sandbox_policy?.type ?? (typeof payload.approval_policy === "string" ? payload.approval_policy : null);
         if (next !== null && next !== mode) {
           mode = next;
@@ -273,9 +280,14 @@ export function createReader() {
           case "turn_aborted":
             return interruptEvents(time, { reason: payload.reason ?? "interrupted", durationMs: payload.duration_ms ?? null });
           case "token_count": {
+            const events = [];
+            const limits = codexRateLimits(payload.rate_limits);
+            if (limits !== null) events.push({ type: "status", rateLimits: limits });
             const usage = payload.info?.last_token_usage;
-            if (typeof usage?.input_tokens !== "number") return [];
-            return [{ type: "context", time, context: { tokens: usage.input_tokens, window: payload.info.model_context_window ?? null } }];
+            if (typeof usage?.input_tokens === "number") {
+              events.push({ type: "context", time, context: { tokens: usage.input_tokens, window: payload.info.model_context_window ?? null } });
+            }
+            return events;
           }
           case "error":
             return [{ type: "system", subtype: "error", time, text: payload.message ?? null, data: { status: null } }];

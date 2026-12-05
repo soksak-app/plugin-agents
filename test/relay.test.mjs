@@ -192,7 +192,7 @@ test("the meta values of the recorded session hold the model, the effort, the co
     assert.equal(meta.status.contextWindow.size, STATUS.context_window.context_window_size);
     assert.equal(meta.status.contextWindow.usedPercentage, STATUS.context_window.used_percentage);
     assert.equal(meta.status.cost.usd, STATUS.cost.total_cost_usd);
-    assert.deepEqual(meta.status.rateLimits, STATUS.rate_limits);
+    assert.deepEqual(meta.status.rateLimits.windows.map((window) => window.name), Object.keys(STATUS.rate_limits));
     assert.equal(meta.status.version, STATUS.version);
   } finally {
     window.close();

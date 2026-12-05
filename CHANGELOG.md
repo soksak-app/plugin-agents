@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A142: The status of a session names the effort for both kinds, claude without the relay from its screen, and the rate limits in one shape, `{plan, windows: [{name, minutes, usedPercent, resetsAt}]}`; codex gave no status and claude gave the raw input of its status line before.
 - A141: A resume without tab whose open selects an earlier tab of the same resume, whose session ended, starts the resume in that tab again; it started nothing before.
 - A140: The notices that an agent CLI shows only on its screen, such as the startup warning of a model that the account refuses and the warning count of codex, are warnings of its session, read from the screen of its tab at each change of the state of its program.
 - A139: A request that Claude Code reports refused, such as one for a model that does not exist, gives the error as a system item and ends the turn; it was drawn as an answer of the agent before.

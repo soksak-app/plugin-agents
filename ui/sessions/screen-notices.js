@@ -45,3 +45,19 @@ export function screenNotices(kind, rows) {
   }
   return notices;
 }
+
+// The effort row of claude above the rule over its input, such as `● high · /effort`.
+const EFFORT = /^\s*\S\s+([a-z]+)\s+·\s+\/effort$/u;
+
+/**
+ * The effort that the screen of an agent CLI of kind names, or null: claude names its effort in the row above the rule over its input and
+ * in no record of its session file; codex names it in its rollout, so its screen is not read for it.
+ */
+export function screenEffort(kind, rows) {
+  if (kind !== "claude") return null;
+  const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
+  const at = trimmed.findLastIndex((row) => INPUT.claude.test(row));
+  if (at < 2 || !RULE.test(trimmed[at - 1])) return null;
+  const match = EFFORT.exec(trimmed[at - 2]);
+  return match === null ? null : match[1];
+}

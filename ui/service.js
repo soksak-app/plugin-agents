@@ -15,7 +15,7 @@ import { createSessionTracker } from "./sessions/tracker.js";
 import { createResumeActions } from "./sessions/resume-actions.js";
 import { createStatusValues } from "./sessions/status-values.js";
 import { createScreenReads } from "./sessions/screen-reads.js";
-import { screenNotices } from "./sessions/screen-notices.js";
+import { screenEffort, screenNotices } from "./sessions/screen-notices.js";
 import { answerSession, clearSession, interruptSession, readSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMeta, submitSession, tabScreenRows } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
@@ -306,7 +306,7 @@ await Promise.all([
 // The notices that an agent CLI shows only on its screen, read at each change of the state of its program (docs/spec/sessions.md#screen-notices).
 const screenReads = createScreenReads({
   read: async (tab) => (await tabScreenRows(callCore, grid, tab, await terminalWrites())).rows,
-  take: (tab, kind, rows) => tracker.screenNoticed(tab, screenNotices(kind, rows), new Date().toISOString()),
+  take: (tab, kind, rows) => tracker.screenNoticed(tab, screenNotices(kind, rows), new Date().toISOString(), screenEffort(kind, rows)),
   report: (error) => reportError(WHERE, `screen notices: ${error?.message ?? error}`),
 });
 const programsOf = (value) => new Map((value?.cards ?? []).flatMap((card) => (card.tabs ?? []).map((entry) => [entry.tab, entry])));
