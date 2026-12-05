@@ -54,6 +54,12 @@ test("the input line reads the prompt that the person recalled with Up, which cl
   assert.deepEqual(screenValues(screen("claude-input-history"), "claude", { width: 120 }).input, recalled);
 });
 
+test("the hint that claude draws in an empty input line while it holds a queued prompt reads as an empty line", () => {
+  // scenarios/claude-input-recall.json: the second prompt, typed while claude works, is queued.
+  assert.deepEqual(inputValue(screen("claude-input-queued"), "claude", { width: 120 }), { text: "" });
+  assert.deepEqual(screenValues(screen("claude-input-queued"), "claude", { width: 120 }).input, { text: "" });
+});
+
 test("draft pastes the text into an empty line with bracketed paste and reads it back", async () => {
   const terminal = recorded("claude-draft-empty", { [`claude-draft-empty ${paste("draft from the page")}`]: "claude-draft-one" });
   assert.deepEqual(await draftSession(terminal.call, grid("claude-code"), { tab: "t", text: "draft from the page", expect: { text: "" } }, null, terminal.options), { tab: "t", text: "draft from the page" });

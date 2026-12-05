@@ -1187,8 +1187,9 @@ async function respondTo({ call, target, terminal, kind, read, box, screen }, { 
   return { tab, action, done: true, screen: { title: box.title, question: box.question } };
 }
 
-// The placeholder that each CLI draws on an empty input line: claude a suggestion `Try "…"`, codex `Ask Codex to do anything`.
-const INPUT_PLACEHOLDER = { claude: /^Try ".*"$/u, codex: /^Ask Codex to do anything$/u };
+// The placeholder that each CLI draws on an empty input line: claude a suggestion `Try "…"`, or `Press up to edit queued messages` while it
+// holds a queued prompt, and codex `Ask Codex to do anything`.
+const INPUT_PLACEHOLDER = { claude: /^(?:Try ".*"|Press up to edit queued messages)$/u, codex: /^Ask Codex to do anything$/u };
 // Pasted text between the marks of bracketed paste, which claude and codex take as one paste that keeps its line breaks.
 const PASTE_START = "\u001b[200~";
 const PASTE_END = "\u001b[201~";
