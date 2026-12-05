@@ -39,15 +39,12 @@ const core = () => {
   return { calls, call: async (name, params) => { calls.push([name, params]); return name === "core.session.read" ? { rows: ROWS } : {}; } };
 };
 
-test("submitSession submits to a tab of the terminal plugin with terminal.submit on its surface, and to an owned session with core.session.submit", async () => {
+test("submitSession refuses a tab of another plugin and a terminal tab while no terminal plugin is set, before any key", async () => {
   const io = terminal();
   const { calls, call } = core();
-  await submitSession(call, grid, { tab: "shell", text: "hello" }, io);
-  await submitSession(call, grid, { tab: "own", text: "hi" }, io);
-  assert.deepEqual(io.runs, [["terminal.submit", { text: "hello" }, "shell"]]);
-  assert.deepEqual(calls, [["core.session.submit", { session: "o1", text: "hi" }]]);
   await assert.rejects(submitSession(call, grid, { tab: "web", text: "x" }, io), /tab web shows no owned session and is not a tab of the terminal plugin terminal/);
   await assert.rejects(submitSession(call, grid, { tab: "shell", text: "x" }), /tab shell shows no owned session, and no terminal plugin is set/);
+  assert.deepEqual([io.runs, calls], [[], []]);
 });
 
 test("sessionChoices reads the screen of a terminal tab from the rows that the terminal keeps below its history, without input to the program", async () => {

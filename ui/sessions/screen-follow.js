@@ -5,8 +5,9 @@
  * Creates the follow over the values of the window: grid() is the last core.grid, watchStatus(name, surface, fn) follows a status of a
  * surface and returns its stop with ready, and watchSession(session, fn) is runtime.session.watch of core, which tells each change of the
  * screen of an owned session, or null when the core of the window has none. Returns {follow(target, {change, end}), grid(value),
- * sessions(value)}: follow tells change() after each change of the screen of target and end(reason) when its tab closes, its program is no
- * longer the agent that it ran, or its session ends; grid and sessions take each new value of core.grid and core.sessions. follow is
+ * sessions(value)}: follow tells change() after each change of the screen of target, program(state) after each change of the program state
+ * of the tab (idle, working or blocked), and end(reason) when its tab closes, its program is no longer the agent that it ran, or its
+ * session ends; grid and sessions take each new value of core.grid and core.sessions. follow is
  * refused for an owned session while the core of the window has no runtime.session.watch, because then no event tells a change of its
  * screen, so a command that types keys into it is refused before its first key.
  */
@@ -18,17 +19,23 @@ export function createScreenFollow({ grid, watchStatus, watchSession }) {
     return undefined;
   };
   return {
-    follow(target, { change, end }) {
+    follow(target, { change, end, program = () => {} }) {
       const { tab } = target;
       if (target.session !== undefined && typeof watchSession !== "function") {
         throw new Error(`the core of this window tells no change of the screen of the owned session of tab ${tab} (runtime.session.watch); type into the tab`);
       }
       const app = entryOf(grid(), tab)?.program?.app ?? null;
+      let state = entryOf(grid(), tab)?.program?.state ?? null;
       const stops = [];
       const onGrid = (value) => {
         const entry = entryOf(value, tab);
         if (entry === undefined) end(`tab ${tab} closed`);
         else if ((entry.program?.app ?? null) !== app) end(`the agent of tab ${tab} ended`);
+        else if (target.session !== undefined && (entry.program?.state ?? null) !== state) {
+          // An owned session gives its program state in core.grid.
+          state = entry.program?.state ?? null;
+          program(state);
+        }
       };
       gridListeners.add(onGrid);
       stops.push(() => gridListeners.delete(onGrid));
@@ -39,7 +46,16 @@ export function createScreenFollow({ grid, watchStatus, watchSession }) {
         screen.ready?.catch(refused(`${plugin}.screen`));
         const session = watchStatus(`${plugin}.session`, target.surface, (value) => { if (value?.exited === true) end(`the session of tab ${tab} ended`); });
         session.ready?.catch(refused(`${plugin}.session`));
-        stops.push(screen, session);
+        // The program state of the surface comes from the reports of the program on the channel of the draws of its screen, so a change of
+        // the screen after a report is read with the state of that report.
+        const states = watchStatus(`${plugin}.program-state`, target.surface, (value) => {
+          const next = value?.state ?? null;
+          if (next === state) return;
+          state = next;
+          program(state);
+        });
+        states.ready?.catch(refused(`${plugin}.program-state`));
+        stops.push(screen, session, states);
       } else {
         const onSessions = (value) => { if (Array.isArray(value) && !value.some((entry) => entry?.session === target.session)) end(`the session of tab ${tab} ended`); };
         sessionsListeners.add(onSessions);

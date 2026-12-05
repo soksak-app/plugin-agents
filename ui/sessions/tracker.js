@@ -7,7 +7,7 @@
 // relayed input of the session with session relay (docs/spec/sessions.md#relay): the status line input and the hooks. A session whose
 // tab is hidden gives a notice when it starts to wait for the person and when its turn ends (docs/spec/sessions.md#notices).
 import { createReader as claudeReader } from "./claude/records.js";
-import { hookEvents as claudeHooks, hookTurn as claudeTurn, statusEvent as claudeStatus } from "./claude/relay.js";
+import { hookEvents as claudeHooks, hookPrompt as claudePrompt, hookTurn as claudeTurn, statusEvent as claudeStatus } from "./claude/relay.js";
 import { createReader as codexReader } from "./codex/records.js";
 import { apply, continuesTurn, emptyState, endInterrupted, reopenTurn, rowState, subtitleOf, titleFallbackOf, titleOf } from "./model.js";
 import { verbOf } from "./verbs.js";
@@ -16,7 +16,7 @@ import { verbOf } from "./verbs.js";
 // of the program session that locate the session of a process and watch the sessions of a root. relay names the readers of the relayed
 // input of a kind whose homes relay it, {status, hooks, turn}.
 export const ADAPTERS = {
-  "claude-code": { kind: "claude", reader: claudeReader, locate: "locate", watch: "watch", relay: { status: claudeStatus, hooks: claudeHooks, turn: claudeTurn } },
+  "claude-code": { kind: "claude", reader: claudeReader, locate: "locate", watch: "watch", relay: { status: claudeStatus, hooks: claudeHooks, turn: claudeTurn, prompt: claudePrompt } },
   codex: { kind: "codex", reader: codexReader, locate: "codex-locate", watch: "codex-watch" },
 };
 
@@ -89,6 +89,8 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
       for (const line of out) {
         const input = JSON.parse(line);
         for (const event of relay.hooks(input)) apply(entry.state, event);
+        const prompt = relay.prompt?.(input) ?? null;
+        if (prompt !== null) entry.relayPrompts.push(prompt);
         entry.relayTurn = relay.turn(input) ?? entry.relayTurn;
       }
       const status = JSON.stringify(tail.status);
@@ -149,6 +151,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
             entry.reader = ADAPTERS[entry.app].reader();
             entry.state = nextState(entry, found.session);
             entry.relayOffset = 0;
+            entry.relayPrompts = [];
             entry.relayStatus = null;
             entry.relayTurn = null;
             entry.interrupted = null;
@@ -187,7 +190,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
         const shown = tab.active === true;
         let entry = tabs.get(tab.tab);
         if (entry === undefined || entry.pid !== program.pid || entry.app !== program.app) {
-          entry = { tab: tab.tab, pid: program.pid, app: program.app, located: null, file: null, offset: 0, relayOffset: 0, relayStatus: null, relayTurn: null, interrupted: null, reader: null, state: null, program, unread: false, shown, busy: false, again: false, error: null, screen: new Map() };
+          entry = { tab: tab.tab, pid: program.pid, app: program.app, located: null, file: null, offset: 0, relayOffset: 0, relayPrompts: [], relayStatus: null, relayTurn: null, interrupted: null, reader: null, state: null, program, unread: false, shown, busy: false, again: false, error: null, screen: new Map() };
           tabs.set(tab.tab, entry);
           refresh(entry);
           continue;
@@ -312,6 +315,21 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     return tabs.get(tab)?.state ?? null;
   }
 
+  /**
+   * The prompts that the session of the tab gave so far, or null before its session is read: items, the texts of the prompts of its
+   * session file or rollout; queue, the texts that claude holds queued; relayed, the texts of the relayed UserPromptSubmit inputs. A read
+   * of the session again from its start gives the same lists, so a later prompt of a text is one more of that text.
+   */
+  function prompts(tab) {
+    const entry = tabs.get(tab);
+    if (entry?.state === null || entry?.state === undefined) return null;
+    return {
+      items: entry.state.items.filter((item) => item.kind === "user" && typeof item.text === "string").map((item) => item.text),
+      queue: entry.state.queue.filter((text) => typeof text === "string"),
+      relayed: [...entry.relayPrompts],
+    };
+  }
+
   // The watch of each root while the tracker follows a tab of its kind: a run of session watch that exits at a change after the earliest
   // start of the last reads, then a read of every followed tab. A watch whose kind no followed tab has any more is cancelled.
   const watches = new Map();
@@ -366,5 +384,5 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     while (running.size > 0) await Promise.all([...running]);
   }
 
-  return { sync, reread, seen, row, rows, stateOf, screenNoticed, settled, close };
+  return { sync, reread, seen, row, rows, stateOf, prompts, screenNoticed, settled, close };
 }

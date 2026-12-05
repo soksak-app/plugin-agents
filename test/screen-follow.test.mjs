@@ -43,14 +43,16 @@ function host({ sessionWatch = true } = {}) {
   };
 }
 
-test("a terminal tab is followed through its screen and session statuses, and ends when its session ends", () => {
+test("a terminal tab is followed through its screen, program state and session statuses, and ends when its session ends", () => {
   const window = host();
   const told = [];
-  const stop = window.follow.follow({ surface: "shell", tab: "shell" }, { change: () => told.push("change"), end: (reason) => told.push(reason) });
+  const stop = window.follow.follow({ surface: "shell", tab: "shell" }, { change: () => told.push("change"), end: (reason) => told.push(reason), program: (state) => told.push(`program ${state}`) });
+  window.status("terminal.program-state", "shell", { state: "idle", pid: 1, app: "claude-code" });
+  window.status("terminal.program-state", "shell", { state: "working", pid: 1, app: "claude-code" });
   window.status("terminal.screen", "shell", []);
   window.status("terminal.session", "shell", { exited: false });
   window.status("terminal.session", "shell", { exited: true });
-  assert.deepEqual(told, ["change", "the session of tab shell ended"]);
+  assert.deepEqual(told, ["program working", "change", "the session of tab shell ended"]);
   stop();
   assert.equal(window.listeners(), 0);
 });
@@ -67,12 +69,14 @@ test("a follow ends when its tab closes or its program is no longer the agent th
 test("an owned session is followed through runtime.session.watch of core and ends when core.sessions no longer lists it", () => {
   const window = host();
   const told = [];
-  const stop = window.follow.follow({ session: "o1", tab: "owned" }, { change: () => told.push("change"), end: (reason) => told.push(reason) });
+  const stop = window.follow.follow({ session: "o1", tab: "owned" }, { change: () => told.push("change"), end: (reason) => told.push(reason), program: (state) => told.push(`program ${state}`) });
+  const tabs = grid.cards[0].tabs;
+  window.setGrid({ ...grid, cards: [{ id: "c", tabs: [tabs[0], { ...tabs[1], program: { state: "working", app: "claude-code" } }] }] });
   window.screen("o1");
   window.screen("o2");
   window.follow.sessions([{ session: "o1" }]);
   window.follow.sessions([]);
-  assert.deepEqual(told, ["change", "the session of tab owned ended"]);
+  assert.deepEqual(told, ["program working", "change", "the session of tab owned ended"]);
   stop();
   assert.equal(window.listeners(), 0);
 });

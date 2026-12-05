@@ -94,3 +94,8 @@ export function hookTurn(input) {
   if (CLOSES.has(event)) return "closed";
   return null;
 }
+
+/** The prompt that the relayed hook input gives, the text that the person submitted with UserPromptSubmit, or null. */
+export function hookPrompt(input) {
+  return input?.hook_event_name === "UserPromptSubmit" && typeof input.prompt === "string" ? input.prompt : null;
+}

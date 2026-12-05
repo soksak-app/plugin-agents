@@ -227,6 +227,10 @@ function cleanLine(line, path) {
     return JSON.stringify(kept);
   }
   if (record?.isMeta === true) return JSON.stringify(scrub(record, "", false));
+  // A prompt that the person typed while the agent worked is queued with its text, a prompt of the scenario, which is kept as a prompt.
+  if (record.type === "queue-operation" && typeof record.content === "string") {
+    return JSON.stringify({ ...scrub({ ...record, content: null }, "", false), content: promptText(record.content) });
+  }
   if (!conversation(record)) return JSON.stringify(scrub(record, "", false));
   // The refusal of a request, which Claude Code writes as an assistant message with isApiErrorMessage, is a text of the program, not
   // words of the model, so it is kept with its error.

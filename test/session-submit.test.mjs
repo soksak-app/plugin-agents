@@ -1,0 +1,146 @@
+// Checks agents.session.submit and the input line that it types into (docs/spec/sessions.md#commands) on the screens and the timeline of a
+// recorded claude session (scenarios/claude-input-recall.json): the person recalls the last prompt with Up, erases it with Ctrl+U, types a
+// prompt, and types the next one while claude works, so claude queues it and draws its hint in the empty input line. submit types the line
+// into an input line that holds no other text and answers whether the agent took it, by the prompt that the session gives, or not, by the
+// screen and the program state after Enter.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { submitSession } from "../ui/sessions/commands.js";
+import { createMockWindow } from "./mock/window.mjs";
+import { parseTimeline } from "./mock/replay.mjs";
+
+const screen = (name) => JSON.parse(readFileSync(new URL(`./mock/screens/${name}.json`, import.meta.url), "utf8"));
+const TIMELINE = parseTimeline(readFileSync(new URL("./mock/timelines/claude-input-recall.jsonl", import.meta.url), "utf8"));
+const grid = (state = "idle") => ({ cards: [{ id: "c", tabs: [{ tab: "t", params: { session: "o1" }, program: { app: "claude-code", state } }] }], groups: [] });
+const paste = (text) => `\u001b[200~${text}\u001b[201~`;
+const ERASE = "\u0015";
+const POEM = "Write a 300-word poem about rain. Do not use any tools.";
+const RECALLED = "Reply with the single word one and nothing more.";
+
+// The terminal of the recording: a key that the recording answers moves the screen, and the window tells each change of the screen and of
+// the program state after the CLI drew it; the prompts are those that the tracker read of the session, which the test adds as the
+// recording gave them.
+function recorded(start, moves, state = "idle") {
+  let at = start;
+  let program = state;
+  const typed = [];
+  const handlers = new Set();
+  const told = () => queueMicrotask(() => { for (const each of [...handlers]) each.change(); });
+  const prompts = { items: [], queue: [], relayed: [] };
+  const promptListeners = new Set();
+  const call = async (name, params) => {
+    if (name === "core.session.read") return { rows: screen(at) };
+    if (name === "core.session.input") {
+      typed.push(params.text);
+      const next = moves[`${at} ${JSON.stringify(params.text)}`];
+      if (next !== undefined) {
+        at = next;
+        told();
+      }
+      return null;
+    }
+    throw new Error(`unexpected ${name}`);
+  };
+  const follow = (target, each) => {
+    handlers.add(each);
+    return () => handlers.delete(each);
+  };
+  return {
+    call,
+    typed,
+    options: {
+      follow,
+      prompts: { read: () => prompts, watch: (fn) => { promptListeners.add(fn); return () => promptListeners.delete(fn); } },
+    },
+    // The program state that the terminal reports, such as working after Enter and idle at the end of the turn.
+    program(next) {
+      program = next;
+      queueMicrotask(() => { for (const each of [...handlers]) each.program?.(next); });
+    },
+    // A prompt that the tracker read of the session: a relayed prompt, a prompt of the session file, or a queued prompt.
+    prompt(kind, text) {
+      prompts[kind].push(text);
+      queueMicrotask(() => { for (const fn of [...promptListeners]) fn(); });
+    },
+    screen: (name) => { at = name; told(); },
+    get state() {
+      return program;
+    },
+    get following() {
+      return handlers.size;
+    },
+  };
+}
+
+const turns = async (count = 20) => { for (let turn = 0; turn < count; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+test("submit erases a recalled prompt, types the line once the line is empty, and answers taken at the prompt that the session gives", async () => {
+  const terminal = recorded("claude-input-history", {
+    [`claude-input-history ${JSON.stringify(ERASE)}`]: "claude-submit-erased",
+    [`claude-submit-erased ${JSON.stringify(paste(POEM))}`]: "claude-submit-typed",
+  });
+  const submitted = submitSession(terminal.call, grid(), { tab: "t", text: POEM }, null, terminal.options);
+  await turns();
+  assert.deepEqual(terminal.typed, [ERASE, paste(POEM), "\r"], "the line is typed only after the recalled prompt is erased");
+  // claude reports working, draws the prompt in its conversation, and the relay gives the prompt.
+  terminal.program("working");
+  terminal.screen("claude-submit-entered");
+  await turns();
+  terminal.prompt("relayed", POEM);
+  assert.deepEqual(await submitted, { tab: "t", taken: true });
+  assert.equal(terminal.following, 0);
+});
+
+test("submit answers not taken when the first change after Enter shows claude idle with the line still in its input line", async () => {
+  const terminal = recorded("claude-submit-erased", { [`claude-submit-erased ${JSON.stringify(paste(POEM))}`]: "claude-submit-typed" });
+  const submitted = submitSession(terminal.call, grid(), { tab: "t", text: POEM }, null, terminal.options);
+  await turns();
+  assert.deepEqual(terminal.typed, [paste(POEM), "\r"]);
+  // The screen changes, such as its hint, while claude stays idle and the line stays in the input line.
+  terminal.screen("claude-submit-typed");
+  assert.deepEqual(await submitted, { tab: "t", taken: false, reason: `claude stays idle and the input line of tab t still holds ${JSON.stringify(POEM)}` });
+});
+
+test("submit answers not taken when the turn ends while the line is still in the input line, and taken at a queued prompt", async () => {
+  const working = recorded("claude-submit-erased", { [`claude-submit-erased ${JSON.stringify(paste(POEM))}`]: "claude-submit-typed" }, "working");
+  const passed = submitSession(working.call, grid("working"), { tab: "t", text: POEM }, null, working.options);
+  await turns();
+  // A change while claude works decides nothing; the end of the turn with the line still there does.
+  working.screen("claude-submit-entered");
+  await turns();
+  working.program("idle");
+  assert.deepEqual(await passed, { tab: "t", taken: false, reason: `claude stays idle and the input line of tab t still holds ${JSON.stringify(POEM)}` });
+  // While claude works, Enter queues the line: the input line shows the hint of the queue, and the session file gives the queued prompt.
+  const queued = recorded("claude-submit-erased", {
+    [`claude-submit-erased ${JSON.stringify(paste(POEM))}`]: "claude-submit-typed",
+    [`claude-submit-typed ${JSON.stringify("\r")}`]: "claude-input-queued",
+  }, "working");
+  const taken = submitSession(queued.call, grid("working"), { tab: "t", text: POEM }, null, queued.options);
+  await turns();
+  assert.deepEqual(queued.typed, [paste(POEM), "\r"]);
+  queued.prompt("queue", POEM);
+  assert.deepEqual(await taken, { tab: "t", taken: true });
+});
+
+test("the tracker reads the prompts of the recorded session: each relayed prompt, the prompts of its file and the queued prompt", async () => {
+  const window = createMockWindow(TIMELINE, { app: "claude-code" });
+  try {
+    // The prompts after each entry of the timeline from the last line of the person to the end of its turn.
+    const seen = [];
+    let text;
+    while ((text = await window.toPrompt()) !== "Then name the poem.") await window.submit(text);
+    await window.submitUntil(text, (entry) => {
+      const prompts = window.tracker.prompts("tab");
+      if (prompts !== null) seen.push(prompts);
+      return entry.op === "idled";
+    });
+    const last = seen.at(-1);
+    assert.deepEqual(last.relayed, [RECALLED, POEM, "Then name the poem."]);
+    assert.deepEqual(last.items.filter((item) => [RECALLED, POEM, "Then name the poem."].includes(item)), [RECALLED, POEM, "Then name the poem."]);
+    assert.deepEqual(last.queue, []);
+    assert.ok(seen.some((prompts) => prompts.queue.includes("Then name the poem.")), "the queued prompt is read while claude holds it");
+  } finally {
+    window.close();
+  }
+});

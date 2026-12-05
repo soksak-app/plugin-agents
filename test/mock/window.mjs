@@ -1,13 +1,14 @@
 // The mock window of an agent tab (docs/spec/sessions.md#mock): a replay of a recorded timeline plays the CLI and its terminal, the
 // session program reads the mock home as the host runs it, and the tracker and the session commands of the plugin follow the tab as they
 // do in a window. The conversation goes back and forth: the window replays the CLI up to the next line that the person types, the test
-// types that line with agents.session.submit, and the window replays the answer of the CLI to it.
+// types that line into the session as the person does, and the window replays the answer of the CLI to it. agents.session.submit, which
+// reads the screen of the tab, is checked on the screens of the recordings (test/session-submit.test.mjs).
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createReplay } from "./replay.mjs";
 import { createSessionTracker } from "../../ui/sessions/tracker.js";
-import { answerSession, readSession, sessionMeta, submitSession } from "../../ui/sessions/commands.js";
+import { answerSession, readSession, sessionMeta } from "../../ui/sessions/commands.js";
 
 const SESSION = fileURLToPath(new URL("../../bin/session.mjs", import.meta.url));
 const runFile = promisify(execFile);
@@ -113,14 +114,13 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
     return entry;
   }
 
-  // The answer of the core commands that the session commands send: a submit must type the line that the recording typed next.
-  const call = async (name, params) => {
-    if (name === "core.session.submit") {
-      if (params.session !== "owned") throw new Error(`submit to ${params.session}, not to the session of the tab`);
-      if (params.text !== expected) throw new Error(`the person types ${JSON.stringify(expected)}, not ${JSON.stringify(params.text)}`);
-      expected = null;
-      return {};
-    }
+  // The line that the person types must be the line that the recording typed next.
+  const type = (text) => {
+    if (text !== expected) throw new Error(`the person types ${JSON.stringify(expected)}, not ${JSON.stringify(text)}`);
+    expected = null;
+  };
+  // The answer of the core commands that the session commands send.
+  const call = async (name) => {
     if (name === "core.session.input") return {};
     throw new Error(`the mock window serves no ${name}`);
   };
@@ -154,9 +154,9 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
         }
       }
     },
-    /** Types the line with agents.session.submit, then replays the CLI until it has taken the line and the next step of the person. */
+    /** Types the line, then replays the CLI until it has taken the line and the next step of the person. */
     async submit(text) {
-      await submitSession(call, grid(), { tab: "tab", text });
+      type(text);
       for (;;) {
         const entry = await step();
         if (entry === null || entry.op === "idled" || (entry.op === "step" && entry.step.type !== "text" && entry.step.type !== "idle")) return entry;
@@ -164,7 +164,7 @@ export function createMockWindow(timeline, { app, shown = true } = {}) {
     },
     /** Types the line, then replays the CLI up to and including the first entry that test accepts. */
     async submitUntil(text, test) {
-      await submitSession(call, grid(), { tab: "tab", text });
+      type(text);
       for (;;) {
         const entry = await step();
         if (entry === null || test(entry)) return entry;

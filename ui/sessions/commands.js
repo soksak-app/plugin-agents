@@ -97,14 +97,68 @@ export function writeTarget(grid, tab, terminal) {
   throw new Error(`tab ${tab} is not in the window`);
 }
 
-/** Submits a line to the session of the tab. */
-export async function submitSession(call, grid, { tab, text }, terminal = null) {
+/**
+ * Submits a line to the session of the tab and answers whether the agent took it (docs/spec/sessions.md#commands). It reads the screen as
+ * draft does and refuses a screen that shows a question or no input line; it clears an input line that holds other text, such as a prompt
+ * that the person recalled with Up, as clear does, pastes the line with bracketed paste and waits until the input line draws it, and then
+ * types Enter. It answers {tab, taken: true} when the session gives the line as a prompt after Enter: the relayed prompt of claude, a prompt
+ * of the session file or the rollout, or a prompt that claude queued while it works; and for a command line, which starts with /, when the
+ * input line no longer holds it. It answers {tab, taken: false, reason} when a change after Enter shows the program idle while the input
+ * line still holds the line: the first change after Enter of an idle program, or the end of the turn of a working one. A change that shows
+ * a question in place of the input line decides nothing. It waits on events only: the changes of the screen and of the program state of
+ * the tab, and the prompts that the tracker reads (prompts: {read(tab), watch(fn)}); the end of the tab or its agent ends the wait. follow
+ * is the follow of the screens of the window (followScreen).
+ */
+export async function submitSession(call, grid, { tab, text }, terminal = null, { follow, prompts } = {}) {
   if (typeof text !== "string" || text === "") throw new Error("text must be a non-empty text");
   if (LINE_BREAK.test(text)) throw new Error("text must not contain CR or LF");
   const target = writeTarget(grid, tab, terminal);
-  if (target.session !== undefined) await call("core.session.submit", { session: target.session, text });
-  else await terminal.command(`${terminal.plugin}.submit`, { text }, target.surface);
-  return null;
+  const kind = tabKind(grid, tab);
+  if (prompts === undefined || prompts === null) throw new Error(`the window reads no prompts of the session of tab ${tab}, so it cannot tell whether the agent took the line`);
+  const line = (rows, width) => {
+    if (waitScreen(rows, kind, { width }) !== null) throw new Error(`tab ${tab} shows a question; answer it before the line`);
+    const value = inputValue(rows, kind, { width });
+    if (value === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
+    return value.text;
+  };
+  const before = await screenRows(call, target, terminal);
+  if (line(before.rows, before.width) !== "") await clearSession(call, grid, { tab }, terminal, { follow });
+  // The prompts that the session gave so far: a later one of the same text is the line.
+  const same = (value) => typeof value === "string" && sameDraft(value, text);
+  const counts = () => {
+    const given = prompts.read(tab);
+    return given === null ? [0, 0] : [given.items.filter(same).length + given.queue.filter(same).length, given.relayed.filter(same).length];
+  };
+  const [said, relayed] = counts();
+  const taken = () => {
+    const [nowSaid, nowRelayed] = counts();
+    return nowSaid > said || nowRelayed > relayed;
+  };
+  const screen = followScreen(call, target, terminal, follow, { program: programOf(grid, tab)?.state ?? null });
+  const stopPrompts = prompts.watch(() => screen.changed());
+  try {
+    await typeInto(call, target, terminal, `${PASTE_START}${text}${PASTE_END}`);
+    // Enter follows the draw of the line, so the CLI takes it on the line that it drew; claude may draw a long paste as a mark.
+    await screen.until(({ rows, width }) => {
+      const now = line(rows, width);
+      return sameDraft(now, text) || PASTED.test(now) ? true : undefined;
+    });
+    await typeInto(call, target, terminal, "\r");
+    const command = text.trimStart().startsWith("/");
+    return await screen.until(({ rows, width }, program) => {
+      if (taken()) return { tab, taken: true };
+      if (waitScreen(rows, kind, { width }) !== null) return undefined;
+      const value = inputValue(rows, kind, { width });
+      if (value === null) return undefined;
+      const holds = sameDraft(value.text, text) || PASTED.test(value.text);
+      if (command && !holds) return { tab, taken: true };
+      if (holds && program === "idle") return { tab, taken: false, reason: `${kind} stays idle and the input line of tab ${tab} still holds ${JSON.stringify(text)}` };
+      return undefined;
+    }, { changed: true });
+  } finally {
+    stopPrompts?.();
+    screen.stop();
+  }
 }
 
 /** Types the text into the session of the tab, as keys of the person: core.session.input, or the input command of the terminal plugin. */
@@ -218,33 +272,50 @@ export async function tabScreenRows(call, grid, tab, terminal = null) {
  * during a read is read after it, so the last read follows the last change. After end, until reads the screen once more and refuses with
  * the reason when test still waits.
  */
-export function followScreen(call, target, terminal, follow) {
+export function followScreen(call, target, terminal, follow, { program = null } = {}) {
   if (typeof follow !== "function") throw new Error("the window gives no changes of the screen to follow");
   let changes = 0;
   let ended = null;
   let wake = null;
+  let state = program;
+  const changed = () => {
+    changes += 1;
+    wake?.();
+  };
   const stop = follow(target, {
-    change: () => {
-      changes += 1;
-      wake?.();
-    },
+    change: changed,
     end: (reason) => {
       ended ??= reason;
       wake?.();
     },
+    // The program state of the tab, which the terminal reports from the program on the same channel as the draws of its screen.
+    program: (next) => {
+      state = next;
+      changed();
+    },
   });
   return {
-    async until(test) {
+    // With {changed: true} the first read waits for a change after the call, such as the first change after a key.
+    async until(test, { changed: first = false } = {}) {
+      let waitFirst = first;
       for (;;) {
+        if (waitFirst) {
+          const seen = changes;
+          while (changes === seen && ended === null) await new Promise((resolve) => { wake = resolve; });
+          wake = null;
+          waitFirst = false;
+        }
         const seen = changes;
         const last = ended;
-        const value = test(await screenRows(call, target, terminal));
+        const value = test(await screenRows(call, target, terminal), state);
         if (value !== undefined && value !== false) return value;
         if (last !== null) throw new Error(last);
         if (changes === seen && ended === null) await new Promise((resolve) => { wake = resolve; });
         wake = null;
       }
     },
+    // Another event that a wait reads the screen again at, such as a prompt that the session gave.
+    changed,
     stop: () => stop?.(),
   };
 }

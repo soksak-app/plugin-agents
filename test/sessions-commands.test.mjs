@@ -33,13 +33,13 @@ test("sessionMeta gives the panel values and shows only the queued prompts of th
   assert.equal(meta.session, "s1");
 });
 
-test("submitSession submits to the owned session of the tab and refuses a tab without one", async () => {
+test("submitSession refuses a text with CR or LF, a tab without a session it writes to, and a tab that runs no agent CLI", async () => {
   const calls = [];
   const call = async (name, params) => { calls.push([name, params]); return {}; };
-  await submitSession(call, grid, { tab: "t", text: "hello" });
-  assert.deepEqual(calls, [["core.session.submit", { session: "o1", text: "hello" }]]);
   await assert.rejects(submitSession(call, grid, { tab: "plain", text: "x" }), /tab plain shows no owned session/);
   await assert.rejects(submitSession(call, grid, { tab: "t", text: "a\nb" }), /must not contain CR or LF/);
+  await assert.rejects(submitSession(call, grid, { tab: "t", text: "hello" }), /tab t runs no agent CLI of a known kind/);
+  assert.deepEqual(calls, []);
   assert.throws(() => shownSession(grid, "gone"), /tab gone is not in the window/);
 });
 

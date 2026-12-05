@@ -124,6 +124,8 @@ const inputLines = createInputLines({
 });
 // The one tracker of the window: it follows the session of each agent tab of core.grid (docs/spec/sessions.md#tracker).
 const listListeners = new Set();
+// The listeners of the changes of the sessions that the tracker reads, which agents.session.submit waits on for the prompt of its line.
+const promptListeners = new Set();
 const notices = createSessionNotices(callCore, (error) => reportError(WHERE, `notice: ${error?.message ?? error}`));
 const tracker = createSessionTracker({
   run: runSession,
@@ -135,8 +137,17 @@ const tracker = createSessionTracker({
   changed: () => {
     publishList();
     resumeActions.remember(tracker.rows());
+    for (const listener of [...promptListeners]) listener();
   },
 });
+// The prompts that agents.session.submit reads after its Enter (docs/spec/sessions.md#commands).
+const sessionPrompts = {
+  read: (tab) => tracker.prompts(tab),
+  watch: (listener) => {
+    promptListeners.add(listener);
+    return () => promptListeners.delete(listener);
+  },
+};
 // The value of agents.session.list, with the input line of each tab that the service follows on its screen.
 const publishList = () => {
   const value = listStatus(tracker.rows(), inputLines);
@@ -314,7 +325,7 @@ const commands = {
   "agents.session.seen": seenSession,
   "agents.session.read": async (params) => readSession(tracker, params),
   "agents.session.meta": async (params) => sessionMetaOnScreen(callCore, grid, tracker, params, await terminalWrites()),
-  "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites(), { follow: followScreens, prompts: sessionPrompts }),
   "agents.session.choices": async (params) => sessionChoices(callCore, grid, params, await terminalWrites()),
   "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
   "agents.session.respond": async (params) => respondSession(callCore, grid, params, await terminalWrites(), { follow: followScreens }),
