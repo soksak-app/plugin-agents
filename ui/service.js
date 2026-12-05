@@ -12,6 +12,7 @@ import { showSession } from "./sessions.js";
 import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { sessionStatus as listStatus } from "./sessions/rows.js";
 import { createSessionTracker } from "./sessions/tracker.js";
+import { createResumeActions } from "./sessions/resume-actions.js";
 import { answerSession, clearSession, interruptSession, readSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
@@ -105,7 +106,24 @@ const tracker = createSessionTracker({
   changed: () => {
     const value = listStatus(tracker.rows());
     for (const listener of listListeners) listener(value);
+    resumeActions.remember(tracker.rows());
   },
+});
+
+// The resume action of each ended agent tab (docs/spec/sessions.md#resume-action): the last session of each tab is kept in the project
+// data tab-sessions, which a window without a project does not have, so there the service keeps it in memory.
+const TAB_SESSIONS = "tab-sessions";
+const resumeActions = createResumeActions({
+  read: async () => (root === null ? null : (await bridge.runtime.data.get(TAB_SESSIONS)) ?? {}),
+  write: (change) => bridge.runtime.data.change(TAB_SESSIONS, change),
+  command: (name, params, surface) => bridge.runtime.command(name, params, { surface }),
+  watch: (name, surface, fn) => {
+    const stop = bridge.runtime.status.watch(name, fn, { surface });
+    stop.ready?.catch((error) => reportError(WHERE, `resume action: ${name} of ${surface}: ${error?.message ?? error}`));
+    return stop;
+  },
+  resume: (tab, record) => commands["agents.session.resume"]({ ...record, tab }),
+  report: (error) => reportError(WHERE, `resume action: ${error?.message ?? error}`),
 });
 
 // The command agents.session.history {kind, limit, before}: the past sessions of the homes of the kind without the followed sessions.
@@ -295,9 +313,11 @@ await Promise.all([
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
 ]);
 
+await resumeActions.start().catch((error) => reportError(WHERE, `resume action: ${error?.message ?? error}`));
 bridge.runtime.status.watch("core.grid", (value) => {
   grid = value;
   if (value === null) return;
+  resumeActions.sync(value, sessions);
   try {
     tracker.sync(value);
   } catch (error) {
@@ -312,6 +332,7 @@ bridge.runtime.status.watch("core.sessions", (value) => {
   }
   sessions = value;
   publishStarted();
+  if (grid !== null) resumeActions.sync(grid, sessions);
 });
 bridge.runtime.status.watch("core.window.workbench", (value) => { workbench = value; });
 // The terminal plugins of core: the entries of the category terminal (core docs/spec/plugins.md#plugin-categories); null while core gives none.

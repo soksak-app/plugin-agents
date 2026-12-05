@@ -66,6 +66,12 @@
     }
   },
   "data": {
+    "tab-sessions": {
+      "schema": {
+        "type": "object"
+      },
+      "default": {}
+    },
     "groups": { "schema": { "type": "object" }, "default": {}, "format": 2 },
     "definitions": { "schema": { "type": "object" }, "default": {} },
     "accounts": { "schema": { "type": "array" }, "default": [], "scope": "plugin" },

@@ -131,6 +131,10 @@ status `agents.session.list`는 따라가는 탭마다 서비스가 처음 본 �
 
 쓰기는 탭의 터미널 세션을 거친다. 정의나 방이 연 것처럼 소유 세션을 보이는 탭에서 `submit`, `choices`, `answer`, `interrupt`, `clear`는 `core.session.submit`, `core.session.read`, `core.session.input`을 쓴다. 사람이 셸에서 띄운 claude처럼 설정 `terminalPlugin`이 부르는 터미널 plugin의 다른 탭에서는, view가 카테고리 설정의 plugin 명령을 돌리듯 그 plugin의 선언된 명령을 탭의 surface, 곧 `core.grid`의 탭 식별자에서 돌린다. 한 줄은 `<plugin>.submit {text}`, 키는 `<plugin>.input {bytes}`, 화면은 `<plugin>.screen.rows {screen, from, count}`이고, 그 `text`는 행마다 `core.session.read`의 행처럼 글자가 없는 셀을 공백으로 주고, 넓은 글자 뒤의 너비 0 셀은 더하지 않으며, 끝의 공백은 두지 않는다. 화면은 터미널이 지금 보이는 화면에 대해 간직한 행이고, surface의 상태 `<plugin>.session`에서 읽는다. `alternate.active`이면 `alternate`, 아니면 `primary`이고, 그 화면의 `dropped + history`부터 `rows`개를 읽으므로 프로그램에 입력을 보내지 않고 사람이 viewport를 어디로 스크롤했는지와 무관하다. 다른 plugin의 탭은 `tab <tab> shows no owned session and is not a tab of the terminal plugin <plugin>; write in the tab`으로, 설정이 plugin을 부르지 않을 때 소유 세션이 없는 탭은 `tab <tab> shows no owned session, and no terminal plugin is set to write to it; write in the tab`으로 거부한다.
 
+## 재개 액션
+
+서비스는 자기가 따라간 에이전트 탭마다 마지막 세션, 곧 행의 `{kind, session, cwd, home}`을 기억하고 탭별로 프로젝트 데이터 `tab-sessions`에 두므로, 서비스를 다시 불러오거나 애플리케이션을 다시 시작한 뒤의 새 서비스가 자기가 시작하기 전에 에이전트가 끝난 탭의 세션을 찾는다. 프로젝트가 없는 창은 메모리에만 둔다. 레이아웃이 더 이상 탭을 담지 않으면 그 탭의 기록은 지운다. 서비스는 기록이 있는 탭마다 그 surface에서 `<plugin>.session`과 `<plugin>.actions`를 따른다(`<plugin>`은 탭의 plugin). 탭의 세션이 끝나면, 곧 `<plugin>.session`의 `exited`가 true이거나 소유 세션의 탭이면 `core.sessions`의 값이 그것을 더 이상 나열하지 않으면, 서비스는 `<plugin>.action.set`으로 label `재개`, owner `agents`의 액션 `agents.resume`을 둔다. 그 누름, 곧 서비스가 마지막으로 다룬 것보다 `seq`가 큰 `<plugin>.actions`의 누름은 `agents.session.resume {kind, session, cwd, home, tab}`으로 탭에서 기록의 세션을 재개한다([명령](#명령)). 서비스가 탭을 따르기 전에 온 첫 값의 누름은 다루지 않는다. 탭이 다시 돌면 서비스는 `<plugin>.action.clear`로 액션을 지운다. 실패는 서비스의 오류로 알린다.
+
 ## Mock
 
 세션 테스트는 손으로 만든 답이 아니라 기록된 세션의 재생으로 돈다(`test/mock/`).
