@@ -1,6 +1,7 @@
 # Features
 
 Items use the states `[ ]` waiting, `[~]` active, `[o]` complete, `[!]` held and `[-]` closed.
+- [ ] A132 — P1, follows A122: A codex turn that ends with an error gives that error as a system item. Input: a codex rollout whose `task_complete` holds `error {message}` and no `last_agent_message`, as codex writes for a model that the account does not serve. Behavior: the reader ends the turn with `turn.end` and drops the error, so a page draws a completed turn without its message. Expected: the turn gives `system {subtype: "error", text: <message>}` before `turn.end`, tested on a recorded and cleaned codex timeline.
 - [~] A131 — P0, follows A130: Release A130 as 0.0.21.
   - [o] A131-1 — Declare the version 0.0.21, so the release run publishes A130.
   - [ ] A131-2 — Push the candidate, confirm that the release run concludes success, and list the version in the registry.
