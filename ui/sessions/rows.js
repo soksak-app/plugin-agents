@@ -25,8 +25,11 @@ export function rowDetail(node) {
   return node.program?.state ?? null;
 }
 
-/** The value of the status agents.session.list: the rows of the followed sessions. */
-export function sessionStatus(rows) {
+/**
+ * The value of the status agents.session.list: the rows of the followed sessions, each with input, the input line that inputs gives for its
+ * tab ({text} or null), null without inputs.
+ */
+export function sessionStatus(rows, inputs = null) {
   return rows.filter((row) => row !== null).map((row) => ({
     tab: row.tab,
     kind: row.kind,
@@ -40,5 +43,6 @@ export function sessionStatus(rows) {
     unread: row.unread,
     last: row.last,
     error: row.error,
+    input: inputs?.get(row.tab) ?? null,
   }));
 }

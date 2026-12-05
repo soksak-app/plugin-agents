@@ -104,7 +104,8 @@ test("clearSession refuses a tab of another plugin, a tab without an agent CLI o
   await assert.rejects(clearSession(call, grid, { tab: "zsh" }, null, now), /runs no agent CLI of a known kind/u);
   await assert.rejects(clearSession(replay("claude-question").call, grid, { tab: "claude" }, null, now), /shows a list, not its input line/u);
   await assert.rejects(clearSession(replay("codex-input-typed").call, grid, { tab: "claude" }, null, now), /shows no input line of claude/u);
-  // A CLI that keeps changing the line without emptying it is refused after one erase key more than the rows of the line.
-  const changing = replay("claude-input-restored", "claude-input-row-erased", "claude-input-restored", "claude-input-row-erased", "claude-input-restored");
+  // A CLI that keeps changing the line without emptying it is refused after one erase key more than three for each row of the line: the
+  // text of a row, the row itself, and Backspace for a row that codex keeps.
+  const changing = replay(...Array.from({ length: 8 }, (_, index) => (index % 2 === 0 ? "claude-input-restored" : "claude-input-row-erased")));
   await assert.rejects(clearSession(changing.call, grid, { tab: "claude" }, null, now), /still reads/u);
 });

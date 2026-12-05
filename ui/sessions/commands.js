@@ -295,9 +295,15 @@ export function inputLine(rows, kind) {
 // The key that erases the input line of claude and codex, as the person presses Ctrl+U: claude erases one row of the line with each press,
 // codex the whole line. Escape is not used, because on an empty line it can open another screen of the CLI.
 const ERASE = "\u0015";
+// The key that empties the composer of codex while it holds text.
+const COMPOSER_CLEAR = "\u0003";
+// The key that removes an empty row of the input line of codex, which Ctrl+U leaves, joining it to the row above.
+const BACKSPACE = "\u007f";
 // How often and how long clear reads the screen again after a key, until the line changes.
-const ERASE_READS = 20;
+const ERASE_READS = 60;
 const ERASE_PAUSE = 50;
+// The pause before each further erase key, so the CLI takes the key after it drew the row that the key before erased.
+const ERASE_SETTLE = 300;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -313,7 +319,8 @@ export async function clearSession(call, grid, { tab }, terminal = null, { pause
   const kind = tabKind(grid, tab);
   const read = async () => {
     const { rows, width } = await screenRows(call, target, terminal);
-    if (screenChoices(rows, { width }).length > 0) throw new Error(`the session of tab ${tab} shows a list, not its input line`);
+    // A question box is a list with its row of keys; the rows of an input line of several lines, indented under its prompt mark, are not.
+    if (waitScreen(rows, kind, { width }) !== null) throw new Error(`the session of tab ${tab} shows a list, not its input line`);
     const line = inputLine(rows, kind);
     if (line === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
     return line;
@@ -322,14 +329,35 @@ export async function clearSession(call, grid, { tab }, terminal = null, { pause
   if (start.text === "") return { cleared: false, text: "" };
   let line = start;
   let unchanged = false;
-  for (let erase = 0; erase <= start.rows && line.text !== "" && !unchanged; erase += 1) {
-    const before = line.text;
-    await typeInto(call, target, terminal, ERASE);
-    for (let reads = 0; reads < ERASE_READS && line.text === before; reads += 1) {
+  // Ctrl+U erases the text of a row, and claude on a row that it left empty the row itself; a row that it keeps, Backspace removes for
+  // claude, and codex empties its composer with Ctrl+C. A line of one row that Ctrl+U leaves as it is, or a line that neither key
+  // changes, found the placeholder of an empty line. A line of several rows takes up to three keys a row.
+  const shape = (value) => `${value.rows}\u0000${value.text}`;
+  const press = async (key) => {
+    const before = shape(line);
+    await typeInto(call, target, terminal, key);
+    for (let reads = 0; reads < ERASE_READS && shape(line) === before; reads += 1) {
       await pause(ERASE_PAUSE);
       line = await read();
     }
-    unchanged = line.text === before;
+    return shape(line) !== before;
+  };
+  for (let erase = 0; erase <= 3 * start.rows && line.text !== "" && !unchanged; erase += 1) {
+    if (erase > 0) await pause(ERASE_SETTLE);
+    if (await press(ERASE)) continue;
+    if (line.rows < 2) {
+      unchanged = true;
+      break;
+    }
+    await pause(ERASE_SETTLE);
+    // codex keeps the row that Ctrl+U emptied; it empties its whole composer with Ctrl+C while it holds text, which while codex works
+    // would stop its turn instead, so a working codex is refused.
+    if (kind === "codex") {
+      if (programOf(grid, tab)?.state === "working") throw new Error(`the input line of tab ${tab} still reads ${JSON.stringify(line.text)}; codex works, and Ctrl+C would stop its turn`);
+      unchanged = !(await press(COMPOSER_CLEAR));
+      continue;
+    }
+    unchanged = !(await press(BACKSPACE));
   }
   if (line.text !== "" && !unchanged) throw new Error(`the input line of tab ${tab} still reads ${JSON.stringify(line.text)} after the erase keys`);
   if (unchanged && line.text === start.text) return { cleared: false, text: "" };
@@ -824,9 +852,10 @@ export async function sessionMetaOnScreen(call, grid, tracker, { tab }, terminal
   try {
     screen = await screenRows(call, writeTarget(grid, tab, terminal), terminal);
   } catch {
-    return { ...meta, wait: waitOf(meta.wait, null) };
+    return { ...meta, wait: waitOf(meta.wait, null), input: null };
   }
-  return { ...meta, wait: waitOf(meta.wait, waitScreen(screen.rows, meta.kind, { width: screen.width })) };
+  const options = { width: screen.width };
+  return { ...meta, wait: waitOf(meta.wait, waitScreen(screen.rows, meta.kind, options)), input: inputValue(screen.rows, meta.kind, options) };
 }
 
 // How often and how long respond reads the screen again after its keys, until the screen that they draw is drawn.
@@ -1115,4 +1144,58 @@ export async function respondSession(call, grid, { tab, action, index, text, key
   }
   if (!(await until((now) => !same(now)))) throw new Error(`the question of tab ${tab} is still shown after ${action}`);
   return { tab, action, done: true, screen: { title: box.title, question: box.question } };
+}
+
+// The placeholder that each CLI draws on an empty input line: claude a suggestion `Try "…"`, codex `Ask Codex to do anything`.
+const INPUT_PLACEHOLDER = { claude: /^Try ".*"$/u, codex: /^Ask Codex to do anything$/u };
+// Pasted text between the marks of bracketed paste, which claude and codex take as one paste that keeps its line breaks.
+const PASTE_START = "\u001b[200~";
+const PASTE_END = "\u001b[201~";
+const sameDraft = (a, b) => a.replace(/\s+/gu, " ").trim() === b.replace(/\s+/gu, " ").trim();
+
+/**
+ * The text of the input line of the agent CLI of kind on the screen rows (docs/spec/sessions.md#commands): {text}, or null while the
+ * screen shows a question box or no input line of the kind. The rows of the line are joined with a space, as inputLine joins them, so a
+ * line break of the draft reads as a space; the placeholder of an empty line reads as "".
+ */
+export function inputValue(rows, kind, { width } = {}) {
+  if (waitScreen(rows, kind, { width }) !== null) return null;
+  const line = inputLine(rows, kind);
+  if (line === null) return null;
+  return { text: INPUT_PLACEHOLDER[kind]?.test(line.text) ? "" : line.text };
+}
+
+/**
+ * Replaces the text of the input line of the agent CLI of the tab with text without submitting it, so a page and the terminal share one
+ * draft: it refuses a screen that shows a question or no input line, and, with expect {text}, a line that no longer reads expect.text; then
+ * it clears the line as clear does, pastes text between the marks of bracketed paste, which keeps its line breaks, and reads the screen
+ * until the line reads text, its line breaks and runs of spaces read as one space, else refuses. Returns {tab, text}, the text that the
+ * line reads.
+ */
+export async function draftSession(call, grid, { tab, text, expect }, terminal = null, { pause = sleep } = {}) {
+  if (typeof text !== "string") throw new Error("text must be a text");
+  const target = writeTarget(grid, tab, terminal);
+  const kind = tabKind(grid, tab);
+  const read = async () => {
+    const { rows, width } = await screenRows(call, target, terminal);
+    if (waitScreen(rows, kind, { width }) !== null) throw new Error(`tab ${tab} shows a question; answer it before the draft`);
+    const value = inputValue(rows, kind, { width });
+    if (value === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
+    return value;
+  };
+  const before = await read();
+  if (expect !== undefined && expect !== null && !sameDraft(before.text, expect.text ?? "")) {
+    throw new Error(`the input line of tab ${tab} changed: it reads ${JSON.stringify(before.text)}`);
+  }
+  const wanted = text.replace(/\r\n?/gu, "\n");
+  if (before.text === wanted) return { tab, text: before.text };
+  if (before.text !== "") await clearSession(call, grid, { tab }, terminal, { pause });
+  if (wanted !== "") await typeInto(call, target, terminal, `${PASTE_START}${wanted}${PASTE_END}`);
+  let now = before;
+  for (let reads = 0; reads < RESPOND_READS; reads += 1) {
+    now = await read();
+    if (sameDraft(now.text, wanted)) return { tab, text: now.text };
+    await pause(RESPOND_PAUSE);
+  }
+  throw new Error(`the input line of tab ${tab} reads ${JSON.stringify(now.text)}, not the draft`);
 }

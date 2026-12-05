@@ -11,12 +11,13 @@ import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { showSession } from "./sessions.js";
 import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { sessionStatus as listStatus } from "./sessions/rows.js";
+import { createInputLines } from "./sessions/input-lines.js";
 import { createSessionTracker } from "./sessions/tracker.js";
 import { createResumeActions } from "./sessions/resume-actions.js";
 import { createStatusValues } from "./sessions/status-values.js";
 import { createScreenReads } from "./sessions/screen-reads.js";
 import { screenEffort, screenNotices } from "./sessions/screen-notices.js";
-import { answerSession, clearSession, interruptSession, readSession, respondSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMetaOnScreen, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
+import { answerSession, clearSession, interruptSession, draftSession, inputValue, readSession, respondSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMetaOnScreen, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { pastSessions } from "./sessions/history.js";
@@ -96,6 +97,22 @@ async function runSession(args, { signal } = {}) {
   return result.stdout;
 }
 
+// The input line of each agent tab, read after its screen changed and quieted, which the rows of agents.session.list give as input.
+const inputLines = createInputLines({
+  watch: (tab, fn) => {
+    const plugin = programsOf(grid).get(tab)?.plugin;
+    if (typeof plugin !== "string") return () => {};
+    const stop = statusValues.watch(`${plugin}.screen`, tab, fn);
+    stop.ready?.catch((error) => reportError(WHERE, `input line: ${plugin}.screen of ${tab}: ${error?.message ?? error}`));
+    return stop;
+  },
+  read: async (tab, kind) => {
+    const { rows, width } = await tabScreenRows(callCore, grid, tab, await terminalWrites());
+    return inputValue(rows, kind, { width });
+  },
+  changed: () => publishList(),
+  report: (error) => reportError(WHERE, `input line: ${error?.message ?? error}`),
+});
 // The one tracker of the window: it follows the session of each agent tab of core.grid (docs/spec/sessions.md#tracker).
 const listListeners = new Set();
 const notices = createSessionNotices(callCore, (error) => reportError(WHERE, `notice: ${error?.message ?? error}`));
@@ -107,11 +124,15 @@ const tracker = createSessionTracker({
   notify: (notice) => { notices.add(notice); },
   answered: (end) => notices.answered(end),
   changed: () => {
-    const value = listStatus(tracker.rows());
-    for (const listener of listListeners) listener(value);
+    publishList();
     resumeActions.remember(tracker.rows());
   },
 });
+// The value of agents.session.list, with the input line of each tab that the service follows on its screen.
+const publishList = () => {
+  const value = listStatus(tracker.rows(), inputLines);
+  for (const listener of listListeners) listener(value);
+};
 
 // The resume action of each ended agent tab (docs/spec/sessions.md#resume-action): the last session of each tab is kept in the project
 // data tab-sessions, which a window without a project does not have, so there the service keeps it in memory.
@@ -276,6 +297,7 @@ const commands = {
   "agents.session.choices": async (params) => sessionChoices(callCore, grid, params, await terminalWrites()),
   "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
   "agents.session.respond": async (params) => respondSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.draft": async (params) => draftSession(callCore, grid, params, await terminalWrites()),
   "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
   "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites()),
   "agents.session.warnings": async (params) => sessionWarnings(callCore, grid, params, await terminalWrites()),
@@ -300,7 +322,7 @@ const commands = {
 const subscribe = (set) => (listener) => { set.add(listener); return () => { set.delete(listener); }; };
 await Promise.all([
   ...Object.entries(commands).flatMap(([name, handler]) => [exposure.command(name, handler), bridge.commands.register(name, handler)]),
-  exposure.status("agents.session.list", () => listStatus(tracker.rows()), subscribe(listListeners)),
+  exposure.status("agents.session.list", () => listStatus(tracker.rows(), inputLines), subscribe(listListeners)),
   exposure.status("agents.session.status", startedValue, subscribe(startedListeners)),
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
 ]);
@@ -325,6 +347,7 @@ bridge.runtime.status.watch("core.grid", (value) => {
     const programs = programsOf(value);
     screenReads.sync(tracker.rows().filter((row) => screenReadable(programs.get(row.tab)))
       .map((row) => ({ tab: row.tab, kind: row.kind, program: programs.get(row.tab).program ?? null })));
+    inputLines.sync(tracker.rows().filter((row) => screenReadable(programs.get(row.tab))).map((row) => ({ tab: row.tab, kind: row.kind })));
   } catch (error) {
     reportError(WHERE, `the sessions could not follow core.grid: ${error?.message ?? error}`);
   }

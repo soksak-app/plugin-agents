@@ -11,7 +11,7 @@ const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.u
 // The commands and the statuses that the service serves, and the commands that open a dialog, which only a section serves.
 const SERVED = [
   "agents.running.select", "agents.session.show", "agents.session.seen", "agents.session.read", "agents.session.meta", "agents.session.submit",
-  "agents.session.choices", "agents.session.answer", "agents.session.respond", "agents.session.interrupt", "agents.session.clear", "agents.session.warnings", "agents.session.resume",
+  "agents.session.choices", "agents.session.answer", "agents.session.respond", "agents.session.draft", "agents.session.interrupt", "agents.session.clear", "agents.session.warnings", "agents.session.resume",
   "agents.session.history", "agents.session.relay", "agents.session.start", "agents.definition.launch", "agents.session.end",
   "agents.session.send", "agents.group.create", "agents.definition.define", "agents.definition.change", "agents.definition.remove",
   "agents.group.leader",

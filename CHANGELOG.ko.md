@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A154: meta와 `agents.session.list` row의 `input`은 터미널의 입력 줄이고 사람이 치는 대로 목록이 따른다. `agents.session.draft {tab, text, expect?}`는 그것을 보내지 않고 바꾼다. `clear`는 여러 행의 줄을 지운다.
 - A153: OAuth를 요구하는 HTTP MCP 서버의 로그인은 claude에서 MCP 메뉴, 서버 화면, `links`에 온전한 주소를 담은 로그인 상자로 `wait`에 읽히고, `respond`가 그 사이를 옮기며 칸을 채운다. codex는 경고에 로그인 명령을 적는다. 기록은 사람의 브라우저를 열지 않는다.
 - A152: `choose`는 MCP 서버가 claude에 열기를 청하는 주소에 답한다. A151부터는 화살표 키를 친 뒤 거부했다.
 - A151: `choose`는 새 claude의 신뢰 질문처럼 번호 없는 선택지의 질문에도 답한다. A150부터는 화살표 키를 친 뒤 거부했다.

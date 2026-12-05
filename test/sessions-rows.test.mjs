@@ -21,7 +21,8 @@ test("decorateTree names a tab row of a followed session by its title and keeps 
 
 test("an idle session shows nothing at the end of its row, and the status holds the rows", () => {
   assert.equal(rowDetail({ session: { ...session, state: "idle" } }), null);
-  assert.deepEqual(sessionStatus([session, null]), [session]);
+  // Each row holds input, the input line of its tab, null when no input lines are given.
+  assert.deepEqual(sessionStatus([session, null]), [{ ...session, input: null }]);
 });
 
 test("verbOf names the object and the verb of a tool call by its kind and state", () => {
