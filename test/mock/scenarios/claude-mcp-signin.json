@@ -1,0 +1,66 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      },
+      {
+        "pattern": "MCP servers[\\s\\S]*signin needs sign-in[\\s\\S]*Enter to view",
+        "keys": "\u001b[B\u001b[B\u001b[B\r"
+      },
+      {
+        "pattern": "signin\\s+MCP server[\\s\\S]*❯ Authenticate[\\s\\S]*Enter to select",
+        "keys": "\r"
+      },
+      {
+        "pattern": "Authenticate with signin[\\s\\S]*Enter to submit",
+        "wait": true
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\": {\"signin\": {\"type\": \"http\", \"url\": \"http://127.0.0.1:47391/mcp\"}}}"
+      ],
+      "ms": 10000
+    },
+    {
+      "type": "keys",
+      "keys": "/mcp"
+    },
+    {
+      "type": "sleep",
+      "ms": 2000
+    },
+    {
+      "type": "keys",
+      "keys": "\r"
+    },
+    {
+      "type": "sleep",
+      "ms": 8000
+    },
+    {
+      "type": "visit",
+      "pattern": "(http://127\\.0\\.0\\.1:47391/authorize\\S+)"
+    },
+    {
+      "type": "sleep",
+      "ms": 8000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

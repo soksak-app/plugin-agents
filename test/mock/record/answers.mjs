@@ -4,8 +4,8 @@
 // the scenario did not state approves a call or answers a question.
 
 // The line of the keys that a question of claude or codex draws under its choices, such as `Enter to confirm · Esc to cancel`,
-// `Enter to select` of a question of claude and `Press enter to continue` of codex.
-export const KEYS_LINE = /(enter|Enter) (to )?(confirm|continue|select)|(esc|Esc) (to )?(skip|cancel)/u;
+// `Enter to select` of a question of claude, `Press enter to continue` of codex, and `Enter to view · Esc to close` of the MCP menu of claude.
+export const KEYS_LINE = /(enter|Enter) (to )?(confirm|continue|select|view)|(esc|Esc) (to )?(skip|cancel|close|go back)/u;
 
 /**
  * The answer to the screen text plain: {keys} for an answer of the scenario whose pattern the screen matches, {stop} for a drawn question
@@ -14,7 +14,8 @@ export const KEYS_LINE = /(enter|Enter) (to )?(confirm|continue|select)|(esc|Esc
 export function answerOf(plain, answers, programState) {
   if (!KEYS_LINE.test(plain)) return null;
   for (const answer of answers ?? []) {
-    if (new RegExp(answer.pattern, "u").test(plain)) return { keys: answer.keys, pattern: answer.pattern };
+    // An answer with wait leaves the question to a later step of the scenario, such as a visit of the address that it shows.
+    if (new RegExp(answer.pattern, "u").test(plain)) return answer.wait === true ? { wait: true, pattern: answer.pattern } : { keys: answer.keys, pattern: answer.pattern };
   }
   // A program that reports working draws no question of its own; the line of keys then belongs to its output.
   if (programState === "working") return null;

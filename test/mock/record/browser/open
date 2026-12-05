@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for the browser of the person while a CLI is recorded (docs/spec/sessions.md#mock): record.mjs names it as BROWSER and puts
+# its folder first on PATH, so an address that the CLI asks to open, through BROWSER or through open, is written to BROWSER_CAPTURE_FILE
+# and nothing opens on the screen of the person.
+for url in "$@"; do printf '%s\n' "$url" >> "${BROWSER_CAPTURE_FILE:-/dev/null}"; done
+exit 0

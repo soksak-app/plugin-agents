@@ -47,3 +47,9 @@ test("every answer of a recorded timeline is an answer that its scenario states"
     for (const answer of typed) assert.ok(stated.has(answer.keys), `${name} holds the answer ${JSON.stringify(answer.keys)}, which its scenario does not state`);
   }
 });
+
+test("an answer with wait leaves the question to a later step, such as the visit of the address of a sign-in", () => {
+  const SIGN_IN = "Authenticate with signin Waiting for you to sign in with your browser… > Enter to submit · Esc to go back";
+  assert.deepEqual(answerOf(SIGN_IN, [{ pattern: "Authenticate with signin", wait: true }], "blocked"), { wait: true, pattern: "Authenticate with signin" });
+  assert.deepEqual(answerOf(SIGN_IN, [], "blocked"), { stop: "unknown question" });
+});

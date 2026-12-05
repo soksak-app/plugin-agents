@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A153: OAuth를 요구하는 HTTP MCP 서버의 로그인은 claude에서 MCP 메뉴, 서버 화면, `links`에 온전한 주소를 담은 로그인 상자로 `wait`에 읽히고, `respond`가 그 사이를 옮기며 칸을 채운다. codex는 경고에 로그인 명령을 적는다. 기록은 사람의 브라우저를 열지 않는다.
 - A152: `choose`는 MCP 서버가 claude에 열기를 청하는 주소에 답한다. A151부터는 화살표 키를 친 뒤 거부했다.
 - A151: `choose`는 새 claude의 신뢰 질문처럼 번호 없는 선택지의 질문에도 답한다. A150부터는 화살표 키를 친 뒤 거부했다.
 - A150: `agents.session.respond`는 MCP 서버가 elicitation으로 묻는 form이나 주소에 claude와 codex 모두에서 `form {values, submit}`과 `choose`로 답하고, `wait`는 form을 칸과 함께 준다. `choose`는 커서가 선택지에 그려진 뒤 Enter를 친다.

@@ -98,7 +98,7 @@ test("the wait of meta keeps the relayed values and adds the box; without a box 
   assert.equal(waitOf(null, box).kind, "permission");
   const relayed = { kind: "permission", tool: "Bash", message: "m", time: "t" };
   assert.deepEqual(waitOf(relayed, box), { ...relayed, ...box });
-  assert.deepEqual(waitOf(relayed, null), { ...relayed, title: null, question: null, lines: [], choices: [], input: null, form: null, actions: [] });
+  assert.deepEqual(waitOf(relayed, null), { ...relayed, title: null, question: null, lines: [], links: [], choices: [], input: null, form: null, actions: [] });
   assert.equal(waitOf(null, null), null);
 });
 
@@ -275,4 +275,49 @@ test("an address of an MCP server stays the same question while the cursor moves
   const trust = waitScreen(screen("claude-trust"), "claude", { width: 120 });
   assert.equal(sameQuestion(trust, waitScreen(screen("claude-trust-moved"), "claude", { width: 120 })), true);
   assert.equal(sameQuestion(trust, null), false);
+});
+
+// The sign-in of an MCP server over HTTP that requires OAuth (test/mock/mcp/oauth-server.mjs), recorded with
+// scenarios/claude-mcp-signin.json: /mcp opens the menu of servers, the view of signin offers Authenticate, and the sign-in box shows the
+// address of the authorization page, which claude breaks over full rows, and a field for the address that the browser reached; a refused
+// authorization brings the view back with `✘ OAuth error: access_denied` (scenarios/claude-mcp-signin-denied.json).
+test("the MCP menu gives every server of its sections as a choice, and the view of a server its actions", () => {
+  const menu = waitScreen(screen("claude-mcp-menu"), "claude", { width: 120 });
+  assert.deepEqual([menu.title, waitOf(null, menu).kind], ["MCP servers", "mcp"]);
+  assert.equal(menu.choices.length, 4);
+  assert.deepEqual(menu.choices.at(-1), { index: 3, text: "⚠ signin needs sign-in", current: false, amend: false });
+  assert.deepEqual(menu.actions.map((entry) => [entry.action, entry.label]), [["choose", "view"], ["cancel", "close"]]);
+  const view = waitScreen(screen("claude-mcp-server"), "claude", { width: 120 });
+  assert.deepEqual([view.title, waitOf(null, view).kind, view.choices.map((choice) => choice.text)], ["signin", "mcp", ["Authenticate", "Disable in this project", "Back"]]);
+  assert.ok(waitScreen(screen("claude-mcp-signin-failed"), "claude", { width: 120 }).lines.includes("✘ OAuth error: access_denied"));
+});
+
+test("the sign-in box gives the whole address of the authorization page and its field", () => {
+  const rows = screen("claude-mcp-signin");
+  const box = waitScreen(rows, "claude", { width: 120 });
+  assert.deepEqual([box.title, box.question, waitOf(null, box).kind], ["Authenticate with signin", "Waiting for you to sign in with your browser…", "mcp"]);
+  const start = rows.findIndex((row) => row.startsWith("http://127.0.0.1:47391/authorize"));
+  assert.deepEqual(box.links, [rows.slice(start, start + 3).join("")]);
+  assert.match(box.links[0], /&state=[^&]+&resource=http%3A%2F%2F127\.0\.0\.1%3A47391%2Fmcp$/u);
+  assert.deepEqual(box.input, { kind: "text", index: null, placeholder: null, text: "" });
+  assert.deepEqual(box.actions.map((entry) => [entry.action, entry.label]), [["choose", "submit"], ["cancel", "go back"]]);
+});
+
+test("respond moves through the MCP menu to Authenticate as the person does", async () => {
+  const terminal = recorded("claude-mcp-menu", {
+    [`claude-mcp-menu ${DOWN}${DOWN}${DOWN}`]: "claude-mcp-menu-signin",
+    "claude-mcp-menu-signin \r": "claude-mcp-server",
+    "claude-mcp-server \r": "claude-mcp-signin",
+  });
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 3, text: "⚠ signin needs sign-in" }, null, { pause });
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 0, text: "Authenticate" }, null, { pause });
+  assert.deepEqual(terminal.typed, [`${DOWN}${DOWN}${DOWN}`, "\r", "\r"]);
+  assert.equal(terminal.at(), "claude-mcp-signin");
+});
+
+// claude-mcp-signin-pasted: the sign-in box in a window of core 0.0.75 after the address of the callback was typed into its field, which
+// wraps it onto the rows below it.
+test("the field of the sign-in box reads the whole address that it wraps onto its rows", () => {
+  const box = waitScreen(screen("claude-mcp-signin-pasted"), "claude");
+  assert.match(box.input.text, /^http:\/\/localhost:\d+\/callback\?state=[\w-]+&code=code-[0-9a-f]{24}$/u);
 });

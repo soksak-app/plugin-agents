@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A153: The sign-in of an MCP server over HTTP that requires OAuth reads as `wait` in claude, the MCP menu, the view of a server and the sign-in box with its whole address in `links`, and `respond` moves through it and fills its field; codex names its login in its warnings. Recordings never open a browser of the person.
 - A152: `choose` answers the address that an MCP server asks claude to open; since A151 it refused after typing the arrow key.
 - A151: `choose` answers a question whose choices have no numbers, such as the trust question of a new claude; since A150 it refused after typing the arrow keys.
 - A150: `agents.session.respond` answers the form or the address that an MCP server asks through elicitation, with `form {values, submit}` and `choose`, for claude and codex, and `wait` gives the form with its fields; `choose` types Enter once the cursor is drawn on the choice.

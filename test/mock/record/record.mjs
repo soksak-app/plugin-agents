@@ -10,7 +10,7 @@
 // A line of the timeline is {t, path, op, ...}: t is milliseconds from the start, path is relative to the root it is under (home:, tasks:
 // or project:), and op is mkdir, create, append (with the appended lines), write (with the new text of a small file), truncate or remove.
 // A step of the scenario is {type: "text", text} to type a line and Enter, {type: "keys", keys} to type keys, {type: "sleep", ms}, {type: "exit"} to end the process, and
-// {type: "start", args} to start the CLI again in the same folder, and {type: "idle"} to wait until the program reports the end of a turn after working.
+// {type: "visit", pattern, query?} to open the address that the screen shows, as a browser does, {type: "start", args} to start the CLI again in the same folder, and {type: "idle"} to wait until the program reports the end of a turn after working.
 // The reports of the Program Status Protocol are written as {op: "program", pid, record}.
 // With agent.relay true, each start also gets the status line and the hooks of the relay of the plugin (bin/relay.mjs) through --settings,
 // with SOKSAK_CONFIG_DIR set as inside soksak, so the relay records its input in the home as it does for a session of soksak; the timeline
@@ -18,7 +18,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, realpathSync, statSync, watch, writeFileSync, appendFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withRelayHooks } from "../../../bin/relay.mjs";
 import { answerOf, KEYS_LINE, showsLine } from "./answers.mjs";
@@ -163,6 +163,23 @@ const drawn = () => {
   const buffer = terminal.buffer.active;
   return Array.from({ length: terminal.rows }, (_, y) => buffer.getLine(buffer.viewportY + y)?.translateToString(true) ?? "").join("\n").replace(/ +/gu, " ");
 };
+// The rows of the screen with each row that the terminal wrapped, or that follows a row filled to the last column, joined to the row above
+// it, so an address keeps all its characters.
+const joined = () => {
+  if (terminal === null) return "";
+  const buffer = terminal.buffer.active;
+  const rows = [];
+  let full = false;
+  for (let y = 0; y < terminal.rows; y += 1) {
+    const line = buffer.getLine(buffer.viewportY + y);
+    const text = line?.translateToString(true) ?? "";
+    // A CLI that breaks a long address itself fills each row to the last column.
+    if (rows.length > 0 && (line?.isWrapped || full)) rows[rows.length - 1] += text;
+    else rows.push(text);
+    full = text.length === terminal.cols;
+  }
+  return rows.join("\n");
+};
 const draw = (chunk) => new Promise((done) => (terminal === null ? done() : terminal.write(chunk, done)));
 let drawing = Promise.resolve();
 
@@ -175,6 +192,7 @@ const relaySettings = () => JSON.stringify({
 // An argument of a start may name {mock}, the folder test/mock of the repository, such as for the MCP server of test/mock/mcp, and
 // {timeline}, the timeline of the recording, such as for a log beside it.
 const MOCK = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/u, "");
+const BROWSER_SHIM = fileURLToPath(new URL("./browser/open", import.meta.url));
 const placed = (arg) => arg.replaceAll("{mock}", MOCK).replaceAll("{timeline}", timelinePath);
 
 function launch(given) {
@@ -188,6 +206,9 @@ function launch(given) {
     env: {
       ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|CODEX_(?!HOME$)|SOKSAK_)/u.test(name))),
       ...(agent.relay === true ? { SOKSAK_CONFIG_DIR: "/mock/soksak" } : {}),
+      // No browser of the person opens: an address that the CLI asks to open goes to the capturing browser, which writes it beside the
+      // timeline, whether the CLI runs BROWSER or open from PATH.
+      BROWSER: BROWSER_SHIM, BROWSER_CAPTURE_FILE: `${timelinePath}.browser`, PATH: `${dirname(BROWSER_SHIM)}:${process.env.PATH}`,
       COLUMNS: "120", LINES: "40", TERM: "xterm-256color",
     },
     stdio: ["pipe", "pipe", "pipe"],
@@ -227,6 +248,7 @@ async function answerQuestions() {
   const answer = answerOf(drawn(), agent.answers, programState);
   if (answer === null) return;
   if (answer.stop !== undefined) stop(answer.stop, drawn());
+  if (answer.wait === true) return;
   const { keys, pattern } = answer;
   if (programState === "blocked") programState = "answered";
   // The question takes keys only after it has drawn itself and finished its terminal queries.
@@ -251,6 +273,7 @@ async function answerQuestions() {
 async function noQuestion() {
   await answerQuestions();
   await drawing;
+  if (answerOf(drawn(), agent.answers, programState)?.wait === true) stop("a question that a later step answers is still shown", drawn());
   if (KEYS_LINE.test(drawn()) && programState !== "working") stop("unknown question", drawn());
 }
 
@@ -301,6 +324,30 @@ for (const step of scenario.steps) {
   } else if (step.type === "keys") {
     await noQuestion();
     child.stdin.write(step.keys);
+  } else if (step.type === "visit") {
+    // Opens the address that the screen shows, the first group of pattern, as the browser of the person opens it, with query added, and
+    // follows its redirects, such as the sign-in page of a local server that sends the browser back to the callback of the CLI.
+    const until = Date.now() + (step.timeout ?? 20000);
+    let address = null;
+    while (address === null) {
+      await answerQuestions();
+      await drawing;
+      address = new RegExp(step.pattern, "u").exec(joined())?.[1] ?? null;
+      if (address !== null) break;
+      if (Date.now() > until) stop("the screen showed no address to visit", drawn());
+      await sleep(300);
+    }
+    const target = step.query === undefined ? address : `${address}${address.includes("?") ? "&" : "?"}${step.query}`;
+    let status = null;
+    let page = null;
+    try {
+      const reply = await fetch(target, { redirect: "follow" });
+      status = reply.status;
+      page = (await reply.text()).replace(/<(style|script)[\s\S]*?<\/\1>/gu, " ").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 200);
+    } catch (error) {
+      status = String(error.cause?.code ?? error.message);
+    }
+    write({ op: "visit", status, page });
   } else if (step.type === "sleep") {
     const until = Date.now() + step.ms;
     while (Date.now() < until) {

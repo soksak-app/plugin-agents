@@ -519,9 +519,12 @@ function programOf(grid, tab) {
 
 // The row of keys that a question of claude or codex draws under its choices, such as `Esc to cancel · Tab to amend · ctrl+x r to report
 // unwanted prompt` of a permission question of claude, `Enter to select · ↑/↓ to navigate · Esc to cancel` of a question of AskUserQuestion
-// `Press enter to confirm or esc to cancel` of an approval of codex and `enter confirm · esc skip` of a question of codex about its hooks.
+// `Press enter to confirm or esc to cancel` of an approval of codex, `enter confirm · esc skip` of a question of codex about its hooks, and
+// `Enter to view · Esc to close`, `Enter to select · Esc to go back` and `Enter to submit · Esc to go back` of the MCP menu of claude.
 // codex draws its footer on the same row after a run of spaces.
-const KEYS_ROW = /(?:^|\s)(?:(?:Press )?[Ee]nter (?:to )?(?:select|confirm|continue)|[Ee]sc (?:to )?(?:cancel|skip))(?:\s|$)/u;
+const KEYS_ROW = /(?:^|\s)(?:(?:Press )?[Ee]nter (?:to )?(?:select|confirm|continue|view|submit)|[Ee]sc (?:to )?(?:cancel|skip|close|go back))(?:\s|$)/u;
+// The border that claude draws above a menu, such as the MCP menu that /mcp opens.
+const BOX_TOP = /^▔{20,}\s*$/u;
 // A rule of a question box of claude, and a row of dashes that frames the command of a permission question.
 const BOX_LINE = /^\s*[─╌]{3,}\s*$/u;
 // The text that claude draws in the choice of a question of AskUserQuestion that takes a text of the person.
@@ -655,6 +658,63 @@ function codexForm(body) {
 }
 
 /**
+ * The addresses that the rows of a box show, each whole: a row filled to the last column, as a CLI breaks a long address itself, or a row
+ * longer than width / 2 that the next row continues without a space, is joined to the next row. width is the number of columns, by default
+ * the length of the longest row.
+ */
+function linksOf(rows, width) {
+  const columns = width ?? Math.max(0, ...rows.map((row) => row.length));
+  const joined = [];
+  let full = false;
+  for (const row of rows) {
+    const text = row.replace(/\s+$/u, "");
+    if (joined.length > 0 && full) joined[joined.length - 1] += text;
+    else joined.push(text);
+    full = text.length >= columns && columns > 0;
+  }
+  return [...new Set(joined.flatMap((row) => row.match(/https?:\/\/[^\s<>"'`]+/gu) ?? []))];
+}
+
+// The sign-in of an MCP server through claude: `Authenticate with <server>`, a row that waits for the browser, the address of the sign-in
+// page, and a field `> ` for the address of the page that the browser reached, when that page shows a connection error.
+const SIGN_IN_TITLE = /^Authenticate with \S/u;
+
+/**
+ * The sign-in box of an MCP server that claude shows, or null for another box: {title, question, input}, question being the row that
+ * waits, without its spinner, and input {kind: "text", index: null, placeholder: null, text} the field `> `, whose text is the address
+ * typed or pasted there, joined over the rows that it wraps onto, up to the blank row above the keys.
+ */
+function claudeSignIn(body, width) {
+  const rows = body.filter((row) => row.trim() !== "").map((row) => row.replace(/\s+$/u, ""));
+  if (rows.length === 0 || !SIGN_IN_TITLE.test(rows[0].trim())) return null;
+  const waiting = rows.find((row) => /Waiting for you to sign in/u.test(row));
+  // The field wraps a long address onto the rows below it, up to the blank row above its keys.
+  const all = body.map((row) => row.replace(/\s+$/u, ""));
+  const field = all.findIndex((row) => /^\s*>(?:\s|$)/u.test(row));
+  let text = field < 0 ? "" : all[field].replace(/^\s*>\s?/u, "");
+  for (let at = field + 1; field >= 0 && at < all.length && all[at].trim() !== "" && !KEYS_ROW.test(all[at]); at += 1) text += all[at].trim();
+  return {
+    title: rows[0].trim(),
+    question: waiting === undefined ? null : waiting.trim().replace(/^\S\s+/u, ""),
+    input: field < 0 ? null : { kind: "text", index: null, placeholder: null, text: text.trim() },
+  };
+}
+
+// The rows of an item of the MCP menu of claude: a mark of its state and the name of the server, under the headings of its sections.
+const MENU_ITEM = /^\s*(❯\s+)?([✔◯⚠✘△●])\s+(\S.*)$/u;
+
+/** The MCP menu that /mcp opens in claude, or null for another box: {title, choices}, each item of every section a choice. */
+function claudeMenu(body) {
+  const rows = body.filter((row) => row.trim() !== "");
+  if (rows.length === 0 || rows[0].trim() !== "MCP servers") return null;
+  const choices = rows.flatMap((row) => {
+    const item = MENU_ITEM.exec(row);
+    return item === null ? [] : [{ text: `${item[2]} ${item[3].replace(/\s{2,}/gu, " ")}`, current: item[1] !== undefined }];
+  }).map((choice, index) => ({ index, ...choice, amend: false }));
+  return { title: "MCP servers", choices };
+}
+
+/**
  * The question box that the agent CLI of kind shows on the screen rows, or null when it shows none: {title, question, lines, choices, input,
  * actions}. The box ends at the row of its keys. claude draws it below a rule, the rule above the box whose next row is not a choice,
  * because a rule also separates the last choice of a question; codex draws its rows indented by two spaces. lines are the rows of the box
@@ -672,7 +732,7 @@ export function waitScreen(rows, kind, { width } = {}) {
   let top = -1;
   if (kind === "claude") {
     for (let index = keys - 1; index >= 0 && top < 0; index -= 1) {
-      if (!RULE.test(trimmed[index])) continue;
+      if (!RULE.test(trimmed[index]) && !BOX_TOP.test(trimmed[index])) continue;
       const next = trimmed.slice(index + 1, keys).find((row) => row.trim() !== "");
       if (next !== undefined && !NUMBERED_ROW.test(next)) top = index;
     }
@@ -691,8 +751,13 @@ export function waitScreen(rows, kind, { width } = {}) {
   const keyRow = trimmed[keys];
   const actions = keyActions(keyRow);
   const lines = body.filter((row) => row.trim() !== "" && !BOX_LINE.test(row)).map((row) => row.trim());
+  const links = linksOf(body, width);
   const asked = kind === "claude" ? claudeForm(body, keyRow) : codexForm(body);
-  if (asked !== null) return { title: asked.title, question: asked.question, lines, choices: asked.choices, input: { kind: "form" }, form: asked.form, actions };
+  if (asked !== null) return { title: asked.title, question: asked.question, lines, links, choices: asked.choices, input: { kind: "form" }, form: asked.form, actions };
+  const signIn = kind === "claude" ? claudeSignIn(body, width) : null;
+  if (signIn !== null) return { ...signIn, lines, links, choices: [], form: null, actions };
+  const menu = kind === "claude" ? claudeMenu(body) : null;
+  if (menu !== null) return { title: menu.title, question: null, lines, links, choices: menu.choices, input: { kind: "choice" }, form: null, actions };
   const choices = screenChoices(body, { width });
   const firstChoice = body.findIndex((row) => NUMBERED_ROW.test(row) || CURSOR.test(row));
   const head = (firstChoice < 0 ? body : body.slice(0, firstChoice)).filter((row) => row.trim() !== "" && !BOX_LINE.test(row)).map((row) => row.trim());
@@ -724,6 +789,7 @@ export function waitScreen(rows, kind, { width } = {}) {
     title,
     question,
     lines,
+    links,
     choices: choices.map((choice) => ({ ...choice, amend: amendable(choice) })),
     input,
     form: null,
@@ -733,13 +799,15 @@ export function waitScreen(rows, kind, { width } = {}) {
 
 /**
  * What the session waits for: the relayed wait {kind, tool, message, time}, or null, with the question box that its screen shows
- * (waitScreen). A box without a relayed wait is a wait of the kind that its box tells: elicitation for a form or an address of an MCP server,
+ * (waitScreen). A box without a relayed wait is a wait of the kind that its box tells: mcp for the MCP menu of claude, the view of a server
+ * and its sign-in, elicitation for a form or an address of an MCP server,
  * question for a question of AskUserQuestion, permission
  * for a permission question of claude and an approval of codex, else other. Without a box the values of the box are empty.
  */
 export function waitOf(relayed, box) {
-  if (box === null) return relayed === null ? null : { ...relayed, title: null, question: null, lines: [], choices: [], input: null, form: null, actions: [] };
-  const told = box.form !== null || /wants to open a URL$/u.test(box.title ?? "") ? "elicitation"
+  if (box === null) return relayed === null ? null : { ...relayed, title: null, question: null, lines: [], links: [], choices: [], input: null, form: null, actions: [] };
+  const told = /^Authenticate with /u.test(box.title ?? "") || box.title === "MCP servers" || box.lines[1] === "MCP server" ? "mcp"
+    : box.form !== null || /wants to open a URL$/u.test(box.title ?? "") ? "elicitation"
     : box.actions.some((entry) => entry.key === "ctrl+g") || box.lines.some((row) => /^[☐☒]/u.test(row))
     ? "question"
     : /^(?:Do you want to|Would you like to run|Allow the .+ MCP server to run tool)/u.test(box.question ?? "") ? "permission" : "other";
@@ -892,13 +960,14 @@ async function fillCodexForm({ read, until, same, type, tab, settle }, box, valu
 /**
  * Whether the box now shows the same question as box: the same title, question and rows above the choices, such as the command of a
  * permission question, so the next question with the same words for another command is another question. The rows above the choices end
- * at the first numbered row, the first row that reads a choice, as the unnumbered choices of the trust question of claude, or the row of
- * the buttons of an address; a form is the same while its title and message are, because its rows change while it is filled.
+ * at the first numbered row, the first row that reads a choice, as the unnumbered choices of the trust question of claude, an item of the
+ * MCP menu, or the row of the buttons of an address; a form is the same while its title and message are, because its rows change while it is filled.
  */
 export function sameQuestion(box, now) {
   const headOf = (value) => {
     if (value.form !== null) return "";
-    const first = value.lines.findIndex((row) => NUMBERED_ROW.test(row) || FORM_BUTTONS.test(row) || value.choices.some((choice) => row.replace(/^[❯›>]\s+/u, "") === choice.text));
+    const plain = (row) => row.replace(/^[❯›>]\s+/u, "").replace(/\s{2,}/gu, " ");
+    const first = value.lines.findIndex((row) => NUMBERED_ROW.test(row) || FORM_BUTTONS.test(row) || MENU_ITEM.test(row) || value.choices.some((choice) => plain(row) === choice.text));
     return JSON.stringify(first < 0 ? value.lines : value.lines.slice(0, first));
   };
   return now !== null && now !== undefined && now.title === box.title && now.question === box.question && headOf(now) === headOf(box);
@@ -932,7 +1001,7 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     return false;
   };
   const box = await read();
-  if (box === null || (box.choices.length === 0 && box.form === null)) throw new Error(`tab ${tab} shows no question to answer`);
+  if (box === null || (box.choices.length === 0 && box.form === null && box.input?.kind !== "text")) throw new Error(`tab ${tab} shows no question to answer`);
   if (expect !== undefined && expect !== null && (expect.title !== box.title || expect.question !== box.question)) {
     throw new Error(`the question of tab ${tab} changed before the answer; read it again`);
   }
@@ -1002,6 +1071,14 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     const now = await read();
     if (now.input.text !== "") throw new Error(`the text field of tab ${tab} reads ${JSON.stringify(now.input.text)}, not the text`);
     await typeText(choice.index, value);
+    await typeInto(call, target, terminal, "\r");
+  } else if (action === "text" && box.input?.kind === "text" && box.input.index === null) {
+    // A field outside the choices, such as the field of the sign-in of an MCP server for the address that the browser reached.
+    const value = lineOf(text);
+    if (index !== undefined) throw new Error(`choice ${index} of tab ${tab} takes no text`);
+    if (box.input.text !== "" && box.input.text !== value) throw new Error(`the text field of tab ${tab} reads ${JSON.stringify(box.input.text)}, not the text`);
+    if (box.input.text === "") await typeText(null, value);
+    await pause(FORM_SETTLE);
     await typeInto(call, target, terminal, "\r");
   } else if (action === "text") {
     const value = lineOf(text);
