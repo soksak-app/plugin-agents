@@ -324,22 +324,61 @@ const RESUME = {
 const HOME_VARIABLES = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" };
 
 /**
+ * The program and the arguments that resume the session of the kind in the folder cwd with the home: the resume arguments of the kind,
+ * through /usr/bin/env with the variable of the home before the program when home is not the default home of the person, which env runs
+ * in place of itself. Refused for a kind without resume, an identifier that is not one and a folder or home that is not absolute.
+ */
+function resumeLaunch({ kind, session, cwd, home, defaultHome }) {
+  if (!Object.hasOwn(RESUME, kind)) throw new Error(`a session of kind ${kind} cannot be resumed`);
+  if (typeof session !== "string" || !/^[A-Za-z0-9-]{1,128}$/.test(session)) throw new Error("session must be the identifier of a session");
+  if (typeof cwd !== "string" || !cwd.startsWith("/")) throw new Error("cwd must be an absolute folder");
+  if (typeof home !== "string" || !home.startsWith("/")) throw new Error("home must be an absolute folder");
+  const { program, args } = RESUME[kind](session);
+  return home === defaultHome ? { program, args } : { program: "/usr/bin/env", args: [`${HOME_VARIABLES[kind]}=${home}`, program, ...args] };
+}
+
+// A word of a command line of a POSIX shell: itself when it holds only characters that no shell reads specially, else in single quotes,
+// with each single quote closed, escaped and opened again.
+const shellWord = (word) => (/^[A-Za-z0-9_\/.,:@%+=-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
+
+/**
  * Resumes a past session of the kind in the terminal plugin: opens a tab of the plugin in the current card whose program runs the resume
  * arguments in the working folder of the session. The terminal category takes program, args and directory, so for a home that is not the
  * default home of the person the program is /usr/bin/env with the variable of the home before the program, which env runs in place of
  * itself. The tab owns its terminal session, so the session ends with the tab and not with the page that resumed it. Returns {card, tab}.
  */
 export async function resumeSession(call, { kind, session, cwd, home, defaultHome, plugin }) {
-  if (!Object.hasOwn(RESUME, kind)) throw new Error(`a session of kind ${kind} cannot be resumed`);
-  if (typeof session !== "string" || !/^[A-Za-z0-9-]{1,128}$/.test(session)) throw new Error("session must be the identifier of a session");
-  if (typeof cwd !== "string" || !cwd.startsWith("/")) throw new Error("cwd must be an absolute folder");
-  if (typeof home !== "string" || !home.startsWith("/")) throw new Error("home must be an absolute folder");
   if (typeof plugin !== "string" || plugin === "") throw new Error("no terminal plugin is set");
-  const { program, args } = RESUME[kind](session);
-  const params = home === defaultHome
-    ? { program, args, directory: cwd }
-    : { program: "/usr/bin/env", args: [`${HOME_VARIABLES[kind]}=${home}`, program, ...args], directory: cwd };
+  const { program, args } = resumeLaunch({ kind, session, cwd, home, defaultHome });
+  const params = { program, args, directory: cwd };
   const reply = await call("core.layout.open", { card: "current", plugin, params });
   if (typeof reply?.card !== "string" || typeof reply?.tab !== "string") throw new Error("core.layout.open reply has no tab");
   return { card: reply.card, tab: reply.tab };
+}
+
+/**
+ * Resumes a past session of the kind in the terminal tab tab of grid whose agent ended, as the person does at the prompt of its shell:
+ * types the command line `cd <cwd> && <program> <args>` of the resume, the words quoted for a POSIX shell, through the session of the tab
+ * (core.session.submit for the owned session that the tab shows, else <plugin>.submit of the terminal plugin on the surface of the tab), so
+ * the tab, and every page drawn over it, follows the resumed session. Refused before anything is typed for a tab that is not in the window
+ * or that cannot be written, a tab whose program is an agent app, a program state that works or waits, and for a tab of the terminal
+ * plugin a terminal session that ended or a shell that runs a command. Returns {card, tab} of the tab.
+ */
+export async function resumeSessionInTab(call, grid, { kind, session, cwd, home, tab, defaultHome }, terminal) {
+  const { program, args } = resumeLaunch({ kind, session, cwd, home, defaultHome });
+  if (typeof tab !== "string" || tab === "") throw new Error("tab must be a tab identifier");
+  const target = writeTarget(grid, tab, terminal);
+  const card = grid.cards.find((entry) => (entry.tabs ?? []).some((each) => each.tab === tab));
+  const shown = card.tabs.find((each) => each.tab === tab).program ?? null;
+  if (typeof shown?.app === "string" && shown.app !== "") throw new Error(`tab ${tab} runs ${shown.app}; resume in a tab whose agent ended`);
+  if (shown !== null && shown.state !== "idle") throw new Error(`tab ${tab} runs a program that is ${shown.state}; resume at the prompt of its shell`);
+  const text = `cd ${shellWord(cwd)} && ${[program, ...args].map(shellWord).join(" ")}`;
+  if (target.session !== undefined) {
+    await call("core.session.submit", { session: target.session, text });
+  } else {
+    if ((await terminal.session(target.surface))?.exited === true) throw new Error(`the terminal session of tab ${tab} has ended; resume in a new tab`);
+    if ((await terminal.state(target.surface))?.state === "running") throw new Error(`tab ${tab} runs a command; resume at the prompt of its shell`);
+    await terminal.command(`${terminal.plugin}.submit`, { text }, target.surface);
+  }
+  return { card: card.id, tab };
 }

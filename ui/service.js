@@ -12,7 +12,7 @@ import { showSession } from "./sessions.js";
 import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { sessionStatus as listStatus } from "./sessions/rows.js";
 import { createSessionTracker } from "./sessions/tracker.js";
-import { answerSession, clearSession, interruptSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
+import { answerSession, clearSession, interruptSession, readSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { pastSessions } from "./sessions/history.js";
@@ -125,6 +125,7 @@ async function terminalWrites() {
     plugin,
     command: (name, params, surface) => bridge.runtime.command(name, params, { surface }),
     session: (surface) => statusOnce(`${plugin}.session`, surface),
+    state: (surface) => statusOnce(`${plugin}.state`, surface),
   };
 }
 
@@ -248,11 +249,10 @@ const commands = {
   "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
   "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites()),
   // A resumed session is owned by the terminal tab that runs it, so it outlives every restart of the service (docs/spec/service.md#owned-sessions).
-  "agents.session.resume": async (params) => resumeSession(callCore, {
-    ...params,
-    defaultHome: (await homes(params.kind))[0] ?? null,
-    plugin: await terminalPlugin(api),
-  }),
+  // With tab, the resume runs in that tab, whose agent ended, so the tab and the pages drawn over it follow the resumed session.
+  "agents.session.resume": async (params) => (params?.tab === undefined
+    ? resumeSession(callCore, { ...params, defaultHome: (await homes(params.kind))[0] ?? null, plugin: await terminalPlugin(api) })
+    : resumeSessionInTab(callCore, grid, { ...params, defaultHome: (await homes(params.kind))[0] ?? null }, await terminalWrites())),
   "agents.session.history": sessionHistory,
   "agents.session.relay": relaySession,
   "agents.session.start": sessionStart,

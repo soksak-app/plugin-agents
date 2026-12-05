@@ -76,6 +76,22 @@ test("agents.session.resume opens a terminal tab that owns the resumed session, 
   }
 });
 
+test("agents.session.resume with tab types the resume into that tab, whose agent ended, and opens no tab", { timeout: 60000 }, async () => {
+  const calls = [];
+  const record = (name) => async (params) => { calls.push([name, params]); return name === "core.layout.open" ? { card: "c1", tab: "t9" } : null; };
+  const commands = { "core.layout.open": record("core.layout.open"), "core.session.submit": record("core.session.submit") };
+  const owned = { ...tab("t2", null), params: { session: "o1" } };
+  const service = await openService({ statuses: { "core.grid": gridOf(tab("t1", { state: "idle", pid: 4242, app: "claude-code" }), owned), "core.sessions": [] }, commands });
+  try {
+    const resume = { kind: "claude", session: "abc-1", cwd: "/projects/p1", home: `${service.home}/.claude` };
+    assert.deepEqual(await service.view.request("agents.session.resume", { ...resume, tab: "t2" }), { card: "c1", tab: "t2" });
+    await assert.rejects(service.view.request("agents.session.resume", { ...resume, tab: "t1" }), /tab t1 runs claude-code; resume in a tab whose agent ended/);
+    assert.deepEqual(calls, [["core.session.submit", { session: "o1", text: "cd /projects/p1 && claude --resume abc-1" }]]);
+  } finally {
+    await service.close();
+  }
+});
+
 test("the service of a window without a project serves the session commands and refuses the commands of the stored groups", { timeout: 60000 }, async () => {
   const { serviceStart } = await import("@soksak/plugin-api/testing");
   const service = await openAgentsView({ start: serviceStart("agents"), page: "ui/service.html", extra: { project: null, statuses: { "core.grid": gridOf(), "core.sessions": [] } } });
