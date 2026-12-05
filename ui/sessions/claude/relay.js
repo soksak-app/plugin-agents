@@ -79,3 +79,16 @@ export function hookEvents(input) {
   if (ENDS.has(event)) return [{ type: "wait.end", time }];
   return [];
 }
+
+// The hook events that open a turn, and those that end it or the session. Claude Code runs Stop or StopFailure at the end of each turn
+// that it answers, and none for a turn that the person interrupted.
+const OPENS = new Set(["UserPromptSubmit"]);
+const CLOSES = new Set(["Stop", "StopFailure", "SessionEnd"]);
+
+/** Whether the relayed hook input opens a turn ("open"), ends it ("closed"), or neither (null). */
+export function hookTurn(input) {
+  const event = input?.hook_event_name;
+  if (OPENS.has(event)) return "open";
+  if (CLOSES.has(event)) return "closed";
+  return null;
+}

@@ -9,16 +9,16 @@
 // another plugin may declare that it shows the session of a tab; while it is the shown tab of its card, the session counts as shown
 // (docs/spec/sessions.md#views).
 import { createReader as claudeReader } from "./claude/records.js";
-import { hookEvents as claudeHooks, statusEvent as claudeStatus } from "./claude/relay.js";
+import { hookEvents as claudeHooks, hookTurn as claudeTurn, statusEvent as claudeStatus } from "./claude/relay.js";
 import { createReader as codexReader } from "./codex/records.js";
-import { apply, emptyState, rowState, subtitleOf, titleOf } from "./model.js";
+import { apply, continuesTurn, emptyState, endInterrupted, reopenTurn, rowState, subtitleOf, titleOf } from "./model.js";
 import { verbOf } from "./verbs.js";
 
 // The adapters by the app that the terminal reports: the account kind, which names the homes, the reader of the session file, and the modes
 // of the program session that locate the session of a process and watch the sessions of a root. relay names the readers of the relayed
-// input of a kind whose homes relay it, {status, hooks}.
+// input of a kind whose homes relay it, {status, hooks, turn}.
 export const ADAPTERS = {
-  "claude-code": { kind: "claude", reader: claudeReader, locate: "locate", watch: "watch", relay: { status: claudeStatus, hooks: claudeHooks } },
+  "claude-code": { kind: "claude", reader: claudeReader, locate: "locate", watch: "watch", relay: { status: claudeStatus, hooks: claudeHooks, turn: claudeTurn } },
   codex: { kind: "codex", reader: codexReader, locate: "codex-locate", watch: "codex-watch" },
 };
 
@@ -55,8 +55,20 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
       if (tail.restarted) {
         entry.reader = ADAPTERS[entry.app].reader();
         entry.state = emptyState(ADAPTERS[entry.app].kind, entry.located.session);
+        entry.interrupted = null;
       }
-      for (const line of out) for (const event of entry.reader(JSON.parse(line))) apply(entry.state, event);
+      for (const line of out) {
+        for (const event of entry.reader(JSON.parse(line))) {
+          // A record of the turn that a provisional interrupt ended takes the interrupt back, so the turn ends once, by its records.
+          if (entry.interrupted !== null && continuesTurn(event)) {
+            reopenTurn(entry.state, entry.interrupted);
+            entry.interrupted = null;
+            // The reopened turn is open in the relay again, so it ends by its records, else by an interrupt when the program is idle.
+            if (entry.relayTurn === null) entry.relayTurn = "open";
+          } else if (entry.interrupted !== null && (event.type === "user" || event.type === "message")) entry.interrupted = null;
+          apply(entry.state, event);
+        }
+      }
       const done = tail.next === entry.offset || tail.next >= tail.size;
       entry.offset = tail.next;
       if (done) return;
@@ -72,7 +84,11 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     for (;;) {
       const out = lines(await run(["relay", folder, String(entry.relayOffset)]));
       const tail = JSON.parse(out.pop());
-      for (const line of out) for (const event of relay.hooks(JSON.parse(line))) apply(entry.state, event);
+      for (const line of out) {
+        const input = JSON.parse(line);
+        for (const event of relay.hooks(input)) apply(entry.state, event);
+        entry.relayTurn = relay.turn(input) ?? entry.relayTurn;
+      }
       const status = JSON.stringify(tail.status);
       if (tail.status !== null && status !== entry.relayStatus) {
         const event = relay.status(tail.status);
@@ -83,6 +99,15 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
       entry.relayOffset = tail.next;
       if (done) return;
     }
+  }
+
+  // A turn that the person interrupted before the agent wrote any record of it has no interrupt record and no Stop hook: the relay opened
+  // it with UserPromptSubmit and closed it with neither Stop nor StopFailure, and the program of the tab left working for idle. The tracker
+  // ends it with an interrupt, which a later record of the same turn takes back (docs/spec/sessions.md#interrupts).
+  function endUnansweredTurn(entry) {
+    if (entry.relayTurn !== "open" || entry.program.state !== "idle" || entry.state.turn === null) return;
+    entry.interrupted = endInterrupted(entry.state, new Date().toISOString());
+    entry.relayTurn = null;
   }
 
   // The reads that run now; settled waits until none runs.
@@ -118,6 +143,8 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
             entry.state = emptyState(ADAPTERS[entry.app].kind, found.session);
             entry.relayOffset = 0;
             entry.relayStatus = null;
+            entry.relayTurn = null;
+            entry.interrupted = null;
           }
           entry.located = found;
           // A kind whose home names the title of a session apart from its file, such as the name that Codex gives a thread, gives it as
@@ -125,6 +152,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
           if (typeof found.title === "string" && found.title !== "" && entry.state.titles.agent !== found.title) apply(entry.state, { type: "title", source: "agent", text: found.title });
           await readMore(entry);
           await readRelay(entry);
+          endUnansweredTurn(entry);
           entry.error = null;
         }
         changed();
@@ -162,7 +190,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
         const shown = tab.active === true || viewed.has(tab.tab);
         let entry = tabs.get(tab.tab);
         if (entry === undefined || entry.pid !== program.pid || entry.app !== program.app) {
-          entry = { tab: tab.tab, pid: program.pid, app: program.app, located: null, file: null, offset: 0, relayOffset: 0, relayStatus: null, reader: null, state: null, program, unread: false, shown, busy: false, again: false, error: null };
+          entry = { tab: tab.tab, pid: program.pid, app: program.app, located: null, file: null, offset: 0, relayOffset: 0, relayStatus: null, relayTurn: null, interrupted: null, reader: null, state: null, program, unread: false, shown, busy: false, again: false, error: null };
           tabs.set(tab.tab, entry);
           refresh(entry);
           continue;

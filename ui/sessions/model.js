@@ -45,6 +45,35 @@ export function emptyState(agent, session) {
   };
 }
 
+/**
+ * Ends the open turn of the state with an interrupt of the person that the session file does not name: the system event interrupt with
+ * {reason: "interrupted", message: null} and turn.end, as an interrupt record gives them (docs/spec/sessions.md#interrupts). Returns the
+ * mark that reopenTurn takes, or null when no turn is open.
+ */
+export function endInterrupted(state, time) {
+  if (state.turn === null) return null;
+  const mark = { at: state.items.length, turn: state.turn, turns: state.turns };
+  apply(state, { type: "system", subtype: "interrupt", time, text: null, data: { reason: "interrupted", message: null } });
+  apply(state, { type: "turn.end", time, durationMs: null });
+  return mark;
+}
+
+/** Takes back the interrupt that endInterrupted gave, so the records of the same turn that the session file writes later end it once. */
+export function reopenTurn(state, mark) {
+  state.items.splice(mark.at, 2);
+  state.turn = mark.turn;
+  state.turns = mark.turns;
+}
+
+/**
+ * Whether an event of the session file belongs to the turn that a provisional interrupt ended: an answer, a call, a result, an interrupt
+ * record or the end of that turn. A prompt of the person starts the next turn and keeps the interrupt.
+ */
+export function continuesTurn(event) {
+  return event.type === "assistant" || event.type === "tool.call" || event.type === "tool.result" || event.type === "turn.end"
+    || (event.type === "system" && event.subtype === "interrupt");
+}
+
 const later = (a, b) => (a === null || (b !== null && b > a) ? b : a);
 
 function push(state, item) {

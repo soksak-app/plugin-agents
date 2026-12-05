@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A128: A claude turn that the person interrupted before the agent wrote any record of it, with no interrupt record and no `Stop` hook, ends with an interrupt when the relay opened it and the program of the tab is idle; a later record of the same turn takes that interrupt back, so the turn ends once.
 - A127: Version 0.0.20 is released.
 - A126: `agents.session.view {tab}` takes its viewer from the caller of the request that core 0.0.73 gives the handler, refuses a request of core or of an outside connection and any parameter other than `tab`, and takes no `viewer`; `engines.soksak` is `^0.0.73`.
 - A125: `session watch` compares the times of its files with `since` every 250 ms while it runs, so a change that no watcher of the system reports, such as one made before a late watcher started on a loaded machine, still ends the watch; an entry that is gone ends it too.

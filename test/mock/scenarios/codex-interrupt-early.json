@@ -1,0 +1,76 @@
+{
+  "agent": {
+    "program": "/opt/homebrew/bin/codex",
+    "home": ".codex",
+    "ignored": "^(log|cache|plugins|packages|vendor_imports|ambient-suggestions|pets|tui-luna-reserve|computer-use|node_repl|generated_images|visualizations|backups|skills)(/|$)",
+    "exit": "/quit",
+    "answers": [
+      {
+        "pattern": "Update available[\\s\\S]*2\\. Skip",
+        "keys": "2\r"
+      },
+      {
+        "pattern": "Continue without trusting[\\s\\S]*enter confirm",
+        "keys": "3\r"
+      },
+      {
+        "pattern": "Do you trust the contents of this directory[\\s\\S]*(Press enter|enter confirm)",
+        "keys": "1\r"
+      }
+    ],
+    "ready": "Ask Codex to do anything|\u203a\\s*$"
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--no-daemon",
+        "-m",
+        "gpt-5.6-luna"
+      ],
+      "ms": 10000
+    },
+    {
+      "type": "text",
+      "text": "Write the numbers from 1 to 2000 in words, one per line, with no other text."
+    },
+    {
+      "type": "sleep",
+      "ms": 200
+    },
+    {
+      "type": "keys",
+      "keys": "\u001b"
+    },
+    {
+      "type": "sleep",
+      "ms": 5000
+    },
+    {
+      "type": "text",
+      "text": "Write the numbers from 1 to 3000 in words, one per line, with no other text."
+    },
+    {
+      "type": "sleep",
+      "ms": 800
+    },
+    {
+      "type": "keys",
+      "keys": "\u001b"
+    },
+    {
+      "type": "sleep",
+      "ms": 5000
+    },
+    {
+      "type": "text",
+      "text": "Say ok in one word."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

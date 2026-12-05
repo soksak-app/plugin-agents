@@ -1,0 +1,155 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      }
+    ],
+    "relay": true
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Write the numbers from 1 to 2000 in words, one per line, with no other text."
+    },
+    {
+      "type": "sleep",
+      "ms": 1300
+    },
+    {
+      "type": "keys",
+      "keys": "\u001b"
+    },
+    {
+      "type": "sleep",
+      "ms": 4000
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "text",
+      "text": "Write the numbers from 1 to 3000 in words, one per line, with no other text."
+    },
+    {
+      "type": "sleep",
+      "ms": 2400
+    },
+    {
+      "type": "keys",
+      "keys": "\u001b"
+    },
+    {
+      "type": "sleep",
+      "ms": 4000
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "text",
+      "text": "Run the shell command `find / -name no-such-file-here` with the Bash tool in the foreground, wait for it to finish, and then reply with the single word done."
+    },
+    {
+      "type": "sleep",
+      "ms": 8000
+    },
+    {
+      "type": "keys",
+      "keys": "\u001b"
+    },
+    {
+      "type": "sleep",
+      "ms": 4000
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "text",
+      "text": "Say ok in one word."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

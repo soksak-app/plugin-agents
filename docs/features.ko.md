@@ -1,6 +1,7 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
+- [o] A128 — P0, A122와 A97 다음: 에이전트가 턴의 기록을 하나도 쓰기 전에 사람이 중단한 claude 턴은 tracker가 중계와 program state에서 읽는 중단으로 끝난다([중단](spec/sessions.ko.md#중단)). 입력: 사람이 모델이 답하기 전인 두 프롬프트의 1.3초 뒤와 2.4초 뒤, 그리고 호출이 도는 프롬프트의 8초 뒤에 Escape를 누른 뒤 턴이 끝나는 줄을 입력한, 중계와 함께 기록한 claude 세션의 재생(`test/mock/timelines/claude-interrupt-early.jsonl`, claude 2.1.337)과, 두 프롬프트의 0.2초 뒤와 0.8초 뒤에 중단한 codex 세션의 재생(`codex-interrupt-early.jsonl`, codex 0.174.0). 기대: 앞의 두 프롬프트에서 Claude Code는 프롬프트를 쓰고 중단 기록도 `Stop`도 쓰지 않았으며 프로그램은 `idle`을 알렸다. 중계가 `UserPromptSubmit`으로 턴을 열고 `Stop`, `StopFailure`, `SessionEnd` 어느 것으로도 닫지 않았으므로, 그 알림에서 tracker는 `system {subtype: "interrupt", data: {reason: "interrupted", message: null}}`과 `turn.end`로 턴을 끝낸다. 세 번째에서는 Claude Code가 멈춘 결과와 중단 기록을 쓰기 전에 프로그램이 `idle`을 알렸으므로, 턴은 `idle`에서 끝나고 그 기록이 그 중단을 거둔 뒤 호출 다음에 멈춘 메시지로 턴을 한 번 끝낸다. `Stop`으로 끝난 턴은 중단을 받지 않는다. Codex는 두 이른 중단 모두에 `turn_aborted`를 쓰므로 그 턴은 자기 레코드로 끝나며, 0.2초에는 Codex가 프롬프트를 아직 쓰지 않았으므로 그 중단 앞에는 프롬프트가 없다. Red: 앞의 두 프롬프트의 턴이 프로그램이 idle이 된 뒤에도 열려 있었으므로 페이지는 끝나지 않는 턴을 보였다. `test/sessions-interrupt-early.test.mjs`가 `the turn of prompt 1 ends at idle`로 실패했다. 확인: `test/sessions-interrupt-early.test.mjs`와 `test/sessions-interrupt.test.mjs`가 통과한다.
 - [~] A127 — P0, A125와 A126 다음: A125와 A126을 0.0.20으로 릴리즈한다.
   - [o] A127-1 — 버전 0.0.20을 선언해 릴리즈 실행이 A125와 A126을 게시하게 한다.
   - [ ] A127-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.
