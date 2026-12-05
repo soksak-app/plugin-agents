@@ -1,0 +1,27 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

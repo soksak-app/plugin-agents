@@ -254,3 +254,12 @@ test("the address of an MCP server is chosen with ←/→, and a form refuses an
   await assert.rejects(respondSession(at("codex-form-gift").call, grid("codex"), { tab: "t", action: "form", values: { Name: "ada" }, submit: "accept" }, null, { pause }), /asks Gift wrap; give it a value/u);
   await assert.rejects(respondSession(at("claude-permission").call, grid("claude-code"), { tab: "t", action: "form", values: {}, submit: "accept" }, null, { pause }), /offers no form/u);
 });
+
+// claude-trust-moved: the trust question of a new claude after ↓ (scenarios/claude-trust-move.json), whose choices have no numbers, so the
+// rows above them end at the first row of a choice and the question stays the same while the cursor moves.
+test("choose answers the trust question of a new claude, whose choices have no numbers", async () => {
+  const terminal = recorded("claude-trust", { [`claude-trust ${DOWN}`]: "claude-trust-moved", "claude-trust-moved \r": "claude-input-empty" });
+  const reply = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 1, text: "Yes, I trust this folder", expect: { title: "Accessing workspace:", question: null } }, null, { pause });
+  assert.equal(reply.done, true);
+  assert.deepEqual(terminal.typed, [DOWN, "\r"]);
+});

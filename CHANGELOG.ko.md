@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A151: `choose`는 새 claude의 신뢰 질문처럼 번호 없는 선택지의 질문에도 답한다. A150부터는 화살표 키를 친 뒤 거부했다.
 - A150: `agents.session.respond`는 MCP 서버가 elicitation으로 묻는 form이나 주소에 claude와 codex 모두에서 `form {values, submit}`과 `choose`로 답하고, `wait`는 form을 칸과 함께 준다. `choose`는 커서가 선택지에 그려진 뒤 Enter를 친다.
 - A149: `agents.session.meta`는 탭의 세션 파일을 읽기 전에도 `read` false와, 새 claude의 신뢰 질문처럼 화면이 보이는 질문을 `wait`로 담아 답한다. 전에는 그 탭을 거부했다.
 - A148: 목 세션 기록기는 질문을 터미널이 그린 화면에서 읽고, 질문이 보이지 않을 때만 키, 한 줄, 종료를 입력하며, 화면이 줄을 다 그린 뒤 Enter를 누르고, 턴이 시작하지 않거나 끝나지 않거나 프로그램이 끝나지 않으면 멈춘다. 전에는 열린 칸에 `/exit`를 입력해 호출을 승인했다.

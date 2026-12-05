@@ -924,7 +924,12 @@ export async function respondSession(call, grid, { tab, action, index, text, key
   // The same question: its title, its question and the rows above its choices, such as the command of a permission question, so the next
   // question with the same words for another command is another question.
   // A form changes its rows while it is filled, so it is the same while its title and message are.
-  const headOf = (value) => (value.form !== null ? "" : JSON.stringify(value.lines.slice(0, value.lines.findIndex((row) => NUMBERED_ROW.test(row)))));
+  // The rows above the choices end at the first row of a choice, numbered or, as in the trust question of claude, not.
+  const headOf = (value) => {
+    if (value.form !== null) return "";
+    const first = value.lines.findIndex((row) => NUMBERED_ROW.test(row) || value.choices.some((choice) => row.replace(/^[❯›>]\s+/u, "") === choice.text));
+    return JSON.stringify(first < 0 ? value.lines : value.lines.slice(0, first));
+  };
   const same = (now) => now !== null && now.title === box.title && now.question === box.question && headOf(now) === headOf(box);
   const choiceAt = (at) => {
     const choice = box.choices.find((entry) => entry.index === at);

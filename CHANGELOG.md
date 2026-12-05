@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A151: `choose` answers a question whose choices have no numbers, such as the trust question of a new claude; since A150 it refused after typing the arrow keys.
 - A150: `agents.session.respond` answers the form or the address that an MCP server asks through elicitation, with `form {values, submit}` and `choose`, for claude and codex, and `wait` gives the form with its fields; `choose` types Enter once the cursor is drawn on the choice.
 - A149: `agents.session.meta` answers before the session file of a tab is read, with `read` false and the question that the screen shows as `wait`, such as the trust question of a new claude; it refused the tab before.
 - A148: The recorder of the mock sessions reads a question from the screen as a terminal draws it, types keys, a line or an exit only while no question is shown, types Enter after a line once the screen shows the line, and stops when a turn does not start or end or the program does not exit; it typed `/exit` into an open field before, which approved a call.
