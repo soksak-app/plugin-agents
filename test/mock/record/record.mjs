@@ -22,6 +22,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withRelayHooks } from "../../../bin/relay.mjs";
 import { answerOf, KEYS_LINE, showsLine } from "./answers.mjs";
+import { removeTraces } from "./traces.mjs";
 import xterm from "@xterm/headless";
 
 const [scenarioPath, timelinePath] = process.argv.slice(2);
@@ -33,6 +34,19 @@ const project = realpathSync(mkdtempSync(join(tmpdir(), "mock-session-")));
 // the user identifier and the project folder with each character other than a letter or a digit as "-", such as Claude Code's
 // claude-{uid}/{project}.
 const tasks = realpathSync("/tmp");
+// The processes of the CLI that run now, by the identifier that pty.py gives.
+const running = new Set();
+// The end of the recorder, whether it ends, stops or fails, ends the CLI first, so it writes nothing after, and removes the traces of the
+// project folder outside the timeline (traces.mjs).
+process.on("exit", () => {
+  for (const pid of running) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  }
+  removeTraces({ project, person: homedir(), uid: process.getuid() });
+});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(1));
 const start = Date.now();
 writeFileSync(timelinePath, "");
 
@@ -200,7 +214,7 @@ function launch(given) {
   terminal = new xterm.Terminal({ cols: 120, rows: 40, allowProposedApi: true, scrollback: 0 });
   const added = agent.relay === true ? ["--settings", relaySettings()] : [];
   // pty.py gives the CLI a terminal; its input is typed through the pipe.
-  child = spawn("python3", ["-I", new URL("./pty.py", import.meta.url).pathname, "120", "40", agent.program.replace(/^~/u, homedir()), ...args, ...added], {
+  const wrapper = spawn("python3", ["-I", new URL("./pty.py", import.meta.url).pathname, "120", "40", agent.program.replace(/^~/u, homedir()), ...args, ...added], {
     cwd: project,
     // The variables of an agent session that runs the recorder mark the CLI as its child, which then saves no transcript; they are left out.
     env: {
@@ -213,6 +227,7 @@ function launch(given) {
     },
     stdio: ["pipe", "pipe", "pipe"],
   });
+  child = wrapper;
   child.stdout.on("data", (chunk) => {
     const text = chunk.toString("utf8");
     // The reports of the Program Status Protocol are the program state that the terminal gives core.grid.
@@ -228,6 +243,12 @@ function launch(given) {
   child.stderr.once("data", (chunk) => {
     const found = /^pid (\d+)/u.exec(chunk.toString("utf8"));
     write({ op: "process", pid: found === null ? null : Number(found[1]), args: given });
+    if (found !== null) {
+      const pid = Number(found[1]);
+      running.add(pid);
+      // pty.py ends after the CLI ends.
+      wrapper.on("close", () => running.delete(pid));
+    }
   });
 }
 

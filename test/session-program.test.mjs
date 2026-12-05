@@ -6,14 +6,22 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const PROGRAM = fileURLToPath(new URL("../bin/session.mjs", import.meta.url));
+// The folders that the checks make, removed when the checks of the file end, also when one fails.
+const made = [];
+const folderOf = (prefix) => {
+  const folder = mkdtempSync(join(tmpdir(), prefix));
+  made.push(folder);
+  return folder;
+};
+after(() => { for (const folder of made) rmSync(folder, { recursive: true, force: true }); });
 const run = (...args) => execFileSync(process.execPath, [PROGRAM, ...args], { encoding: "utf8" });
 
 function home() {
-  const folder = mkdtempSync(join(tmpdir(), "agents-session-"));
+  const folder = folderOf("agents-session-");
   mkdirSync(join(folder, "sessions"));
   mkdirSync(join(folder, "projects", "-work-app"), { recursive: true });
   writeFileSync(join(folder, "sessions", "4242.json"), JSON.stringify({ pid: 4242, sessionId: "s1", cwd: "/work/app", status: "busy", name: "fixer", startedAt: 1, version: "9.9.9" }));
@@ -75,7 +83,7 @@ test("watch exits at once for a change after since, and else at the next append 
 });
 
 test("watch of a folder of homes follows each home inside it", async () => {
-  const root = mkdtempSync(join(tmpdir(), "agents-homes-"));
+  const root = folderOf("agents-homes-");
   const account = home();
   const inside = join(root, "a1");
   execFileSync("mv", [account, inside]);
@@ -121,7 +129,7 @@ test("watch whose watchers report nothing reports an append, a gone entry and a 
   const gone = silentRun(folder, lastRead());
   setTimeout(() => rmSync(join(folder, "sessions", "4242.json")), 600);
   assert.deepEqual((await gone).changed, [join(folder, "sessions", "4242.json")]);
-  const root = mkdtempSync(join(tmpdir(), "agents-homes-"));
+  const root = folderOf("agents-homes-");
   const made = silentRun(root, lastRead());
   setTimeout(() => {
     const account = home();
@@ -142,7 +150,7 @@ test("the programs refuse arguments of another form", () => {
 // A codex home with the rollouts of three threads of one process: its first thread, a subagent of it, and the thread that /new started.
 const THREADS = { first: "01a24009-f32d-72d2-afdb-7d717013ca6f", agent: "01a2400a-e17b-7763-9436-156a562074e8", fresh: "01a2400b-6a5c-7243-9268-4b54f0fb6aac" };
 function codexHome() {
-  const folder = mkdtempSync(join(tmpdir(), "agents-codex-"));
+  const folder = folderOf("agents-codex-");
   mkdirSync(join(folder, "thread-writer-locks"));
   const day = (id) => {
     const time = new Date(Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16));

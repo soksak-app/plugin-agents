@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A163: A recording removes its project folder and its entries in `~/.claude.json`, `~/.claude/projects`, `/tmp/claude-<uid>` and `~/.codex/config.toml` when it ends or stops, and the checks remove their temporary folders.
 - A159: `submit` answers `{tab, taken}`: taken at the prompt of its line that the session gives after Enter, not taken with a reason when a report of the program state after Enter is idle and a later read of the screen still shows the line, in either order of the two statuses; it waits on events only.
 - A161: The hint `Press up to edit queued messages` in the empty input line of claude reads as an empty line.
 - A162: The input line reads a prompt that the person recalled with Up, which claude draws under its `History` rule, and `submit` erases it before its line.

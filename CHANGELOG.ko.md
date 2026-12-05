@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A163: 기록은 끝나거나 멈출 때 프로젝트 폴더와 `~/.claude.json`, `~/.claude/projects`, `/tmp/claude-<uid>`, `~/.codex/config.toml`의 그 항목을 지우고, 검사는 자기 임시 폴더를 지운다.
 - A159: `submit`은 `{tab, taken}`을 답한다. Enter 뒤 세션이 그 줄의 프롬프트를 주면 받은 것이고, Enter 뒤 program state 보고가 idle이고 그 뒤의 화면 읽기에도 줄이 남아 있으면, 두 status의 순서와 상관없이 이유와 함께 받지 않은 것이다. 사건으로만 기다린다.
 - A161: claude의 빈 입력 줄에 그려진 안내 `Press up to edit queued messages`는 빈 줄로 읽는다.
 - A162: 입력 줄은 claude가 `History` 선 아래에 그리는, 사람이 Up으로 불러온 프롬프트를 읽고, `submit`은 줄을 치기 전에 그것을 지운다.
