@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A131: Version 0.0.21 is released.
 - A130: `agents.session.resume` takes `tab`, a terminal tab whose agent ended, and types the command line of the resume at the prompt of its shell, so the tab and a page drawn over it follow the resumed session; a tab whose agent runs, whose program works or waits, whose shell runs a command or whose terminal session ended is refused.
 - A129: `agents.session.view` is removed, with no replacement: the GUI of a session is drawn over its terminal tab, so the session is shown while that tab is the shown tab of its card, and no tab of another plugin declares a view of it. `engines.soksak` stays `^0.0.72`.
 - A128: A claude turn that the person interrupted before the agent wrote any record of it, with no interrupt record and no `Stop` hook, ends with an interrupt when the relay opened it and the program of the tab is idle; a later record of the same turn takes that interrupt back, so the turn ends once.
