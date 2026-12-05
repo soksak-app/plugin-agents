@@ -742,6 +742,14 @@ function claudeMenu(body) {
   return { title: "MCP servers", choices };
 }
 
+/** The buttons of a row that holds two or more of them apart by runs of spaces, the one under the cursor marked ❯, or null. */
+function rowButtons(row) {
+  if (!/❯/u.test(row)) return null;
+  const parts = row.trim().split(/\s{2,}/u).filter((part) => part !== "");
+  if (parts.length < 2 || parts.some((part) => /^\d+[.)]\s/u.test(part.replace(/^❯\s+/u, "")))) return null;
+  return parts.map((part, index) => ({ index, text: part.replace(/^❯\s+/u, ""), current: part.startsWith("❯"), amend: false }));
+}
+
 /**
  * The question box that the agent CLI of kind shows on the screen rows, or null when it shows none: {title, question, lines, choices, input,
  * actions}. The box ends at the row of its keys. claude draws it below a rule, the rule above the box whose next row is not a choice,
@@ -786,6 +794,14 @@ export function waitScreen(rows, kind, { width } = {}) {
   if (signIn !== null) return { ...signIn, lines, links, choices: [], form: null, actions };
   const menu = kind === "claude" ? claudeMenu(body) : null;
   if (menu !== null) return { title: menu.title, question: null, lines, links, choices: menu.choices, input: { kind: "choice" }, form: null, actions };
+  // Buttons on one row, which ←/→ switch, such as `❯ Reopen URL    Skip confirmation` of claude while an MCP server completes a sign-in.
+  if (/←\/→ to switch/u.test(keyRow)) {
+    const buttons = body.map((row) => rowButtons(row)).find((found) => found !== null);
+    if (buttons !== undefined) {
+      const rows = body.filter((row) => row.trim() !== "" && !BOX_LINE.test(row) && rowButtons(row) === null).map((row) => row.trim());
+      return { title: rows[0] ?? null, question: rows[1] ?? null, lines, links, choices: buttons, input: { kind: "choice" }, form: null, actions };
+    }
+  }
   const choices = screenChoices(body, { width });
   const firstChoice = body.findIndex((row) => NUMBERED_ROW.test(row) || CURSOR.test(row));
   const head = (firstChoice < 0 ? body : body.slice(0, firstChoice)).filter((row) => row.trim() !== "" && !BOX_LINE.test(row)).map((row) => row.trim());
@@ -835,7 +851,7 @@ export function waitScreen(rows, kind, { width } = {}) {
 export function waitOf(relayed, box) {
   if (box === null) return relayed === null ? null : { ...relayed, title: null, question: null, lines: [], links: [], choices: [], input: null, form: null, actions: [] };
   const told = /^Authenticate with /u.test(box.title ?? "") || box.title === "MCP servers" || box.lines[1] === "MCP server" ? "mcp"
-    : box.form !== null || /wants to open a URL$/u.test(box.title ?? "") ? "elicitation"
+    : box.form !== null || /wants to open a URL$|— waiting for completion$/u.test(box.title ?? "") ? "elicitation"
     : box.actions.some((entry) => entry.key === "ctrl+g") || box.lines.some((row) => /^[☐☒]/u.test(row))
     ? "question"
     : /^(?:Do you want to|Would you like to run|Allow the .+ MCP server to run tool)/u.test(box.question ?? "") ? "permission" : "other";
@@ -846,20 +862,34 @@ export function waitOf(relayed, box) {
  * The meta values of the session of the tab (sessionMeta) whose wait holds the question box that the screen of the tab shows (waitOf). A tab
  * that cannot be written, whose screen cannot be read, gives the relayed wait with empty values of the box.
  */
-export async function sessionMetaOnScreen(call, grid, tracker, { tab }, terminal = null) {
+export async function sessionMetaOnScreen(call, grid, tracker, { tab }, terminal = null, { pause = sleep } = {}) {
   const meta = sessionMeta(tracker, { tab });
-  let screen;
+  let target;
   try {
-    screen = await screenRows(call, writeTarget(grid, tab, terminal), terminal);
+    target = writeTarget(grid, tab, terminal);
   } catch {
     return { ...meta, wait: waitOf(meta.wait, null), input: null };
   }
+  // Right after its view attached, such as after a reload of the window, a terminal gives its screen a moment later; the screen is read
+  // again for a while before meta answers without it.
+  let screen = null;
+  for (let reads = 0; screen === null && reads < META_READS; reads += 1) {
+    try {
+      screen = await screenRows(call, target, terminal);
+    } catch {
+      await pause(META_PAUSE);
+    }
+  }
+  if (screen === null) return { ...meta, wait: waitOf(meta.wait, null), input: null };
   const options = { width: screen.width };
   return { ...meta, wait: waitOf(meta.wait, waitScreen(screen.rows, meta.kind, options)), input: inputValue(screen.rows, meta.kind, options) };
 }
 
 // How often and how long respond reads the screen again after its keys, until the screen that they draw is drawn.
 const RESPOND_READS = 60;
+// How often and how long meta reads a screen that the terminal does not give yet.
+const META_READS = 20;
+const META_PAUSE = 100;
 const RESPOND_PAUSE = 50;
 // How long a form waits after the cursor moved before its next key, which the CLI would read with the focus before the move.
 const FORM_SETTLE = 400;
@@ -1030,7 +1060,9 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     return false;
   };
   const box = await read();
-  if (box === null || (box.choices.length === 0 && box.form === null && box.input?.kind !== "text")) throw new Error(`tab ${tab} shows no question to answer`);
+  if (box === null) throw new Error(`tab ${tab} shows no question to answer`);
+  // A box without choices, form or field still takes the keys of its row of keys, such as Esc.
+  if (box.choices.length === 0 && box.form === null && box.input?.kind !== "text" && action !== "cancel" && action !== "key") throw new Error(`tab ${tab} shows no question to answer`);
   if (expect !== undefined && expect !== null && (expect.title !== box.title || expect.question !== box.question)) {
     throw new Error(`the question of tab ${tab} changed before the answer; read it again`);
   }
@@ -1045,8 +1077,8 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     if (LINE_BREAK.test(value)) throw new Error("text must not contain CR or LF");
     return value;
   };
-  // The buttons of an address that an MCP server asks claude to open lie on one row, which ←/→ switch.
-  const across = /wants to open a URL$/u.test(box.title ?? "");
+  // Buttons that lie on one row, such as those of an address that an MCP server asks claude to open, are switched with ←/→.
+  const across = box.choices.length > 1 && box.lines.some((row) => box.choices.every((choice) => row.includes(choice.text)) && row.includes("❯"));
   const moveTo = async (choice) => {
     const from = box.choices.find((entry) => entry.current).index;
     const [forward, back] = across ? ["\u001b[C", "\u001b[D"] : ["\u001b[B", "\u001b[A"];
@@ -1198,4 +1230,14 @@ export async function draftSession(call, grid, { tab, text, expect }, terminal =
     await pause(RESPOND_PAUSE);
   }
   throw new Error(`the input line of tab ${tab} reads ${JSON.stringify(now.text)}, not the draft`);
+}
+
+/**
+ * The values of the screen of a tab that the rows of agents.session.list give: input, the input line (inputValue), and wait, the identity
+ * of the question box that the screen shows, {kind, title, question}, or null, so any change of the box changes the row.
+ */
+export function screenValues(rows, kind, { width } = {}) {
+  const box = waitScreen(rows, kind, { width });
+  const told = box === null ? null : waitOf(null, box);
+  return { input: inputValue(rows, kind, { width }), wait: told === null ? null : { kind: told.kind, title: told.title, question: told.question } };
 }

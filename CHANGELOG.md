@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A155: Each row of `agents.session.list` gives `wait`, the identity of the question box on the screen, so it changes with every box; meta reads a screen that is not given yet again; buttons on one row, such as those of the box that waits for an MCP server to complete an address, are choices, and a box without choices takes `cancel`.
 - A154: `input` of meta and of the rows of `agents.session.list` is the input line of the terminal, which the list follows as the person types, and `agents.session.draft {tab, text, expect?}` replaces it without submitting it; `clear` erases a line of several rows.
 - A153: The sign-in of an MCP server over HTTP that requires OAuth reads as `wait` in claude, the MCP menu, the view of a server and the sign-in box with its whole address in `links`, and `respond` moves through it and fills its field; codex names its login in its warnings. Recordings never open a browser of the person.
 - A152: `choose` answers the address that an MCP server asks claude to open; since A151 it refused after typing the arrow key.

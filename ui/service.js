@@ -17,7 +17,7 @@ import { createResumeActions } from "./sessions/resume-actions.js";
 import { createStatusValues } from "./sessions/status-values.js";
 import { createScreenReads } from "./sessions/screen-reads.js";
 import { screenEffort, screenNotices } from "./sessions/screen-notices.js";
-import { answerSession, clearSession, interruptSession, draftSession, inputValue, readSession, respondSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMetaOnScreen, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
+import { answerSession, clearSession, interruptSession, draftSession, readSession, screenValues, respondSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMetaOnScreen, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { pastSessions } from "./sessions/history.js";
@@ -108,7 +108,7 @@ const inputLines = createInputLines({
   },
   read: async (tab, kind) => {
     const { rows, width } = await tabScreenRows(callCore, grid, tab, await terminalWrites());
-    return inputValue(rows, kind, { width });
+    return screenValues(rows, kind, { width });
   },
   changed: () => publishList(),
   report: (error) => reportError(WHERE, `input line: ${error?.message ?? error}`),

@@ -1,0 +1,48 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      },
+      {
+        "pattern": "Sign In Tool[\\s\\S]*Do you want to proceed\\?[\\s\\S]*Esc to cancel",
+        "keys": "\r"
+      },
+      {
+        "pattern": "wants to open a URL[\\s\\S]*❯ Accept[\\s\\S]*←/→ to switch",
+        "keys": "\r"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku",
+        "--permission-mode",
+        "default",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\": {\"ask\": {\"command\": \"node\", \"args\": [\"{mock}/mcp/server.mjs\"], \"env\": {\"MCP_LOG\": \"{timeline}.mcp\"}}}}"
+      ],
+      "ms": 10000
+    },
+    {
+      "type": "text",
+      "text": "Call the sign_in tool of the ask MCP server once, then reply with what it returned."
+    },
+    {
+      "type": "idle",
+      "timeout": 60000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

@@ -26,8 +26,8 @@ export function rowDetail(node) {
 }
 
 /**
- * The value of the status agents.session.list: the rows of the followed sessions, each with input, the input line that inputs gives for its
- * tab ({text} or null), null without inputs.
+ * The value of the status agents.session.list: the rows of the followed sessions, each with input and wait, the input line ({text}) and
+ * the identity of the question box ({kind, title, question}) that the screen of its tab shows, as inputs gives them, else null.
  */
 export function sessionStatus(rows, inputs = null) {
   return rows.filter((row) => row !== null).map((row) => ({
@@ -43,6 +43,7 @@ export function sessionStatus(rows, inputs = null) {
     unread: row.unread,
     last: row.last,
     error: row.error,
-    input: inputs?.get(row.tab) ?? null,
+    input: inputs?.get(row.tab)?.input ?? null,
+    wait: inputs?.get(row.tab)?.wait ?? null,
   }));
 }

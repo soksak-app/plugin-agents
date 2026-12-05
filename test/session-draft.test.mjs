@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { draftSession, inputValue } from "../ui/sessions/commands.js";
+import { draftSession, inputValue, screenValues, sessionMetaOnScreen } from "../ui/sessions/commands.js";
 import { createInputLines } from "../ui/sessions/input-lines.js";
 import { sessionStatus } from "../ui/sessions/rows.js";
 
@@ -66,8 +66,10 @@ test("draft refuses a line that changed from expect, a question, and a paste tha
 
 test("the rows of agents.session.list give the input line of their tab", () => {
   const row = { tab: "t", kind: "claude", session: "s", title: null, subtitle: null, state: "idle", cwd: null, branch: null, prs: [], unread: false, last: null, error: null };
-  assert.deepEqual(sessionStatus([row], new Map([["t", { text: "draft" }]]))[0].input, { text: "draft" });
-  assert.equal(sessionStatus([row])[0].input, null);
+  const box = { kind: "permission", title: "Bash command", question: "Do you want to proceed?" };
+  const listed = sessionStatus([row], new Map([["t", { input: { text: "draft" }, wait: box }]]))[0];
+  assert.deepEqual([listed.input, listed.wait], [{ text: "draft" }, box]);
+  assert.deepEqual([sessionStatus([row])[0].input, sessionStatus([row])[0].wait], [null, null]);
 });
 
 test("the input lines are read after a change of the screen, and a change of the line is told once", async () => {
@@ -122,4 +124,26 @@ test("draft empties a codex composer of several rows with Ctrl+C where Ctrl+U le
   const busy = recorded("codex-draft-lines", {});
   await assert.rejects(draftSession(busy.call, working, { tab: "t", text: "x" }, null, { pause }), /codex works, and Ctrl\+C would stop its turn/u);
   assert.deepEqual(busy.typed, [ERASE]);
+});
+
+// The rows change whenever the question box changes: screenValues gives its identity, which differs between the permission question of
+// a shell command and that of a tool of an MCP server, and is null at the prompt.
+test("the identity of the question box on the screen is a value of the row, as the input line is", () => {
+  assert.deepEqual(screenValues(screen("claude-permission"), "claude", { width: 120 }), { input: null, wait: { kind: "permission", title: "Bash command", question: "Do you want to proceed?" } });
+  assert.deepEqual(screenValues(screen("claude-mcp-permission"), "claude", { width: 120 }).wait, { kind: "permission", title: "Tool use", question: "Do you want to proceed?" });
+  assert.deepEqual(screenValues(screen("claude-draft-one"), "claude", { width: 120 }), { input: { text: "draft from the page" }, wait: null });
+});
+
+test("meta reads the screen again while the terminal does not give it yet, and then gives its box", async () => {
+  let reads = 0;
+  const call = async (name) => {
+    if (name !== "core.session.read") throw new Error(`unexpected ${name}`);
+    reads += 1;
+    if (reads < 3) throw new Error("the view has not attached yet");
+    return { rows: screen("claude-permission") };
+  };
+  const tracker = { row: () => ({ tab: "t", kind: "claude", session: "s", title: null, state: "waiting" }), stateOf: () => null };
+  const meta = await sessionMetaOnScreen(call, grid("claude-code"), tracker, { tab: "t" }, null, { pause });
+  assert.equal(reads, 3);
+  assert.equal(meta.wait.title, "Bash command");
 });

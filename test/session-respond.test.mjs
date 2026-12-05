@@ -321,3 +321,18 @@ test("the field of the sign-in box reads the whole address that it wraps onto it
   const box = waitScreen(screen("claude-mcp-signin-pasted"), "claude");
   assert.match(box.input.text, /^http:\/\/localhost:\d+\/callback\?state=[\w-]+&code=code-[0-9a-f]{24}$/u);
 });
+
+// claude-url-waiting: after an accepted address claude waits for the server to complete it, with the buttons `❯ Reopen URL    Skip
+// confirmation` on one row (scenarios/claude-url-waiting.json).
+test("the buttons of the box that waits for the completion of an address are its choices, and Esc cancels a box", async () => {
+  const box = waitScreen(screen("claude-url-waiting"), "claude", { width: 120 });
+  assert.deepEqual([box.title, box.question, waitOf(null, box).kind], ["MCP server “ask” — waiting for completion", "Sign in to the test service.", "elicitation"]);
+  assert.deepEqual(box.choices.map((choice) => [choice.text, choice.current]), [["Reopen URL", true], ["Skip confirmation", false]]);
+  assert.deepEqual(box.links, ["http://127.0.0.1:9/sign-in"]);
+  const terminal = recorded("claude-url-waiting", { "claude-url-waiting \u001b": "claude-input-empty" });
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "cancel" }, null, { pause });
+  assert.deepEqual(terminal.typed, ["\u001b"]);
+  const moved = recorded("claude-url-waiting", {});
+  await assert.rejects(respondSession(moved.call, grid("claude-code"), { tab: "t", action: "choose", index: 1 }, null, { pause }), /did not reach choice 1/u);
+  assert.deepEqual(moved.typed, [RIGHT], "the buttons on one row are switched with →");
+});
