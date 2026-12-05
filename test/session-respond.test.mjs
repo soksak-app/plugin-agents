@@ -337,6 +337,16 @@ test("the buttons of the box that waits for the completion of an address are its
   assert.deepEqual(moved.typed, [RIGHT], "the buttons on one row are switched with →");
 });
 
+// Reopen URL opens the address again and leaves the box that waits, as the capturing browser of a window saw a second address while the
+// screen kept the box; the answer is the Enter on the button, not a change of the box.
+test("Reopen URL of the box that waits for completion keeps its box, and respond answers it", async () => {
+  const box = waitScreen(screen("claude-url-waiting"), "claude", { width: 120 });
+  assert.deepEqual(box.choices.map((choice) => [choice.text, choice.stays]), [["Reopen URL", true], ["Skip confirmation", false]]);
+  const terminal = recorded("claude-url-waiting", { "claude-url-waiting \r": "claude-url-waiting" });
+  const reply = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 0, text: "Reopen URL" }, null, { pause });
+  assert.deepEqual([reply.done, terminal.typed], [true, ["\r"]]);
+});
+
 // claude-url-skip: the same box after →, which claude draws as `Reopen URL  ❯ Skip confirmation` (scenarios/claude-url-skip.json); the
 // row of the buttons changes with the cursor and is not a row of the head of the box.
 test("a button on one row is chosen once the cursor is drawn on it, though its row changes", async () => {

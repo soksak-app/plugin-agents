@@ -801,7 +801,11 @@ export function waitScreen(rows, kind, { width } = {}) {
     const buttons = body.map((row) => rowButtons(row)).find((found) => found !== null);
     if (buttons !== undefined) {
       const rows = body.filter((row) => row.trim() !== "" && !BOX_LINE.test(row) && rowButtons(row) === null).map((row) => row.trim());
-      return { title: rows[0] ?? null, question: rows[1] ?? null, lines, links, choices: buttons, input: { kind: "choice" }, form: null, actions };
+      // Reopen URL of the box that waits for completion opens the address again and keeps the box: stays tells a choice that its box
+      // keeps showing after the answer.
+      const waiting = /— waiting for completion$/u.test(rows[0] ?? "");
+      const choices = buttons.map((button) => ({ ...button, stays: waiting && button.text === "Reopen URL" }));
+      return { title: rows[0] ?? null, question: rows[1] ?? null, lines, links, choices, input: { kind: "choice" }, form: null, actions };
     }
   }
   const choices = screenChoices(body, { width });
@@ -1102,6 +1106,8 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     if (typeof text === "string" && choice.text !== text) throw new Error(`choice ${index} of tab ${tab} reads ${JSON.stringify(choice.text)}`);
     await moveTo(choice);
     await typeInto(call, target, terminal, "\r");
+    // A choice that its box keeps, such as Reopen URL, is answered by its Enter; the box does not change.
+    if (choice.stays === true) return { tab, action, done: true, screen: { title: box.title, question: box.question } };
   } else if (action === "amend") {
     const value = lineOf(text);
     const choice = choiceAt(index);
