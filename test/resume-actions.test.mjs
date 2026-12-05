@@ -38,14 +38,14 @@ test("an agent tab whose session ended gets the action 재개, a press resumes i
   h.actions.sync(gridOf(terminalTab), []);
   await h.settle();
   assert.deepEqual(h.data(), { t: CLAUDE }, "the session of the tab is kept in the project data");
+  // The first value of the actions of the tab names the presses before the action, which are not presses of this end.
+  h.emit("terminal.actions", "t", { actions: [], presses: [{ tab: "t", id: "x.other", owner: "x", seq: 4, at: 1 }], sequence: 4 });
   h.emit("terminal.session", "t", { exited: false });
   await h.settle();
   assert.deepEqual(h.calls, [], "a running tab has no action");
   h.emit("terminal.session", "t", { exited: true });
   await h.settle();
   assert.deepEqual(h.calls, [["terminal.action.set", { tab: "t", id: "agents.resume", label: "재개", owner: "agents" }, "t"]]);
-  // The presses of the status: one of before the action, which is not this press, then the press of 재개.
-  h.emit("terminal.actions", "t", { actions: [], presses: [{ tab: "t", id: "x.other", owner: "x", seq: 4, at: 1 }], sequence: 4 });
   h.emit("terminal.actions", "t", { actions: [], presses: [{ tab: "t", id: "agents.resume", owner: "agents", seq: 5, at: 2 }], sequence: 5 });
   await h.settle();
   assert.deepEqual(h.resumed, [["t", CLAUDE]]);
@@ -61,6 +61,7 @@ test("a new service finds the session of an ended tab in the project data", asyn
   const h = harness({ t: CLAUDE, gone: CLAUDE });
   await h.actions.start();
   h.actions.sync(gridOf(terminalTab), []);
+  h.emit("terminal.actions", "t", { actions: [], presses: [], sequence: 0 });
   h.emit("terminal.session", "t", { exited: true });
   await h.settle();
   assert.deepEqual(h.calls, [["terminal.action.set", { tab: "t", id: "agents.resume", label: "재개", owner: "agents" }, "t"]]);
@@ -72,6 +73,7 @@ test("the tab of an owned session that core.sessions no longer lists gets the ac
   await h.actions.start();
   h.actions.remember([{ tab: "o", ...CLAUDE }]);
   h.actions.sync(gridOf(ownedTab), [{ session: "owned-1" }]);
+  h.emit("terminal.actions", "o", { actions: [], presses: [], sequence: 0 });
   await h.settle();
   assert.deepEqual(h.calls, []);
   h.actions.sync(gridOf(ownedTab), []);
@@ -89,4 +91,40 @@ test("a tab without a known session gets no action", async () => {
   await h.settle();
   assert.equal(h.watches.size, 0, "a tab with no known session is not followed");
   assert.deepEqual(h.calls, []);
+});
+
+// A page that starts again, after a restart of the application, registers its statuses and commands after the service follows its tab:
+// the action waits for the first value of <plugin>.actions, and a set that the page refuses is set again at the next value.
+test("the action waits for the actions of the tab, and a refused set is set again at the next value of the session", async () => {
+  const h = harness({ t: CLAUDE });
+  let refuse = true;
+  const calls = [];
+  const actions = createResumeActions({
+    read: async () => ({ t: CLAUDE }),
+    write: async () => {},
+    command: async (name, params, surface) => {
+      calls.push([name, params, surface]);
+      if (refuse) throw new Error("surface t has not registered command terminal.action.set");
+      return null;
+    },
+    watch: (name, surface, fn) => {
+      h.watches.set(`${name}@${surface}`, fn);
+      return () => h.watches.delete(`${name}@${surface}`);
+    },
+    resume: async () => {},
+    report: () => {},
+  });
+  await actions.start();
+  actions.sync(gridOf(terminalTab), []);
+  h.emit("terminal.session", "t", { exited: true });
+  await h.settle();
+  assert.deepEqual(calls, [], "no action before the tab gives its actions");
+  h.emit("terminal.actions", "t", { actions: [], presses: [], sequence: 0 });
+  await h.settle();
+  assert.equal(calls.length, 1);
+  refuse = false;
+  h.emit("terminal.session", "t", { exited: true });
+  await h.settle();
+  assert.deepEqual(calls.at(-1), ["terminal.action.set", { tab: "t", id: "agents.resume", label: "재개", owner: "agents" }, "t"]);
+  assert.equal(calls.length, 2, "the refused set is set again once");
 });

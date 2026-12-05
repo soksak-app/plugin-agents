@@ -133,7 +133,7 @@ status `agents.session.list`는 따라가는 탭마다 서비스가 처음 본 �
 
 ## 재개 액션
 
-서비스는 자기가 따라간 에이전트 탭마다 마지막 세션, 곧 행의 `{kind, session, cwd, home}`을 기억하고 탭별로 프로젝트 데이터 `tab-sessions`에 두므로, 서비스를 다시 불러오거나 애플리케이션을 다시 시작한 뒤의 새 서비스가 자기가 시작하기 전에 에이전트가 끝난 탭의 세션을 찾는다. 프로젝트가 없는 창은 메모리에만 둔다. 레이아웃이 더 이상 탭을 담지 않으면 그 탭의 기록은 지운다. 서비스는 기록이 있는 탭마다 그 surface에서 `<plugin>.session`과 `<plugin>.actions`를 따른다(`<plugin>`은 탭의 plugin). 탭의 세션이 끝나면, 곧 `<plugin>.session`의 `exited`가 true이거나 소유 세션의 탭이면 `core.sessions`의 값이 그것을 더 이상 나열하지 않으면, 서비스는 `<plugin>.action.set`으로 label `재개`, owner `agents`의 액션 `agents.resume`을 둔다. 그 누름, 곧 서비스가 마지막으로 다룬 것보다 `seq`가 큰 `<plugin>.actions`의 누름은 `agents.session.resume {kind, session, cwd, home, tab}`으로 탭에서 기록의 세션을 재개한다([명령](#명령)). 서비스가 탭을 따르기 전에 온 첫 값의 누름은 다루지 않는다. 탭이 다시 돌면 서비스는 `<plugin>.action.clear`로 액션을 지운다. 실패는 서비스의 오류로 알린다.
+서비스는 자기가 따라간 에이전트 탭마다 마지막 세션, 곧 행의 `{kind, session, cwd, home}`을 기억하고 탭별로 프로젝트 데이터 `tab-sessions`에 두므로, 서비스를 다시 불러오거나 애플리케이션을 다시 시작한 뒤의 새 서비스가 자기가 시작하기 전에 에이전트가 끝난 탭의 세션을 찾는다. 프로젝트가 없는 창은 메모리에만 둔다. 레이아웃이 더 이상 탭을 담지 않으면 그 탭의 기록은 지운다. 서비스는 기록이 있는 탭마다 그 surface에서 `<plugin>.session`과 `<plugin>.actions`를 따른다(`<plugin>`은 탭의 plugin). 탭의 세션이 끝나면, 곧 `<plugin>.session`의 `exited`가 true이거나 소유 세션의 탭이면 `core.sessions`의 값이 그것을 더 이상 나열하지 않으면, 서비스는 탭의 `<plugin>.actions` 첫 값이 온 뒤에 `<plugin>.action.set`으로 label `재개`, owner `agents`의 액션 `agents.resume`을 둔다. 애플리케이션을 다시 시작한 뒤처럼 서비스보다 늦게 시작한 탭의 페이지는 그때에야 액션을 받기 때문이다. 페이지가 거부한 설정은 탭 세션의 다음 값에서 다시 둔다. 그 누름, 곧 서비스가 마지막으로 다룬 것보다 `seq`가 큰 `<plugin>.actions`의 누름은 `agents.session.resume {kind, session, cwd, home, tab}`으로 탭에서 기록의 세션을 재개한다([명령](#명령)). 서비스가 탭을 따르기 전에 온 첫 값의 누름은 다루지 않는다. 탭이 다시 돌면 서비스는 `<plugin>.action.clear`로 액션을 지운다. 실패는 서비스의 오류로 알린다.
 
 ## Mock
 

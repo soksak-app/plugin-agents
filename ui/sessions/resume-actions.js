@@ -43,13 +43,18 @@ export function createResumeActions({ read, write, command, watch, resume, repor
     }).catch(report);
   };
 
-  // Sets or clears the action of the tab as its session ended or runs.
+  // Sets or clears the action of the tab as its session ended or runs. The page of the tab serves its actions once it gave the first
+  // value of <plugin>.actions, which a page that starts again after the service does later; a set that the page refuses is set again at
+  // the next value.
   const apply = (tab) => {
     const entry = followed.get(tab);
-    if (entry === undefined) return;
+    if (entry === undefined || !entry.ready) return;
     if (entry.ended && records.has(tab) && !entry.shown) {
       entry.shown = true;
-      command(`${entry.plugin}.action.set`, { tab, id: RESUME_ACTION, label: LABEL, owner: OWNER }, tab).catch(report);
+      command(`${entry.plugin}.action.set`, { tab, id: RESUME_ACTION, label: LABEL, owner: OWNER }, tab).catch((error) => {
+        entry.shown = false;
+        report(error);
+      });
     } else if (!entry.ended && entry.shown) {
       entry.shown = false;
       command(`${entry.plugin}.action.clear`, { tab, id: RESUME_ACTION }, tab).catch(report);
@@ -63,6 +68,8 @@ export function createResumeActions({ read, write, command, watch, resume, repor
     if (entry === undefined || !Array.isArray(value?.presses)) return;
     if (entry.handled === null) {
       entry.handled = Number.isInteger(value.sequence) ? value.sequence : 0;
+      entry.ready = true;
+      apply(tab);
       return;
     }
     for (const press of value.presses) {
@@ -74,7 +81,7 @@ export function createResumeActions({ read, write, command, watch, resume, repor
   };
 
   const follow = (tab, plugin, owned) => {
-    const entry = { plugin, owned, ended: false, shown: false, handled: null, stops: [] };
+    const entry = { plugin, owned, ended: false, shown: false, ready: false, handled: null, stops: [] };
     followed.set(tab, entry);
     if (!owned) {
       entry.stops.push(watch(`${plugin}.session`, tab, (value) => {
