@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A127: 버전 0.0.20을 릴리즈한다.
 - A126: `agents.session.view {tab}`은 보기 탭을 core 0.0.73이 handler에 주는 요청의 부른 쪽에서 얻고, core나 바깥 연결의 요청과 `tab` 밖의 매개변수를 거부하며, `viewer`를 받지 않는다. `engines.soksak`은 `^0.0.73`이다.
 - A125: `session watch`는 실행하는 동안 250 ms마다 파일 시각을 `since`와 비교한다. 그래서 부하가 걸린 기계에서 늦게 시작한 감시 전에 생긴 변경처럼 시스템의 감시가 알리지 않은 변경도 watch를 끝내고, 사라진 항목도 watch를 끝낸다.
 - A124: 버전 0.0.19를 릴리즈한다.
