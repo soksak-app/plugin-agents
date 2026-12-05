@@ -1,0 +1,22 @@
+// The answer of the recorder to a question of a CLI (docs/spec/sessions.md#mock). A question is answered only with the keys of an answer of
+// the scenario, and only once it has drawn the line of its keys, because a pattern of the scenario may match a question that is still
+// drawing. A question that no answer of the scenario knows stops the recording: the recorder never chooses for the person, so no key that
+// the scenario did not state approves a call or answers a question.
+
+// The line of the keys that a question of claude or codex draws under its choices, such as `Enter to confirm · Esc to cancel`,
+// `Enter to select` of a question of claude and `Press enter to continue` of codex.
+export const KEYS_LINE = /(enter|Enter) (to )?(confirm|continue|select)|(esc|Esc) (to )?(skip|cancel)/u;
+
+/**
+ * The answer to the screen text plain: {keys} for an answer of the scenario whose pattern the screen matches, {stop} for a drawn question
+ * that no answer knows, or null when the screen shows no drawn question.
+ */
+export function answerOf(plain, answers, programState) {
+  if (!KEYS_LINE.test(plain)) return null;
+  for (const answer of answers ?? []) {
+    if (new RegExp(answer.pattern, "u").test(plain)) return { keys: answer.keys };
+  }
+  // A program that reports working draws no question of its own; the line of keys then belongs to its output.
+  if (programState === "working") return null;
+  return { stop: "unknown question" };
+}

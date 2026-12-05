@@ -8,6 +8,14 @@
       {
         "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
         "keys": "\u001b[B\r"
+      },
+      {
+        "pattern": "touch relay\\.txt[\\s\\S]*Do you want to proceed\\?[\\s\\S]*1\\. Yes[\\s\\S]*Esc to cancel",
+        "keys": "\r"
+      },
+      {
+        "pattern": "1\\. [Rr]ed\\b[\\s\\S]*2\\. [Bb]lue\\b[\\s\\S]*Enter to select",
+        "keys": "\r"
       }
     ],
     "relay": true

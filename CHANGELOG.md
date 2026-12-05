@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A143: The recorder of the mock sessions answers a question only with an answer of its scenario, once the question has drawn its keys, and stops at a question that no answer knows; it pressed Enter on its own before, which approved calls. The two claude timelines that held such answers are recorded again.
 - A142: The status of a session names the effort for both kinds, claude without the relay from its screen, and the rate limits in one shape, `{plan, windows: [{name, minutes, usedPercent, resetsAt}]}`; codex gave no status and claude gave the raw input of its status line before.
 - A141: A resume without tab whose open selects an earlier tab of the same resume, whose session ended, starts the resume in that tab again; it started nothing before.
 - A140: The notices that an agent CLI shows only on its screen, such as the startup warning of a model that the account refuses and the warning count of codex, are warnings of its session, read from the screen of its tab at each change of the state of its program.

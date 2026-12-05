@@ -5,7 +5,8 @@
 //   node test/mock/record/record.mjs <scenario.json> <timeline.jsonl>
 // The scenario names the agent: {agent: {program, home, ignored, answers}, steps}. program is the path of the CLI, home its home folder
 // relative to the home of the person (.claude, .codex), ignored a pattern of the paths of the home that hold no state of a session, and
-// answers a list of {pattern, keys} that answer the questions of the CLI that a scenario does not test, such as the trust of the folder.
+// answers a list of {pattern, keys} that answer the questions of the CLI, such as the trust of the folder; a question that none answers
+// stops the recording.
 // A line of the timeline is {t, path, op, ...}: t is milliseconds from the start, path is relative to the root it is under (home:, tasks:
 // or project:), and op is mkdir, create, append (with the appended lines), write (with the new text of a small file), truncate or remove.
 // A step of the scenario is {type: "text", text} to type a line and Enter, {type: "keys", keys} to type keys, {type: "sleep", ms}, {type: "exit"} to end the process, and
@@ -20,6 +21,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withRelayHooks } from "../../../bin/relay.mjs";
+import { answerOf, KEYS_LINE } from "./answers.mjs";
 
 const [scenarioPath, timelinePath] = process.argv.slice(2);
 const scenario = JSON.parse((await import("node:fs")).readFileSync(scenarioPath, "utf8"));
@@ -193,20 +195,18 @@ function launch(args) {
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-// Answers the questions of the CLI: an answer of the scenario whose pattern the screen shows, else Enter, the first choice, while the program
-// reports blocked.
+// Answers a question of the CLI with the keys of the answer of the scenario whose pattern the screen shows, once the question has drawn the
+// line of its keys; a drawn question that no answer knows stops the recording (answers.mjs).
 async function answerQuestions() {
   const plain = screen.replace(/\u001b\[[0-9;?<>]*[A-Za-z~]/gu, " ").replace(/\u001b\][^\u0007]*\u0007/gu, "").replace(/ +/gu, " ").slice(-3000);
-  let keys = null;
-  for (const answer of agent.answers ?? []) {
-    if (new RegExp(answer.pattern, "u").test(plain)) {
-      keys = answer.keys;
-      break;
-    }
+  const answer = answerOf(plain, agent.answers, programState);
+  if (answer === null) return;
+  if (answer.stop !== undefined) {
+    write({ op: "stopped", reason: answer.stop, screen: plain });
+    child.kill("SIGKILL");
+    process.exit(2);
   }
-  if (keys === null && programState === "blocked") keys = "\r";
-  else if (/Do you want to (proceed|make this edit|create)/u.test(plain) && /Esc to cancel/u.test(plain)) keys = "\r";
-  if (keys === null) return;
+  const keys = answer.keys;
   if (programState === "blocked") programState = "answered";
   // The question takes keys only after it has drawn itself and finished its terminal queries.
   await sleep(2500);
@@ -234,7 +234,7 @@ for (const step of scenario.steps) {
     // A line is typed only while the screen shows no question: a question that no answer of the scenario knows stops the recording, so
     // no typed key chooses for the person, such as an update of the CLI.
     const plain = screen.replace(/\u001b\[[0-9;?<>]*[A-Za-z~]/gu, " ").replace(/\u001b\][^\u0007\u001b]*(\u0007|\u001b\\)/gu, "").replace(/\s+/gu, " ").slice(-1500);
-    if (/(enter|Enter) (to )?(confirm|continue)|esc (to )?(skip|cancel)/u.test(plain) && programState !== "working") {
+    if (KEYS_LINE.test(plain) && programState !== "working") {
       write({ op: "stopped", reason: "unknown question", screen: plain });
       child.kill("SIGKILL");
       process.exit(2);

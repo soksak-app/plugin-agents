@@ -55,7 +55,7 @@ test("claude: the rate limits of its status line take the common shape", async (
       await window.submit(text);
       meta = window.meta();
     }
-    assert.deepEqual(meta.status.rateLimits, { plan: null, windows: [{ name: "seven_day", minutes: 10080, usedPercent: 67, resetsAt: "2026-12-07T16:00:00.000Z" }] });
+    assert.deepEqual(meta.status.rateLimits, { plan: null, windows: [{ name: "seven_day", minutes: 10080, usedPercent: 12, resetsAt: "2026-12-07T23:00:00.000Z" }] });
   } finally {
     window.close();
   }
