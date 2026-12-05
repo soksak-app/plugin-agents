@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A132: A codex turn that ends with an error, such as a turn whose model the account does not serve, gives the error as the system item `error` before the end of the turn, as a refused request of Claude Code does; the page drew a finished turn without it before.
 - A131: Version 0.0.21 is released.
 - A130: `agents.session.resume` takes `tab`, a terminal tab whose agent ended, and types the command line of the resume at the prompt of its shell, so the tab and a page drawn over it follow the resumed session; a tab whose agent runs, whose program works or waits, whose shell runs a command or whose terminal session ended is refused.
 - A129: `agents.session.view` is removed, with no replacement: the GUI of a session is drawn over its terminal tab, so the session is shown while that tab is the shown tab of its card, and no tab of another plugin declares a view of it. `engines.soksak` stays `^0.0.72`.
