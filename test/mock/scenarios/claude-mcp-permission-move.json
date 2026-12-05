@@ -1,0 +1,44 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      },
+      {
+        "pattern": "Ask Details Tool[\\s\\S]*Do you want to proceed\\?[\\s\\S]*Esc to cancel",
+        "keys": "\u001b[B\u001b[B"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku",
+        "--permission-mode",
+        "default",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\": {\"ask\": {\"command\": \"node\", \"args\": [\"{mock}/mcp/server.mjs\"], \"env\": {\"MCP_LOG\": \"{timeline}.mcp\"}}}}"
+      ],
+      "ms": 10000
+    },
+    {
+      "type": "text",
+      "text": "Call the ask_details tool of the ask MCP server once, then reply with what it returned."
+    },
+    {
+      "type": "idle",
+      "timeout": 90000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

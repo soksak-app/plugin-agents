@@ -172,7 +172,13 @@ const relaySettings = () => JSON.stringify({
   hooks: withRelayHooks({}),
 });
 
-function launch(args) {
+// An argument of a start may name {mock}, the folder test/mock of the repository, such as for the MCP server of test/mock/mcp, and
+// {timeline}, the timeline of the recording, such as for a log beside it.
+const MOCK = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/u, "");
+const placed = (arg) => arg.replaceAll("{mock}", MOCK).replaceAll("{timeline}", timelinePath);
+
+function launch(given) {
+  const args = given.map(placed);
   terminal = new xterm.Terminal({ cols: 120, rows: 40, allowProposedApi: true, scrollback: 0 });
   const added = agent.relay === true ? ["--settings", relaySettings()] : [];
   // pty.py gives the CLI a terminal; its input is typed through the pipe.
@@ -200,7 +206,7 @@ function launch(args) {
   // pty.py writes the process identifier of the CLI first on its standard error.
   child.stderr.once("data", (chunk) => {
     const found = /^pid (\d+)/u.exec(chunk.toString("utf8"));
-    write({ op: "process", pid: found === null ? null : Number(found[1]), args });
+    write({ op: "process", pid: found === null ? null : Number(found[1]), args: given });
   });
 }
 

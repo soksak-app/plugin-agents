@@ -532,8 +532,11 @@ const AMEND_PLACEHOLDER = /^and tell Claude what to do (?:next|differently)$/u;
 const CODEX_DECLINE = /^\d+\. No, and tell Codex what to do differently\b/u;
 
 // The keys that an action of a question types, by the names of its row of keys.
+// The function keys that a row of keys may name, such as `f6 to decline` of a form of codex.
+const F_KEYS = { f1: "\u001bOP", f2: "\u001bOQ", f3: "\u001bOR", f4: "\u001bOS", f5: "\u001b[15~", f6: "\u001b[17~", f7: "\u001b[18~", f8: "\u001b[19~", f9: "\u001b[20~", f10: "\u001b[21~", f11: "\u001b[23~", f12: "\u001b[24~" };
+
 function keyBytes(name) {
-  const named = { enter: "\r", esc: "\u001b", tab: "\t" };
+  const named = { enter: "\r", esc: "\u001b", tab: "\t", space: " ", up: "\u001b[A", down: "\u001b[B", right: "\u001b[C", left: "\u001b[D", ...F_KEYS };
   return name.split(" ").map((part) => {
     const lower = part.toLowerCase();
     if (Object.hasOwn(named, lower)) return named[lower];
@@ -548,7 +551,7 @@ function keyBytes(name) {
 export function keyActions(row) {
   const actions = [];
   // The footer that codex draws after a run of spaces is not part of the row.
-  for (const part of row.trim().split(/\s{3,}/u)[0].split(/ · | or /u)) {
+  for (const part of row.trim().split(/\s{3,}/u)[0].split(/ · | \| | or /u)) {
     const text = part.trim().replace(/^Press /u, "");
     const named = /^(enter|esc|tab) (?:to )?(.+)$/iu.exec(text);
     if (named !== null) {
@@ -556,10 +559,99 @@ export function keyActions(row) {
       actions.push({ action: { enter: "choose", esc: "cancel", tab: "amend" }[key], key, label: named[2] });
       continue;
     }
-    const other = /^((?:ctrl|alt|shift)\+\S+(?: \S)?) to (.+)$/u.exec(text);
+    const other = /^((?:ctrl|alt|shift)\+\S+(?: \S)?|f\d{1,2}) to (.+)$/u.exec(text);
     if (other !== null) actions.push({ action: "key", key: other[1], label: other[2] });
   }
   return actions;
+}
+
+// The question that an MCP server asks through claude (elicitation): `MCP server “<name>” requests your input` above its message, a row
+// per field, `Name*:      Type something…` with a star for a required field and its description below, and the buttons `Accept` and
+// `Decline`; or `MCP server “<name>” wants to open a URL` above its message and address with the same buttons, which ←/→ switch.
+const CLAUDE_ASKS = /^MCP server “.+” (?:requests your input|wants to open a URL)$/u;
+const FORM_BUTTONS = /^\s*(❯\s+)?Accept\s+(❯\s+)?Decline$/u;
+const FORM_FIELD = /^\s*(❯\s+)?([^\s:◯◉●▸▾][^:]*?)(\*)?:\s{2,}(\S.*)$/u;
+const FORM_OPTION = /^\s+(❯\s+)?[◯◉●]\s+(.+)$/u;
+const FORM_EMPTY = "Type something…";
+const FORM_UNSET = "not set";
+
+/**
+ * The form or address that an MCP server asks through claude, or null for another box: {title, question, choices, form}. A form gives
+ * form {fields, buttons}: each field {index, label, required, value, current, kind, options, description}, value "" for an empty text
+ * field and null for a field that is not set; kind is text for a field that shows `Type something…` or under the cursor shows no other
+ * key, choice for a field that shows ▸ or ▾ or whose keys name `→ to expand` or `Space to select`, toggle for a field whose keys name
+ * `Space to toggle`, else null, because claude tells the kind of a field that is not set only when the cursor is on it; options are the
+ * rows of an open choice, {text, current}. buttons is {current}, Accept or Decline under the cursor, or null. An address gives its buttons as
+ * the choices Accept and Decline, and form null.
+ */
+function claudeForm(body, keyRow) {
+  const rows = body.filter((row) => row.trim() !== "" && !BOX_LINE.test(row));
+  if (rows.length === 0 || !CLAUDE_ASKS.test(rows[0].trim())) return null;
+  const buttons = rows.findIndex((row) => FORM_BUTTONS.test(row));
+  if (buttons < 0) return null;
+  const [, onAccept, onDecline] = FORM_BUTTONS.exec(rows[buttons]);
+  const button = onAccept !== undefined ? "Accept" : onDecline !== undefined ? "Decline" : null;
+  const title = rows[0].trim();
+  if (title.endsWith("wants to open a URL")) {
+    return { title, question: rows[1]?.trim() ?? null, choices: [{ index: 0, text: "Accept", current: button === "Accept", amend: false }, { index: 1, text: "Decline", current: button === "Decline", amend: false }], form: null };
+  }
+  const fields = [];
+  for (const row of rows.slice(1, buttons)) {
+    const option = FORM_OPTION.exec(row);
+    const field = option === null ? FORM_FIELD.exec(row) : null;
+    if (field !== null) {
+      const [, cursor, label, star, shown] = field;
+      const raw = shown.trim();
+      const marked = /^[▸▾]/u.test(raw);
+      const value = raw.replace(/^[▸▾]\s*/u, "");
+      const current = cursor !== undefined;
+      const kind = raw === FORM_EMPTY ? "text"
+        : marked || (current && /→ to expand|Space to select/u.test(keyRow)) ? "choice"
+          : current && /Space to toggle/u.test(keyRow) ? "toggle" : current ? "text" : null;
+      fields.push({ index: fields.length, label: label.trim(), required: star !== undefined, value: raw === FORM_EMPTY ? "" : value === FORM_UNSET || value === "" ? null : value, current, kind, options: raw.startsWith("▾") ? [] : null, description: null });
+    } else if (option !== null && fields.length > 0 && fields.at(-1).options !== null) {
+      fields.at(-1).options.push({ text: option[2].trim(), current: option[1] !== undefined });
+    } else if (fields.length > 0 && fields.at(-1).description === null) {
+      fields.at(-1).description = row.trim();
+    } else if (fields.length === 0 && row !== rows[1]) {
+      return null;
+    }
+  }
+  return { title, question: rows[1] !== undefined && rows[1] !== rows[buttons] && !FORM_FIELD.test(rows[1]) ? rows[1].trim() : null, choices: [], form: { fields, buttons: { current: button }, position: null } };
+}
+
+// The form of an MCP server that codex asks one field at a time: `Field <i>/<n> (<k> required unanswered)`, `Server: <name>`, the message,
+// the label of the field, its description, and the numbered choices of a choice field or `› <text>` of a text field, `Type your answer`
+// while it is empty. An approval of a tool of an MCP server has the same rows without the server.
+const CODEX_FIELD = /^Field (\d+)\/(\d+)(?: \((\d+) required unanswered\))?$/u;
+const CODEX_EMPTY = "Type your answer";
+
+/**
+ * The form of an MCP server that codex shows, or null for another box: {title, question, choices, form}, with title the row of the server,
+ * question its message, the choices of a choice field as choices reads them, and form {fields, buttons: null, position: {field, total,
+ * unanswered}} with the one field that codex shows, current.
+ */
+function codexForm(body) {
+  const rows = body.filter((row) => row.trim() !== "").map((row) => row.trim());
+  const at = rows.findIndex((row) => CODEX_FIELD.test(row));
+  if (at < 0 || !/^Server: /u.test(rows[at + 1] ?? "")) return null;
+  const [, field, total, unanswered] = CODEX_FIELD.exec(rows[at]);
+  const rest = rows.slice(at + 2);
+  const firstInput = rest.findIndex((row) => /^› /u.test(row) || NUMBERED_ROW.test(row));
+  if (firstInput < 2) return null;
+  const [question, label, description = null] = rest.slice(0, firstInput);
+  const choices = screenChoices(body.slice(body.findIndex((row) => row.trim() === label) + 1), {}).map((choice) => ({ ...choice, amend: false }));
+  const typed = choices.length === 0 ? (/^› (.*)$/u.exec(rest[firstInput])?.[1] ?? "") : null;
+  return {
+    title: rows[at + 1],
+    question,
+    choices,
+    form: {
+      fields: [{ index: Number(field) - 1, label, required: null, value: typed === null ? null : typed === CODEX_EMPTY ? "" : typed, current: true, kind: choices.length > 0 ? "choice" : "text", options: choices.length > 0 ? choices.map((choice) => ({ text: choice.text.replace(/^\d+[.)]\s+/u, ""), current: choice.current })) : null, description }],
+      buttons: null,
+      position: { field: Number(field), total: Number(total), unanswered: unanswered === undefined ? 0 : Number(unanswered) },
+    },
+  };
 }
 
 /**
@@ -588,21 +680,25 @@ export function waitScreen(rows, kind, { width } = {}) {
   } else if (kind === "codex") {
     top = keys;
     // The rows of the approval are indented, its wrapped rows deeper; a row of the history above it starts with a mark, such as `▸ Running`.
-    const inBox = (row) => row === "" || /^› \d+[.)]\s/u.test(row) || (/^ {2,}\S/u.test(row) && !/^\s*[▸•■✗└⎿›]/u.test(row));
+    // The cursor row of a form of codex, such as `  › Type your answer`, is indented too.
+    const inBox = (row) => row === "" || /^› \d+[.)]\s/u.test(row) || /^ {2,}› /u.test(row) || (/^ {2,}\S/u.test(row) && !/^\s*[▸•■✗└⎿›]/u.test(row));
     while (top > 0 && inBox(trimmed[top - 1])) top -= 1;
     top -= 1;
   } else {
     return null;
   }
   const body = trimmed.slice(top + 1, keys);
+  const keyRow = trimmed[keys];
+  const actions = keyActions(keyRow);
+  const lines = body.filter((row) => row.trim() !== "" && !BOX_LINE.test(row)).map((row) => row.trim());
+  const asked = kind === "claude" ? claudeForm(body, keyRow) : codexForm(body);
+  if (asked !== null) return { title: asked.title, question: asked.question, lines, choices: asked.choices, input: { kind: "form" }, form: asked.form, actions };
   const choices = screenChoices(body, { width });
   const firstChoice = body.findIndex((row) => NUMBERED_ROW.test(row) || CURSOR.test(row));
   const head = (firstChoice < 0 ? body : body.slice(0, firstChoice)).filter((row) => row.trim() !== "" && !BOX_LINE.test(row)).map((row) => row.trim());
-  const asked = head.findIndex((row) => row.endsWith("?"));
-  const question = asked < 0 ? null : head[asked];
-  const title = asked > 0 ? head[0].replace(/^[☐☒✔]\s+/u, "") : asked < 0 && head.length > 0 ? head[0].replace(/^[☐☒✔]\s+/u, "") : null;
-  const keyRow = trimmed[keys];
-  const actions = keyActions(keyRow);
+  const askedAt = head.findIndex((row) => row.endsWith("?"));
+  const question = askedAt < 0 ? null : head[askedAt];
+  const title = askedAt > 0 ? head[0].replace(/^[☐☒✔]\s+/u, "") : askedAt < 0 && head.length > 0 ? head[0].replace(/^[☐☒✔]\s+/u, "") : null;
   // A question of AskUserQuestion names Enter in its row of keys; a permission question of claude does not, and offers Tab on Yes and No.
   const permission = kind === "claude" && !actions.some((entry) => entry.action === "choose");
   const rest = (choice) => choice.text.replace(/^\d+[.)]\s+/u, "");
@@ -627,23 +723,26 @@ export function waitScreen(rows, kind, { width } = {}) {
   return {
     title,
     question,
-    lines: body.filter((row) => row.trim() !== "" && !BOX_LINE.test(row)).map((row) => row.trim()),
+    lines,
     choices: choices.map((choice) => ({ ...choice, amend: amendable(choice) })),
     input,
+    form: null,
     actions,
   };
 }
 
 /**
  * What the session waits for: the relayed wait {kind, tool, message, time}, or null, with the question box that its screen shows
- * (waitScreen). A box without a relayed wait is a wait of the kind that its box tells: question for a question of AskUserQuestion, permission
+ * (waitScreen). A box without a relayed wait is a wait of the kind that its box tells: elicitation for a form or an address of an MCP server,
+ * question for a question of AskUserQuestion, permission
  * for a permission question of claude and an approval of codex, else other. Without a box the values of the box are empty.
  */
 export function waitOf(relayed, box) {
-  if (box === null) return relayed === null ? null : { ...relayed, title: null, question: null, lines: [], choices: [], input: null, actions: [] };
-  const told = box.actions.some((entry) => entry.key === "ctrl+g") || box.lines.some((row) => /^[☐☒]/u.test(row))
+  if (box === null) return relayed === null ? null : { ...relayed, title: null, question: null, lines: [], choices: [], input: null, form: null, actions: [] };
+  const told = box.form !== null || /wants to open a URL$/u.test(box.title ?? "") ? "elicitation"
+    : box.actions.some((entry) => entry.key === "ctrl+g") || box.lines.some((row) => /^[☐☒]/u.test(row))
     ? "question"
-    : /^(?:Do you want to|Would you like to run)/u.test(box.question ?? "") ? "permission" : "other";
+    : /^(?:Do you want to|Would you like to run|Allow the .+ MCP server to run tool)/u.test(box.question ?? "") ? "permission" : "other";
   return { kind: told, tool: null, message: null, time: null, ...(relayed ?? {}), ...box };
 }
 
@@ -665,7 +764,130 @@ export async function sessionMetaOnScreen(call, grid, tracker, { tab }, terminal
 // How often and how long respond reads the screen again after its keys, until the screen that they draw is drawn.
 const RESPOND_READS = 60;
 const RESPOND_PAUSE = 50;
-const ACTIONS = ["choose", "amend", "text", "cancel", "key"];
+// How long a form waits after the cursor moved before its next key, which the CLI would read with the focus before the move.
+const FORM_SETTLE = 400;
+const ACTIONS = ["choose", "amend", "text", "form", "cancel", "key"];
+
+// The text that a field shows for a value: a toggle of claude shows Yes or No, a choice of codex True or False for a boolean.
+const shownAs = (value, kind) => (typeof value === "boolean" ? (kind === "toggle" ? (value ? "Yes" : "No") : (value ? "True" : "False")) : value);
+const sameText = (a, b) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Fills the form of an MCP server that claude shows and presses its button, as the person does: for each field with a value it moves the
+ * cursor to the field with ↑/↓ and reads its kind there; a text field takes the text when it is empty, a choice field opens with →, moves to
+ * the option and takes it with Enter, and a toggle field takes Space until it shows Yes or No. Then it moves to Accept or Decline, below the
+ * last field, and types Enter. Each step reads the screen until it shows what the step did, else the command is refused saying so.
+ */
+async function fillClaudeForm({ read, until, same, type, tab, settle }, box, values, submit) {
+  const labels = box.form.fields.map((field) => field.label);
+  for (const label of Object.keys(values)) if (!labels.includes(label)) throw new Error(`the form of tab ${tab} has no field ${label}`);
+  for (const field of box.form.fields) {
+    if (field.required && (field.value === null || field.value === "") && !Object.hasOwn(values, field.label) && submit === "accept") {
+      throw new Error(`the form of tab ${tab} needs a value for ${field.label}`);
+    }
+  }
+  // The position of the cursor: a field, then Accept and Decline below the last field.
+  const position = (now) => {
+    const at = now.form.fields.findIndex((field) => field.current);
+    if (at >= 0) return at;
+    return now.form.buttons.current === "Accept" ? labels.length : now.form.buttons.current === "Decline" ? labels.length + 1 : -1;
+  };
+  let now = box;
+  const go = async (to) => {
+    const from = position(now);
+    if (from < 0) throw new Error(`the form of tab ${tab} shows no cursor`);
+    if (from !== to) await type((to > from ? "\u001b[B" : "\u001b[A").repeat(Math.abs(to - from)));
+    // The row of keys names the kind of a field a moment after the cursor reaches it, so the field is read until its kind is drawn.
+    if (!(await until((next) => same(next) && next.form !== null && position(next) === to && (to >= labels.length || next.form.fields[to].kind !== null)))) {
+      throw new Error(`the cursor of the form of tab ${tab} did not reach ${to < labels.length ? labels[to] : to === labels.length ? "Accept" : "Decline"}`);
+    }
+    // claude takes a key with the focus of the cursor before the screen moved, so the next key waits until the move is taken.
+    await settle();
+    now = await read();
+    return now;
+  };
+  for (const [at, label] of labels.entries()) {
+    if (!Object.hasOwn(values, label)) continue;
+    const field = (await go(at)).form.fields[at];
+    const wanted = shownAs(values[label], field.kind);
+    if (sameText(field.value, wanted)) continue;
+    if (field.kind === "text") {
+      if (typeof values[label] !== "string") throw new Error(`field ${label} of tab ${tab} takes a text`);
+      if (field.value !== "" && field.value !== null) throw new Error(`field ${label} of tab ${tab} reads ${JSON.stringify(field.value)}, not ${JSON.stringify(wanted)}`);
+      await type(values[label]);
+    } else if (field.kind === "choice") {
+      await type("\u001b[C");
+      if (!(await until((next) => same(next) && next.form?.fields[at]?.options?.length > 0))) throw new Error(`field ${label} of tab ${tab} did not open its choices`);
+      const options = (await read()).form.fields[at].options;
+      const target = options.findIndex((option) => sameText(option.text, String(wanted)));
+      if (target < 0) throw new Error(`field ${label} of tab ${tab} has no choice ${JSON.stringify(wanted)}; it offers ${options.map((option) => option.text).join(", ")}`);
+      const from = options.findIndex((option) => option.current);
+      if (target !== from) await type((target > from ? "\u001b[B" : "\u001b[A").repeat(Math.abs(target - from)));
+      if (!(await until((next) => same(next) && next.form?.fields[at]?.options?.[target]?.current === true))) throw new Error(`the cursor of field ${label} of tab ${tab} did not reach ${wanted}`);
+      await settle();
+      await type("\r");
+    } else if (field.kind === "toggle") {
+      if (typeof values[label] !== "boolean") throw new Error(`field ${label} of tab ${tab} takes true or false`);
+      for (let press = 0; press < 2 && !sameText((await read()).form.fields[at].value, wanted); press += 1) {
+        const before = (await read()).form.fields[at].value;
+        await type(" ");
+        await until((next) => same(next) && next.form?.fields[at]?.value !== before);
+      }
+    }
+    if (!(await until((next) => same(next) && sameText(next.form?.fields[at]?.value, wanted)))) {
+      const shown = (await read())?.form?.fields[at]?.value ?? null;
+      throw new Error(`field ${label} of tab ${tab} reads ${JSON.stringify(shown)}, not ${JSON.stringify(wanted)}`);
+    }
+    now = await read();
+  }
+  await go(submit === "accept" ? labels.length : labels.length + 1);
+  await type("\r");
+  if (!(await until((next) => !same(next)))) throw new Error(`the question of tab ${tab} is still shown after form`);
+}
+
+/**
+ * Answers the form of an MCP server that codex shows one field at a time, as the person does: for each field that codex shows it takes the
+ * value of its label, moves to the option of a choice field or types into an empty text field, and types Enter, which takes the answer and
+ * shows the next field, or on the last field sends the form; decline types f6, as the row of keys names it. A field without a value is
+ * refused, because codex sends the form only from its last field.
+ */
+async function fillCodexForm({ read, until, same, type, tab, settle }, box, values, submit) {
+  if (submit === "decline") {
+    await type(F_KEYS.f6);
+    if (!(await until((next) => !same(next)))) throw new Error(`the question of tab ${tab} is still shown after form`);
+    return;
+  }
+  let now = box;
+  for (let step = 0; step < box.form.position.total; step += 1) {
+    const field = now.form.fields[0];
+    if (!Object.hasOwn(values, field.label)) throw new Error(`the form of tab ${tab} asks ${field.label}; give it a value`);
+    const wanted = shownAs(values[field.label], field.kind);
+    if (field.kind === "choice") {
+      const target = field.options.findIndex((option) => sameText(option.text, String(wanted)));
+      if (target < 0) throw new Error(`field ${field.label} of tab ${tab} has no choice ${JSON.stringify(wanted)}; it offers ${field.options.map((option) => option.text).join(", ")}`);
+      const from = field.options.findIndex((option) => option.current);
+      if (target !== from) {
+        await type((target > from ? "\u001b[B" : "\u001b[A").repeat(Math.abs(target - from)));
+        if (!(await until((next) => same(next) && next.form?.fields[0]?.options?.[target]?.current === true))) throw new Error(`the cursor of field ${field.label} of tab ${tab} did not reach ${wanted}`);
+      }
+    } else {
+      if (typeof values[field.label] !== "string") throw new Error(`field ${field.label} of tab ${tab} takes a text`);
+      if (field.value !== "" && field.value !== wanted) throw new Error(`field ${field.label} of tab ${tab} reads ${JSON.stringify(field.value)}, not ${JSON.stringify(wanted)}`);
+      if (field.value === "") await type(wanted);
+      let shown = "";
+      if (!(await until((next) => { shown = next?.form?.fields[0]?.value ?? shown; return same(next) && shown === wanted; }))) {
+        throw new Error(`field ${field.label} of tab ${tab} reads ${JSON.stringify(shown)}, not ${JSON.stringify(wanted)}`);
+      }
+    }
+    const at = now.form.position.field;
+    await settle();
+    await type("\r");
+    if (!(await until((next) => !same(next) || next.form?.position?.field !== at))) throw new Error(`field ${field.label} of tab ${tab} did not take its answer`);
+    now = await read();
+    if (!same(now)) return;
+  }
+  throw new Error(`the question of tab ${tab} is still shown after form`);
+}
 
 /**
  * Answers the question that the session of the tab shows, as the person answers it in the terminal (docs/spec/sessions.md#commands):
@@ -677,7 +899,7 @@ const ACTIONS = ["choose", "amend", "text", "cancel", "key"];
  * names. expect {title, question} is the question that the reader drew: another question on the screen is refused. Every action but key
  * reads the screen until the question is gone. Returns {tab, action, done: true, screen: {title, question}} of the answered question.
  */
-export async function respondSession(call, grid, { tab, action, index, text, key, expect }, terminal = null, { pause = sleep } = {}) {
+export async function respondSession(call, grid, { tab, action, index, text, key, expect, values, submit }, terminal = null, { pause = sleep } = {}) {
   if (!ACTIONS.includes(action)) throw new Error(`action must be one of ${ACTIONS.join(", ")}`);
   const target = writeTarget(grid, tab, terminal);
   const kind = tabKind(grid, tab);
@@ -695,13 +917,14 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     return false;
   };
   const box = await read();
-  if (box === null || box.choices.length === 0) throw new Error(`tab ${tab} shows no question to answer`);
+  if (box === null || (box.choices.length === 0 && box.form === null)) throw new Error(`tab ${tab} shows no question to answer`);
   if (expect !== undefined && expect !== null && (expect.title !== box.title || expect.question !== box.question)) {
     throw new Error(`the question of tab ${tab} changed before the answer; read it again`);
   }
   // The same question: its title, its question and the rows above its choices, such as the command of a permission question, so the next
   // question with the same words for another command is another question.
-  const headOf = (value) => JSON.stringify(value.lines.slice(0, value.lines.findIndex((row) => NUMBERED_ROW.test(row))));
+  // A form changes its rows while it is filled, so it is the same while its title and message are.
+  const headOf = (value) => (value.form !== null ? "" : JSON.stringify(value.lines.slice(0, value.lines.findIndex((row) => NUMBERED_ROW.test(row)))));
   const same = (now) => now !== null && now.title === box.title && now.question === box.question && headOf(now) === headOf(box);
   const choiceAt = (at) => {
     const choice = box.choices.find((entry) => entry.index === at);
@@ -713,10 +936,19 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     if (LINE_BREAK.test(value)) throw new Error("text must not contain CR or LF");
     return value;
   };
+  // The buttons of an address that an MCP server asks claude to open lie on one row, which ←/→ switch.
+  const across = /wants to open a URL$/u.test(box.title ?? "");
   const moveTo = async (choice) => {
     const from = box.choices.find((entry) => entry.current).index;
-    const arrows = choice.index > from ? "\u001b[B".repeat(choice.index - from) : "\u001b[A".repeat(from - choice.index);
-    if (arrows !== "") await typeInto(call, target, terminal, arrows);
+    const [forward, back] = across ? ["\u001b[C", "\u001b[D"] : ["\u001b[B", "\u001b[A"];
+    const arrows = choice.index > from ? forward.repeat(choice.index - from) : back.repeat(from - choice.index);
+    if (arrows === "") return;
+    await typeInto(call, target, terminal, arrows);
+    // A CLI reads a key with the focus that it had before the screen moved, so Enter waits until the cursor is drawn on the choice.
+    if (!(await until((now) => same(now) && now.choices.find((entry) => entry.current)?.index === choice.index))) {
+      throw new Error(`the cursor of tab ${tab} did not reach choice ${choice.index}`);
+    }
+    await pause(FORM_SETTLE);
   };
   const fieldAt = async (at) => {
     if (!(await until((now) => same(now) && now.input?.kind === "text" && now.input.index === at))) {
@@ -773,6 +1005,16 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     if (now.input.text !== "" && now.input.text !== value) throw new Error(`the text field of tab ${tab} reads ${JSON.stringify(now.input.text)}, not the text`);
     if (now.input.text === "") await typeText(field.index, value);
     await typeInto(call, target, terminal, "\r");
+  } else if (action === "form") {
+    if (box.form === null) throw new Error(`the question of tab ${tab} offers no form`);
+    if (values === null || typeof values !== "object" || Array.isArray(values)) throw new Error("values must be an object of the labels of the fields");
+    if (submit !== "accept" && submit !== "decline") throw new Error("submit must be accept or decline");
+    for (const value of Object.values(values)) if (typeof value !== "boolean" && typeof value !== "string") throw new Error("a value of a field must be a text or a boolean");
+    for (const value of Object.values(values)) if (typeof value === "string" && LINE_BREAK.test(value)) throw new Error("a value of a field must not contain CR or LF");
+    const form = { read, until, same, type: (bytes) => typeInto(call, target, terminal, bytes), tab, settle: () => pause(FORM_SETTLE) };
+    if (kind === "claude") await fillClaudeForm(form, box, values, submit);
+    else await fillCodexForm(form, box, values, submit);
+    return { tab, action, done: true, screen: { title: box.title, question: box.question } };
   } else if (action === "cancel") {
     const cancel = offers("cancel");
     if (cancel === undefined) throw new Error(`the question of tab ${tab} offers no cancel`);

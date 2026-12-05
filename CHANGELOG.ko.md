@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A150: `agents.session.respond`는 MCP 서버가 elicitation으로 묻는 form이나 주소에 claude와 codex 모두에서 `form {values, submit}`과 `choose`로 답하고, `wait`는 form을 칸과 함께 준다. `choose`는 커서가 선택지에 그려진 뒤 Enter를 친다.
 - A149: `agents.session.meta`는 탭의 세션 파일을 읽기 전에도 `read` false와, 새 claude의 신뢰 질문처럼 화면이 보이는 질문을 `wait`로 담아 답한다. 전에는 그 탭을 거부했다.
 - A148: 목 세션 기록기는 질문을 터미널이 그린 화면에서 읽고, 질문이 보이지 않을 때만 키, 한 줄, 종료를 입력하며, 화면이 줄을 다 그린 뒤 Enter를 누르고, 턴이 시작하지 않거나 끝나지 않거나 프로그램이 끝나지 않으면 멈춘다. 전에는 열린 칸에 `/exit`를 입력해 호출을 승인했다.
 - A147: `agents.session.respond {tab, action, …}`는 세션이 보이는 질문에 답한다. 고르기, 텍스트를 붙인 amend(claude는 Tab과 그 칸, codex는 거절과 다음 프롬프트로 보내는 텍스트), `Type something.`에 텍스트 입력, 취소, 이름 있는 키다. `agents.session.meta`의 `wait`는 화면의 상자를 제목, 질문, 선택지, 입력 칸, 키와 함께 담는다. `agents.session.choices`는 rule 아래의 `4. Chat about this`를 읽고, claude가 승인한 호출과 함께 쓴 텍스트는 사람의 줄이다.

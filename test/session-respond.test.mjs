@@ -98,7 +98,7 @@ test("the wait of meta keeps the relayed values and adds the box; without a box 
   assert.equal(waitOf(null, box).kind, "permission");
   const relayed = { kind: "permission", tool: "Bash", message: "m", time: "t" };
   assert.deepEqual(waitOf(relayed, box), { ...relayed, ...box });
-  assert.deepEqual(waitOf(relayed, null), { ...relayed, title: null, question: null, lines: [], choices: [], input: null, actions: [] });
+  assert.deepEqual(waitOf(relayed, null), { ...relayed, title: null, question: null, lines: [], choices: [], input: null, form: null, actions: [] });
   assert.equal(waitOf(null, null), null);
 });
 
@@ -123,7 +123,7 @@ test("text types into Type something. and Enter", async () => {
 });
 
 test("amend on the decline of codex chooses it and submits the text as the next prompt once the composer is back", async () => {
-  const terminal = recorded("codex-approval-asked", { [`codex-approval-asked ${DOWN}${DOWN}`]: "codex-approval-asked", "codex-approval-asked \r": "codex-approval-declined" });
+  const terminal = recorded("codex-approval-asked", { [`codex-approval-asked ${DOWN}${DOWN}`]: "codex-approval-moved", "codex-approval-moved \r": "codex-approval-declined" });
   const reply = await respondSession(terminal.call, grid("codex"), { tab: "t", action: "amend", index: 2, text: "make /tmp/other instead" }, null, { pause });
   assert.equal(reply.screen.question, "Would you like to run the following command?");
   assert.deepEqual(terminal.typed, [`${DOWN}${DOWN}`, "\r"]);
@@ -131,9 +131,14 @@ test("amend on the decline of codex chooses it and submits the text as the next 
 });
 
 test("choose moves to the choice and types Enter; a key of the row of keys is typed as it is named", async () => {
-  const chosen = recorded("claude-permission", { [`claude-permission ${DOWN}${DOWN}${DOWN}`]: "claude-permission", "claude-permission \r": "claude-input-empty" });
-  await respondSession(chosen.call, grid("claude-code"), { tab: "t", action: "choose", index: 3, text: "4. No" }, null, { pause });
-  assert.deepEqual(chosen.typed, [`${DOWN}${DOWN}${DOWN}`, "\r"]);
+  // claude-mcp-permission-moved: the permission question of the tool of the MCP server after ↓↓ (scenarios/claude-elicitation.json).
+  const chosen = recorded("claude-mcp-permission", { [`claude-mcp-permission ${DOWN}${DOWN}`]: "claude-mcp-permission-moved", "claude-mcp-permission-moved \r": "claude-input-empty" });
+  await respondSession(chosen.call, grid("claude-code"), { tab: "t", action: "choose", index: 2, text: "3. No" }, null, { pause });
+  assert.deepEqual(chosen.typed, [`${DOWN}${DOWN}`, "\r"]);
+  // Enter is not typed while the cursor has not reached the choice, because the CLI would read it with the focus before the move.
+  const stuck = recorded("claude-mcp-permission", {});
+  await assert.rejects(respondSession(stuck.call, grid("claude-code"), { tab: "t", action: "choose", index: 2 }, null, { pause }), /did not reach choice 2/u);
+  assert.deepEqual(stuck.typed, [`${DOWN}${DOWN}`]);
   const keyed = recorded("claude-permission", {});
   await respondSession(keyed.call, grid("claude-code"), { tab: "t", action: "key", key: "ctrl+x r" }, null, { pause });
   assert.deepEqual(keyed.typed, ["\u0018r"]);
@@ -171,4 +176,81 @@ test("before the session file is read, meta answers with read false and the trus
   assert.deepEqual(meta.wait.choices.map((choice) => [choice.text, choice.current]), [["No, exit", true], ["Yes, I trust this folder", false]]);
   assert.deepEqual(meta.wait.actions.map((entry) => entry.action), ["choose", "cancel"]);
   await assert.rejects(sessionMetaOnScreen(call, grid("claude-code"), tracker, { tab: "x" }), /tab x runs no agent of a known kind/u);
+});
+
+// The questions of an MCP server (test/mock/mcp/server.mjs), recorded with scenarios/claude-elicitation.json and
+// scenarios/codex-elicitation.json: claude shows its form whole, codex one field at a time; both ask for a name, a size and a gift wrap.
+const RIGHT = "\u001b[C";
+const F6 = "\u001b[17~";
+
+test("the form of an MCP server through claude: its fields, the kind under the cursor and the open choices", () => {
+  const start = waitScreen(screen("claude-form-start"), "claude", { width: 120 });
+  assert.equal(start.title, "MCP server “ask” requests your input");
+  assert.equal(start.question, "Tell me about the order.");
+  assert.deepEqual(start.choices, []);
+  assert.deepEqual(start.input, { kind: "form" });
+  assert.deepEqual(start.form.fields.map((field) => [field.label, field.required, field.value, field.current, field.kind]), [["Name", true, "", true, "text"], ["Size", false, null, false, null], ["Gift wrap", false, null, false, null]]);
+  assert.equal(start.form.fields[0].description, "The name on the order");
+  assert.equal(waitOf(null, start).kind, "elicitation");
+  assert.deepEqual(waitScreen(screen("claude-form-large"), "claude", { width: 120 }).form.fields[1].options, [{ text: "small", current: false }, { text: "large", current: true }]);
+  assert.equal(waitScreen(screen("claude-form-gift"), "claude", { width: 120 }).form.fields[2].kind, "toggle");
+  assert.deepEqual(waitScreen(screen("claude-form-accept"), "claude", { width: 120 }).form.buttons, { current: "Accept" });
+  const url = waitScreen(screen("claude-url"), "claude", { width: 120 });
+  assert.deepEqual([url.title, url.question, url.choices.map((choice) => [choice.text, choice.current]), url.form], ["MCP server “ask” wants to open a URL", "Sign in to the test service.", [["Accept", true], ["Decline", false]], null]);
+});
+
+test("the form of an MCP server through codex: the one field that it shows, its place, and f6 to decline", () => {
+  const gift = waitScreen(screen("codex-form-gift"), "codex", { width: 120 });
+  assert.deepEqual([gift.title, gift.question], ["Server: ask", "Tell me about the order."]);
+  assert.deepEqual(gift.form.position, { field: 1, total: 3, unanswered: 1 });
+  assert.deepEqual(gift.form.fields.map((field) => [field.label, field.kind, field.options.map((option) => option.text)]), [["Gift wrap", "choice", ["True", "False"]]]);
+  assert.deepEqual(gift.actions.map((entry) => [entry.action, entry.key]), [["choose", "enter"], ["key", "f6"], ["cancel", "esc"]]);
+  assert.deepEqual(waitScreen(screen("codex-form-name"), "codex", { width: 120 }).form.fields[0].value, "");
+  assert.deepEqual(waitScreen(screen("codex-form-name-typed"), "codex", { width: 120 }).form.fields[0], { index: 1, label: "Name", required: null, value: "ada", current: true, kind: "text", options: null, description: "The name on the order" });
+  const approval = waitScreen(screen("codex-mcp-approval"), "codex", { width: 120 });
+  assert.equal(approval.form, null);
+  assert.equal(approval.question, "Allow the ask MCP server to run tool \"ask_details\"?");
+  assert.equal(approval.choices.length, 4);
+  assert.equal(waitOf(null, approval).kind, "permission");
+});
+
+test("form fills the fields of claude as the person does and accepts", async () => {
+  const terminal = recorded("claude-form-start", {
+    "claude-form-start ada": "claude-form-typed",
+    [`claude-form-typed ${DOWN}`]: "claude-form-size",
+    [`claude-form-size ${RIGHT}`]: "claude-form-expanded",
+    [`claude-form-expanded ${DOWN}`]: "claude-form-large",
+    "claude-form-large \r": "claude-form-gift",
+    "claude-form-gift  ": "claude-form-gift-yes",
+    [`claude-form-gift-yes ${DOWN}`]: "claude-form-accept",
+    "claude-form-accept \r": "claude-input-empty",
+  });
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "form", values: { Name: "ada", Size: "large", "Gift wrap": true }, submit: "accept" }, null, { pause });
+  assert.deepEqual(terminal.typed, ["ada", DOWN, RIGHT, DOWN, "\r", " ", DOWN, "\r"]);
+});
+
+test("form answers each field that codex shows and sends the form from its last field; decline types f6", async () => {
+  const terminal = recorded("codex-form-gift", {
+    "codex-form-gift \r": "codex-form-name",
+    "codex-form-name ada": "codex-form-name-typed",
+    "codex-form-name-typed \r": "codex-form-size",
+    [`codex-form-size ${DOWN}`]: "codex-form-large",
+    "codex-form-large \r": "codex-approval-declined",
+  });
+  await respondSession(terminal.call, grid("codex"), { tab: "t", action: "form", values: { "Gift wrap": true, Name: "ada", Size: "large" }, submit: "accept" }, null, { pause });
+  assert.deepEqual(terminal.typed, ["\r", "ada", "\r", DOWN, "\r"]);
+  const declined = recorded("codex-form-gift", { [`codex-form-gift ${F6}`]: "codex-approval-declined" });
+  await respondSession(declined.call, grid("codex"), { tab: "t", action: "form", values: {}, submit: "decline" }, null, { pause });
+  assert.deepEqual(declined.typed, [F6]);
+});
+
+test("the address of an MCP server is chosen with ←/→, and a form refuses an unknown field, a missing value and a box without a form", async () => {
+  const url = recorded("claude-url", {});
+  await assert.rejects(respondSession(url.call, grid("claude-code"), { tab: "t", action: "choose", index: 1, text: "Decline" }, null, { pause }), /did not reach choice 1/u);
+  assert.deepEqual(url.typed, [RIGHT], "the buttons of an address lie on one row");
+  const at = (start) => recorded(start, {});
+  await assert.rejects(respondSession(at("claude-form-start").call, grid("claude-code"), { tab: "t", action: "form", values: { Color: "red" }, submit: "accept" }, null, { pause }), /has no field Color/u);
+  await assert.rejects(respondSession(at("claude-form-start").call, grid("claude-code"), { tab: "t", action: "form", values: { Size: "large" }, submit: "accept" }, null, { pause }), /needs a value for Name/u);
+  await assert.rejects(respondSession(at("codex-form-gift").call, grid("codex"), { tab: "t", action: "form", values: { Name: "ada" }, submit: "accept" }, null, { pause }), /asks Gift wrap; give it a value/u);
+  await assert.rejects(respondSession(at("claude-permission").call, grid("claude-code"), { tab: "t", action: "form", values: {}, submit: "accept" }, null, { pause }), /offers no form/u);
 });

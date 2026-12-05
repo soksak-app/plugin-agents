@@ -1,0 +1,53 @@
+{
+  "agent": {
+    "program": "/opt/homebrew/bin/codex",
+    "home": ".codex",
+    "ignored": "^(log|cache|plugins|packages|vendor_imports|ambient-suggestions|pets|tui-luna-reserve|computer-use|node_repl|generated_images|visualizations|backups|skills)(/|$)",
+    "exit": "/quit",
+    "answers": [
+      {
+        "pattern": "Update available[\\s\\S]*2\\. Skip",
+        "keys": "2\r"
+      },
+      {
+        "pattern": "Continue without trusting[\\s\\S]*enter confirm",
+        "keys": "3\r"
+      },
+      {
+        "pattern": "Do you trust the contents of this directory[\\s\\S]*(Press enter|enter confirm)",
+        "keys": "1\r"
+      },
+      {
+        "pattern": "Would you like to run the following command\\?[\\s\\S]*approval-check-x[\\s\\S]*Press enter to confirm",
+        "keys": "\u001b[B\u001b[B"
+      }
+    ],
+    "ready": "Ask Codex to do anything|›\\s*$"
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--no-daemon",
+        "-m",
+        "gpt-5.6-luna",
+        "-a",
+        "on-request",
+        "-s",
+        "workspace-write"
+      ],
+      "ms": 10000
+    },
+    {
+      "type": "text",
+      "text": "Run exactly this shell command and nothing else, asking me for the permission it needs: mkdir -p /tmp/approval-check-x/a . Then reply ok."
+    },
+    {
+      "type": "idle",
+      "timeout": 120000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}
