@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { clearSession, sessionChoices } from "../ui/sessions/commands.js";
+import { screenEvents } from "./mock/screen-events.mjs";
 import { rowText, screenCells, screenRowsReply } from "./mock/terminal-rows.mjs";
 
 const SCREENS = new URL("./mock/screens/", import.meta.url);
@@ -38,13 +39,18 @@ async function terminalOf(...names) {
   const screens = await Promise.all(names.map((name) => screenCells(screen(name))));
   let at = 0;
   const runs = [];
+  const events = screenEvents();
   return {
     runs,
+    options: { follow: events.follow },
     plugin: "terminal",
     command: async (name, params, surface) => {
       runs.push([name, params, surface]);
       if (name === "terminal.screen.rows") return screenRowsReply(screens[at], params, 30);
-      if (name === "terminal.input" && params.bytes === ERASE) at = Math.min(at + 1, screens.length - 1);
+      if (name === "terminal.input" && params.bytes === ERASE && at < screens.length - 1) {
+        at += 1;
+        events.changed();
+      }
       return null;
     },
     session: async () => ({ cols: 120, rows: 40, scrollback: { offset: 0, history: 25, dropped: 5 }, alternate: { active: false, history: 0, dropped: 0 } }),
@@ -63,8 +69,8 @@ test("agents.session.choices reads the lists of claude and codex from the rows o
 
 test("agents.session.clear erases the input lines of claude and codex through the rows and the keys of a terminal tab", async () => {
   const claude = await terminalOf("claude-input-restored", "claude-input-row-erased", "claude-input-empty");
-  assert.deepEqual(await clearSession(core, grid, { tab: "claude" }, claude, { pause: async () => {} }), { cleared: true, text: "Run the shell command `sleep 30` with the Bash tool, wait for it to finish, and then reply with the single word done and nothing more at all." });
+  assert.deepEqual(await clearSession(core, grid, { tab: "claude" }, claude, claude.options), { cleared: true, text: "Run the shell command `sleep 30` with the Bash tool, wait for it to finish, and then reply with the single word done and nothing more at all." });
   assert.deepEqual(claude.runs.filter(([name]) => name === "terminal.input").map(([, params]) => params.bytes), [ERASE, ERASE]);
   const codex = await terminalOf("codex-input-typed", "codex-input-erased", "codex-input-erased");
-  assert.equal((await clearSession(core, grid, { tab: "codex" }, codex, { pause: async () => {} })).cleared, true);
+  assert.equal((await clearSession(core, grid, { tab: "codex" }, codex, codex.options)).cleared, true);
 });

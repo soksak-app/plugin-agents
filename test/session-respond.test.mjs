@@ -13,24 +13,29 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { screenEvents } from "./mock/screen-events.mjs";
 import { keyActions, respondSession, sameQuestion, screenChoices, sessionMetaOnScreen, waitOf, waitScreen } from "../ui/sessions/commands.js";
 
 const screen = (name) => JSON.parse(readFileSync(new URL(`./mock/screens/${name}.json`, import.meta.url), "utf8"));
 const grid = (app) => ({ cards: [{ id: "c", tabs: [{ tab: "t", params: { session: "o1" }, program: { app, state: "blocked" } }] }], groups: [] });
-const pause = async () => {};
 const DOWN = "\u001b[B";
 
-// The terminal of a recording: each typed text moves the screen to the screen that the recording drew after it; a text without a move
-// leaves the screen as it is.
+// The terminal of a recording: each typed text moves the screen to the screen that the recording drew after it and tells the change of
+// the screen, as the terminal tells it once the CLI drew it; a text without a move leaves the screen as it is and tells nothing.
 function recorded(start, moves) {
   let at = start;
   const typed = [];
   const submitted = [];
+  const events = screenEvents();
   const call = async (name, params) => {
     if (name === "core.session.read") return { rows: screen(at) };
     if (name === "core.session.input") {
       typed.push(params.text);
-      at = moves[`${at} ${params.text}`] ?? at;
+      const next = moves[`${at} ${params.text}`];
+      if (next !== undefined) {
+        at = next;
+        events.changed();
+      }
       return null;
     }
     if (name === "core.session.submit") {
@@ -39,7 +44,22 @@ function recorded(start, moves) {
     }
     throw new Error(`unexpected ${name}`);
   };
-  return { call, typed, submitted, at: () => at };
+  return { call, typed, submitted, at: () => at, events, options: { follow: events.follow } };
+}
+
+// A respond on a recording that answers no key.
+const respondAt = (start, on, params) => {
+  const terminal = recorded(start, {});
+  return respondSession(terminal.call, on, params, null, terminal.options);
+};
+
+// A respond whose key the recording does not draw waits for the draw; the end of the tab ends it, with what it typed until then.
+async function waitsForTheDraw(terminal, responding, typed) {
+  for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(terminal.typed, typed);
+  terminal.events.end("tab t closed");
+  await assert.rejects(responding, /tab t closed/u);
+  assert.deepEqual(terminal.typed, typed, "nothing more is typed");
 }
 
 test("the box of a permission question of claude: its title, question, choices that take a text, and its keys", () => {
@@ -108,7 +128,7 @@ test("amend on Yes of claude types Tab, the text once the field is drawn, and En
     "claude-permission-amend then list the files": "claude-permission-amended",
     "claude-permission-amended \r": "claude-input-empty",
   });
-  const reply = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "amend", index: 0, text: "then list the files", expect: { title: "Bash command", question: "Do you want to proceed?" } }, null, { pause });
+  const reply = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "amend", index: 0, text: "then list the files", expect: { title: "Bash command", question: "Do you want to proceed?" } }, null, terminal.options);
   assert.deepEqual(reply, { tab: "t", action: "amend", done: true, screen: { title: "Bash command", question: "Do you want to proceed?" } });
   assert.deepEqual(terminal.typed, ["\t", "then list the files", "\r"]);
 });
@@ -118,13 +138,13 @@ test("text types into Type something. and Enter", async () => {
     "claude-question-text green": "claude-question-typed",
     "claude-question-typed \r": "claude-input-empty",
   });
-  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "text", text: "green" }, null, { pause });
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "text", text: "green" }, null, terminal.options);
   assert.deepEqual(terminal.typed, ["green", "\r"]);
 });
 
 test("amend on the decline of codex chooses it and submits the text as the next prompt once the composer is back", async () => {
   const terminal = recorded("codex-approval-asked", { [`codex-approval-asked ${DOWN}${DOWN}`]: "codex-approval-moved", "codex-approval-moved \r": "codex-approval-declined" });
-  const reply = await respondSession(terminal.call, grid("codex"), { tab: "t", action: "amend", index: 2, text: "make /tmp/other instead" }, null, { pause });
+  const reply = await respondSession(terminal.call, grid("codex"), { tab: "t", action: "amend", index: 2, text: "make /tmp/other instead" }, null, terminal.options);
   assert.equal(reply.screen.question, "Would you like to run the following command?");
   assert.deepEqual(terminal.typed, [`${DOWN}${DOWN}`, "\r"]);
   assert.deepEqual(terminal.submitted, ["make /tmp/other instead"]);
@@ -133,32 +153,34 @@ test("amend on the decline of codex chooses it and submits the text as the next 
 test("choose moves to the choice and types Enter; a key of the row of keys is typed as it is named", async () => {
   // claude-mcp-permission-moved: the permission question of the tool of the MCP server after ↓↓ (scenarios/claude-elicitation.json).
   const chosen = recorded("claude-mcp-permission", { [`claude-mcp-permission ${DOWN}${DOWN}`]: "claude-mcp-permission-moved", "claude-mcp-permission-moved \r": "claude-input-empty" });
-  await respondSession(chosen.call, grid("claude-code"), { tab: "t", action: "choose", index: 2, text: "3. No" }, null, { pause });
+  await respondSession(chosen.call, grid("claude-code"), { tab: "t", action: "choose", index: 2, text: "3. No" }, null, chosen.options);
   assert.deepEqual(chosen.typed, [`${DOWN}${DOWN}`, "\r"]);
   // Enter is not typed while the cursor has not reached the choice, because the CLI would read it with the focus before the move.
   const stuck = recorded("claude-mcp-permission", {});
-  await assert.rejects(respondSession(stuck.call, grid("claude-code"), { tab: "t", action: "choose", index: 2 }, null, { pause }), /did not reach choice 2/u);
-  assert.deepEqual(stuck.typed, [`${DOWN}${DOWN}`]);
+  await waitsForTheDraw(stuck, respondSession(stuck.call, grid("claude-code"), { tab: "t", action: "choose", index: 2 }, null, stuck.options), [`${DOWN}${DOWN}`]);
+  // A move that shows no longer the question, such as the prompt after the question was answered in the terminal, refuses the answer.
+  const answered = recorded("claude-mcp-permission", { [`claude-mcp-permission ${DOWN}${DOWN}`]: "claude-input-empty" });
+  await assert.rejects(respondSession(answered.call, grid("claude-code"), { tab: "t", action: "choose", index: 2 }, null, answered.options), /question of tab t is no longer shown before its cursor reached choice 2/u);
+  assert.deepEqual(answered.typed, [`${DOWN}${DOWN}`]);
   const keyed = recorded("claude-permission", {});
-  await respondSession(keyed.call, grid("claude-code"), { tab: "t", action: "key", key: "ctrl+x r" }, null, { pause });
+  await respondSession(keyed.call, grid("claude-code"), { tab: "t", action: "key", key: "ctrl+x r" }, null, keyed.options);
   assert.deepEqual(keyed.typed, ["\u0018r"]);
 });
 
 test("respond refuses another question, a choice without text, an action that the question does not offer, and a question that stays", async () => {
   const at = (start) => recorded(start, {});
   const claude = grid("claude-code");
-  await assert.rejects(respondSession(at("claude-permission").call, claude, { tab: "t", action: "choose", index: 0, expect: { title: "Bash command", question: "Other?" } }, null, { pause }), /changed before the answer; read it again/u);
-  await assert.rejects(respondSession(at("claude-permission").call, claude, { tab: "t", action: "amend", index: 1, text: "x" }, null, { pause }), /choice 1 of tab t takes no text/u);
-  await assert.rejects(respondSession(at("claude-permission").call, claude, { tab: "t", action: "text", text: "x" }, null, { pause }), /offers no text/u);
-  await assert.rejects(respondSession(at("claude-permission").call, claude, { tab: "t", action: "key", key: "ctrl+g" }, null, { pause }), /offers no key ctrl\+g/u);
-  await assert.rejects(respondSession(at("claude-permission").call, claude, { tab: "t", action: "choose", index: 9 }, null, { pause }), /tab t has no choice 9/u);
-  await assert.rejects(respondSession(at("claude-input-empty").call, claude, { tab: "t", action: "choose", index: 0 }, null, { pause }), /tab t shows no question to answer/u);
+  await assert.rejects(respondAt("claude-permission", claude, { tab: "t", action: "choose", index: 0, expect: { title: "Bash command", question: "Other?" } }), /changed before the answer; read it again/u);
+  await assert.rejects(respondAt("claude-permission", claude, { tab: "t", action: "amend", index: 1, text: "x" }), /choice 1 of tab t takes no text/u);
+  await assert.rejects(respondAt("claude-permission", claude, { tab: "t", action: "text", text: "x" }), /offers no text/u);
+  await assert.rejects(respondAt("claude-permission", claude, { tab: "t", action: "key", key: "ctrl+g" }), /offers no key ctrl\+g/u);
+  await assert.rejects(respondAt("claude-permission", claude, { tab: "t", action: "choose", index: 9 }), /tab t has no choice 9/u);
+  await assert.rejects(respondAt("claude-input-empty", claude, { tab: "t", action: "choose", index: 0 }), /tab t shows no question to answer/u);
   const stays = at("claude-permission");
-  await assert.rejects(respondSession(stays.call, claude, { tab: "t", action: "choose", index: 0 }, null, { pause }), /is still shown after choose/u);
-  assert.deepEqual(stays.typed, ["\r"]);
+  await waitsForTheDraw(stays, respondSession(stays.call, claude, { tab: "t", action: "choose", index: 0 }, null, stays.options), ["\r"]);
   const unchanged = at("claude-permission");
-  await assert.rejects(respondSession(unchanged.call, claude, { tab: "t", action: "amend", index: 0, text: "x" }, null, { pause }), /choice 0 of tab t drew no text field/u);
-  assert.deepEqual(unchanged.typed, ["\t"], "no text is typed into a field that is not drawn");
+  // No text is typed into a field that is not drawn.
+  await waitsForTheDraw(unchanged, respondSession(unchanged.call, claude, { tab: "t", action: "amend", index: 0, text: "x" }, null, unchanged.options), ["\t"]);
 });
 
 test("before the session file is read, meta answers with read false and the trust question of a new claude as its wait", async () => {
@@ -225,7 +247,7 @@ test("form fills the fields of claude as the person does and accepts", async () 
     [`claude-form-gift-yes ${DOWN}`]: "claude-form-accept",
     "claude-form-accept \r": "claude-input-empty",
   });
-  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "form", values: { Name: "ada", Size: "large", "Gift wrap": true }, submit: "accept" }, null, { pause });
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "form", values: { Name: "ada", Size: "large", "Gift wrap": true }, submit: "accept" }, null, terminal.options);
   assert.deepEqual(terminal.typed, ["ada", DOWN, RIGHT, DOWN, "\r", " ", DOWN, "\r"]);
 });
 
@@ -237,29 +259,29 @@ test("form answers each field that codex shows and sends the form from its last 
     [`codex-form-size ${DOWN}`]: "codex-form-large",
     "codex-form-large \r": "codex-approval-declined",
   });
-  await respondSession(terminal.call, grid("codex"), { tab: "t", action: "form", values: { "Gift wrap": true, Name: "ada", Size: "large" }, submit: "accept" }, null, { pause });
+  await respondSession(terminal.call, grid("codex"), { tab: "t", action: "form", values: { "Gift wrap": true, Name: "ada", Size: "large" }, submit: "accept" }, null, terminal.options);
   assert.deepEqual(terminal.typed, ["\r", "ada", "\r", DOWN, "\r"]);
   const declined = recorded("codex-form-gift", { [`codex-form-gift ${F6}`]: "codex-approval-declined" });
-  await respondSession(declined.call, grid("codex"), { tab: "t", action: "form", values: {}, submit: "decline" }, null, { pause });
+  await respondSession(declined.call, grid("codex"), { tab: "t", action: "form", values: {}, submit: "decline" }, null, declined.options);
   assert.deepEqual(declined.typed, [F6]);
 });
 
 test("the address of an MCP server is chosen with ←/→, and a form refuses an unknown field, a missing value and a box without a form", async () => {
   const url = recorded("claude-url", {});
-  await assert.rejects(respondSession(url.call, grid("claude-code"), { tab: "t", action: "choose", index: 1, text: "Decline" }, null, { pause }), /did not reach choice 1/u);
-  assert.deepEqual(url.typed, [RIGHT], "the buttons of an address lie on one row");
+  // The buttons of an address lie on one row.
+  await waitsForTheDraw(url, respondSession(url.call, grid("claude-code"), { tab: "t", action: "choose", index: 1, text: "Decline" }, null, url.options), [RIGHT]);
   const at = (start) => recorded(start, {});
-  await assert.rejects(respondSession(at("claude-form-start").call, grid("claude-code"), { tab: "t", action: "form", values: { Color: "red" }, submit: "accept" }, null, { pause }), /has no field Color/u);
-  await assert.rejects(respondSession(at("claude-form-start").call, grid("claude-code"), { tab: "t", action: "form", values: { Size: "large" }, submit: "accept" }, null, { pause }), /needs a value for Name/u);
-  await assert.rejects(respondSession(at("codex-form-gift").call, grid("codex"), { tab: "t", action: "form", values: { Name: "ada" }, submit: "accept" }, null, { pause }), /asks Gift wrap; give it a value/u);
-  await assert.rejects(respondSession(at("claude-permission").call, grid("claude-code"), { tab: "t", action: "form", values: {}, submit: "accept" }, null, { pause }), /offers no form/u);
+  await assert.rejects(respondAt("claude-form-start", grid("claude-code"), { tab: "t", action: "form", values: { Color: "red" }, submit: "accept" }), /has no field Color/u);
+  await assert.rejects(respondAt("claude-form-start", grid("claude-code"), { tab: "t", action: "form", values: { Size: "large" }, submit: "accept" }), /needs a value for Name/u);
+  await assert.rejects(respondAt("codex-form-gift", grid("codex"), { tab: "t", action: "form", values: { Name: "ada" }, submit: "accept" }), /asks Gift wrap; give it a value/u);
+  await assert.rejects(respondAt("claude-permission", grid("claude-code"), { tab: "t", action: "form", values: {}, submit: "accept" }), /offers no form/u);
 });
 
 // claude-trust-moved: the trust question of a new claude after ↓ (scenarios/claude-trust-move.json), whose choices have no numbers, so the
 // rows above them end at the first row of a choice and the question stays the same while the cursor moves.
 test("choose answers the trust question of a new claude, whose choices have no numbers", async () => {
   const terminal = recorded("claude-trust", { [`claude-trust ${DOWN}`]: "claude-trust-moved", "claude-trust-moved \r": "claude-input-empty" });
-  const reply = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 1, text: "Yes, I trust this folder", expect: { title: "Accessing workspace:", question: null } }, null, { pause });
+  const reply = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 1, text: "Yes, I trust this folder", expect: { title: "Accessing workspace:", question: null } }, null, terminal.options);
   assert.equal(reply.done, true);
   assert.deepEqual(terminal.typed, [DOWN, "\r"]);
 });
@@ -309,8 +331,8 @@ test("respond moves through the MCP menu to Authenticate as the person does", as
     "claude-mcp-menu-signin \r": "claude-mcp-server",
     "claude-mcp-server \r": "claude-mcp-signin",
   });
-  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 3, text: "⚠ signin needs sign-in" }, null, { pause });
-  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 0, text: "Authenticate" }, null, { pause });
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 3, text: "⚠ signin needs sign-in" }, null, terminal.options);
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 0, text: "Authenticate" }, null, terminal.options);
   assert.deepEqual(terminal.typed, [`${DOWN}${DOWN}${DOWN}`, "\r", "\r"]);
   assert.equal(terminal.at(), "claude-mcp-signin");
 });
@@ -330,11 +352,11 @@ test("the buttons of the box that waits for the completion of an address are its
   assert.deepEqual(box.choices.map((choice) => [choice.text, choice.current]), [["Reopen URL", true], ["Skip confirmation", false]]);
   assert.deepEqual(box.links, ["http://127.0.0.1:9/sign-in"]);
   const terminal = recorded("claude-url-waiting", { "claude-url-waiting \u001b": "claude-input-empty" });
-  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "cancel" }, null, { pause });
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "cancel" }, null, terminal.options);
   assert.deepEqual(terminal.typed, ["\u001b"]);
   const moved = recorded("claude-url-waiting", {});
-  await assert.rejects(respondSession(moved.call, grid("claude-code"), { tab: "t", action: "choose", index: 1 }, null, { pause }), /did not reach choice 1/u);
-  assert.deepEqual(moved.typed, [RIGHT], "the buttons on one row are switched with →");
+  // The buttons on one row are switched with →.
+  await waitsForTheDraw(moved, respondSession(moved.call, grid("claude-code"), { tab: "t", action: "choose", index: 1 }, null, moved.options), [RIGHT]);
 });
 
 // Reopen URL opens the address again and leaves the box that waits, as the capturing browser of a window saw a second address while the
@@ -343,7 +365,7 @@ test("Reopen URL of the box that waits for completion keeps its box, and respond
   const box = waitScreen(screen("claude-url-waiting"), "claude", { width: 120 });
   assert.deepEqual(box.choices.map((choice) => [choice.text, choice.stays]), [["Reopen URL", true], ["Skip confirmation", false]]);
   const terminal = recorded("claude-url-waiting", { "claude-url-waiting \r": "claude-url-waiting" });
-  const reply = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 0, text: "Reopen URL" }, null, { pause });
+  const reply = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 0, text: "Reopen URL" }, null, terminal.options);
   assert.deepEqual([reply.done, terminal.typed], [true, ["\r"]]);
 });
 
@@ -354,6 +376,6 @@ test("a button on one row is chosen once the cursor is drawn on it, though its r
   assert.deepEqual(skip.choices.map((choice) => [choice.text, choice.current]), [["Reopen URL", false], ["Skip confirmation", true]]);
   const terminal = recorded("claude-url-waiting", { [`claude-url-waiting ${RIGHT}`]: "claude-url-skip", "claude-url-skip \r": "claude-input-empty" });
   await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 1, text: "Skip confirmation",
-    expect: { title: "MCP server “ask” — waiting for completion", question: "Sign in to the test service." } }, null, { pause });
+    expect: { title: "MCP server “ask” — waiting for completion", question: "Sign in to the test service." } }, null, terminal.options);
   assert.deepEqual(terminal.typed, [RIGHT, "\r"]);
 });

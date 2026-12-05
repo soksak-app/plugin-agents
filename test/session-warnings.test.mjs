@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { sessionWarnings } from "../ui/sessions/commands.js";
+import { screenEvents } from "./mock/screen-events.mjs";
 
 const screen = (n) => JSON.parse(readFileSync(new URL(`./mock/screens/codex-warnings-panel-${n}.json`, import.meta.url), "utf8"));
 const SCREENS = { before: screen(0), panel: [screen(1), screen(2)] };
@@ -15,41 +16,40 @@ const RIGHT = "\u001b[C";
 const LEFT = "\u001b[D";
 const grid = (state = "idle", app = "codex") => ({ cards: [{ id: "c", tabs: [{ tab: "t", params: { session: "o1" }, program: { app, state } }] }], groups: [] });
 
-// The terminal of the recording: each key moves the screen as the recording shows; drawn tells how many reads a key takes to draw.
-function recorded({ drawn = 2, opens = true } = {}) {
+// The terminal of the recording: each key moves the screen as the recording shows; the CLI draws the screen of a key a moment after it, and
+// the terminal tells the change once it is drawn, so a read before the draw finds the screen before the key.
+function recorded({ opens = true } = {}) {
   let at = "before";
   let page = 0;
-  let pending = 0;
+  let shown = SCREENS.before;
   const keys = [];
+  const events = screenEvents();
   const screen = () => (at === "panel" ? SCREENS.panel[page] : SCREENS.before);
   const call = async (name, params) => {
-    if (name === "core.session.read") {
-      // A key draws its screen only after some reads, as the CLI draws it after the key.
-      if (pending > 0) {
-        pending -= 1;
-        return { rows: SCREENS.before };
-      }
-      return { rows: screen() };
-    }
+    if (name === "core.session.read") return { rows: shown };
     if (name === "core.session.input") {
       keys.push(params.text);
+      const before = screen();
       if (params.text === F2 && opens) at = at === "panel" ? "before" : "panel";
       else if (params.text === RIGHT && at === "panel") page = Math.min(page + 1, SCREENS.panel.length - 1);
       else if (params.text === LEFT && at === "panel") page = Math.max(page - 1, 0);
       if (params.text === F2 && at === "panel") page = 0;
-      pending = params.text === F2 && at === "panel" ? drawn : 0;
+      if (screen() !== before) {
+        setImmediate(() => {
+          shown = screen();
+          events.changed();
+        });
+      }
       return null;
     }
     throw new Error(`unexpected ${name}`);
   };
-  return { call, keys, state: () => at };
+  return { call, keys, state: () => at, events, options: { follow: events.follow }, draw: () => new Promise((resolve) => setImmediate(() => setImmediate(resolve))) };
 }
-
-const pause = async () => {};
 
 test("the warnings of the panel of codex are read page by page, and F2 closes it with the draft as it was", async () => {
   const terminal = recorded();
-  const reply = await sessionWarnings(terminal.call, grid(), { tab: "t" }, null, { pause });
+  const reply = await sessionWarnings(terminal.call, grid(), { tab: "t" }, null, terminal.options);
   assert.deepEqual(reply, {
     tab: "t",
     warnings: [
@@ -59,24 +59,28 @@ test("the warnings of the panel of codex are read page by page, and F2 closes it
   });
   assert.deepEqual(terminal.keys, [F2, RIGHT, F2], "Esc, which dismisses a warning, is never typed");
   assert.equal(terminal.state(), "before");
+  assert.equal(terminal.events.following, 0);
 });
 
-test("a panel that F2 does not draw is refused, and the screen is left as it was", async () => {
+test("a panel that F2 does not draw leaves the command waiting for the draw, which the end of the tab ends", async () => {
   const terminal = recorded({ opens: false });
-  await assert.rejects(sessionWarnings(terminal.call, grid(), { tab: "t" }, null, { pause }), /drew no warnings panel/u);
+  const reading = sessionWarnings(terminal.call, grid(), { tab: "t" }, null, terminal.options);
+  for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  terminal.events.end("tab t closed");
+  await assert.rejects(reading, /tab t closed/u);
   assert.deepEqual(terminal.keys, [F2]);
 });
 
 test("a codex that works or waits, a claude and a screen without the input line are refused before any key", async () => {
   for (const [state, app, pattern] of [["working", "codex", /works/u], ["blocked", "codex", /waits/u], ["idle", "claude-code", /no warnings panel/u]]) {
     const terminal = recorded();
-    await assert.rejects(sessionWarnings(terminal.call, grid(state, app), { tab: "t" }, null, { pause }), pattern);
+    await assert.rejects(sessionWarnings(terminal.call, grid(state, app), { tab: "t" }, null, terminal.options), pattern);
     assert.deepEqual(terminal.keys, []);
   }
   const open = recorded();
   await open.call("core.session.input", { session: "o1", text: F2 });
   open.keys.length = 0;
-  for (let read = 0; read < 3; read += 1) await open.call("core.session.read", { session: "o1" });
-  await assert.rejects(sessionWarnings(open.call, grid(), { tab: "t" }, null, { pause }), /no input line/u);
+  await open.draw();
+  await assert.rejects(sessionWarnings(open.call, grid(), { tab: "t" }, null, open.options), /no input line/u);
   assert.deepEqual(open.keys, []);
 });

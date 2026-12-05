@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A158: `respond`, `draft`, `clear`, `warnings`는 탭 화면의 변경으로 각 키의 화면을 기다리며, 간격도 읽기 횟수도 고정 대기도 없다. 기다림은 그 화면, 그것을 부정하는 화면, 그리고 탭이 닫히거나 에이전트나 세션이 끝날 때 끝난다. `clear`는 자리 표시 글에 키를 치지 않고, 여러 줄의 codex 줄에는 Ctrl+C를 친다. owned session에서는 core의 `runtime.session.watch`로 기다리고, 그것이 없는 core에서는 키를 치기 전에 그 세션을 거부한다.
 - A157: repository에서 link한 skill처럼 claude home의 복사 folder 아래에 있는 symbolic link는 시작을 거부하는 대신 그 대상의 일반 file로 복사한다. loop의 link와 login, 설정, 사람의 home을 가리키는 link는 link인 복사 folder까지 거부한다.
 - A155-5: 완료를 기다리는 상자의 `Reopen URL`은 `stays`가 true이고, 상자가 남으므로 그 Enter로 답한다.
 - A155-3, A155-4: 완료를 기다리는 상자의 `Skip confirmation` 같은 한 행의 버튼은 커서가 그 위에 그려지면 고른다. 탭 status의 거부된 watch는 남기지 않으므로 창을 다시 읽은 뒤 보인 탭도 읽히고, view의 항목이 없는 숨은 탭은 mount되지 않은 탭으로 거부한다.

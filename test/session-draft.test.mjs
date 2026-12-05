@@ -8,27 +8,34 @@ import test from "node:test";
 import { draftSession, inputValue, screenValues, sessionMetaOnScreen } from "../ui/sessions/commands.js";
 import { createInputLines } from "../ui/sessions/input-lines.js";
 import { sessionStatus } from "../ui/sessions/rows.js";
+import { screenEvents } from "./mock/screen-events.mjs";
 
 const screen = (name) => JSON.parse(readFileSync(new URL(`./mock/screens/${name}.json`, import.meta.url), "utf8"));
 const grid = (app) => ({ cards: [{ id: "c", tabs: [{ tab: "t", params: { session: "o1" }, program: { app, state: "idle" } }] }], groups: [] });
-const pause = async () => {};
 const paste = (text) => `\u001b[200~${text}\u001b[201~`;
 const ERASE = "\u0015";
 const THREE = "first line of the draft\nsecond line\nthird line";
 
+// The terminal of a recording: a key that the recording answers moves the screen and tells the change, as the terminal tells it after the
+// CLI drew it.
 function recorded(start, moves) {
   let at = start;
   const typed = [];
+  const events = screenEvents();
   const call = async (name, params) => {
     if (name === "core.session.read") return { rows: screen(at) };
     if (name === "core.session.input") {
       typed.push(params.text);
-      at = moves[`${at} ${params.text}`] ?? at;
+      const next = moves[`${at} ${params.text}`];
+      if (next !== undefined) {
+        at = next;
+        events.changed();
+      }
       return null;
     }
     throw new Error(`unexpected ${name}`);
   };
-  return { call, typed, at: () => at };
+  return { call, typed, at: () => at, events, options: { follow: events.follow } };
 }
 
 test("the input line reads its text, \"\" for the placeholder of an empty line, and null while a question is shown", () => {
@@ -42,25 +49,32 @@ test("the input line reads its text, \"\" for the placeholder of an empty line, 
 
 test("draft pastes the text into an empty line with bracketed paste and reads it back", async () => {
   const terminal = recorded("claude-draft-empty", { [`claude-draft-empty ${paste("draft from the page")}`]: "claude-draft-one" });
-  assert.deepEqual(await draftSession(terminal.call, grid("claude-code"), { tab: "t", text: "draft from the page", expect: { text: "" } }, null, { pause }), { tab: "t", text: "draft from the page" });
+  assert.deepEqual(await draftSession(terminal.call, grid("claude-code"), { tab: "t", text: "draft from the page", expect: { text: "" } }, null, terminal.options), { tab: "t", text: "draft from the page" });
   assert.deepEqual(terminal.typed, [paste("draft from the page")]);
 });
 
 test("draft replaces a line: it clears it as clear does, then pastes text of several lines", async () => {
   const terminal = recorded("claude-draft-one", { [`claude-draft-one ${ERASE}`]: "claude-draft-cleared", [`claude-draft-cleared ${paste(THREE)}`]: "claude-draft-three" });
-  const reply = await draftSession(terminal.call, grid("claude-code"), { tab: "t", text: THREE, expect: { text: "draft from the page" } }, null, { pause });
+  const reply = await draftSession(terminal.call, grid("claude-code"), { tab: "t", text: THREE, expect: { text: "draft from the page" } }, null, terminal.options);
   assert.equal(reply.text, "first line of the draft second line third line");
-  assert.deepEqual(terminal.typed, [ERASE, ERASE, paste(THREE)]);
+  // The line shows the placeholder after one Ctrl+U, an empty line.
+  assert.deepEqual(terminal.typed, [ERASE, paste(THREE)]);
   const codex = recorded("codex-draft-empty", { [`codex-draft-empty ${paste(THREE)}`]: "codex-draft-lines" });
-  await draftSession(codex.call, grid("codex"), { tab: "t", text: THREE }, null, { pause });
+  await draftSession(codex.call, grid("codex"), { tab: "t", text: THREE }, null, codex.options);
   assert.deepEqual(codex.typed, [paste(THREE)]);
 });
 
 test("draft refuses a line that changed from expect, a question, and a paste that the line does not show", async () => {
-  await assert.rejects(draftSession(recorded("claude-draft-one", {}).call, grid("claude-code"), { tab: "t", text: "x", expect: { text: "" } }, null, { pause }), /the input line of tab t changed: it reads "draft from the page"/u);
-  await assert.rejects(draftSession(recorded("claude-permission", {}).call, grid("claude-code"), { tab: "t", text: "x" }, null, { pause }), /shows a question/u);
+  const changed = recorded("claude-draft-one", {});
+  await assert.rejects(draftSession(changed.call, grid("claude-code"), { tab: "t", text: "x", expect: { text: "" } }, null, changed.options), /the input line of tab t changed: it reads "draft from the page"/u);
+  const asked = recorded("claude-permission", {});
+  await assert.rejects(draftSession(asked.call, grid("claude-code"), { tab: "t", text: "x" }, null, asked.options), /shows a question/u);
+  // A paste that the CLI does not draw leaves the draft waiting for the draw; the end of the tab ends it.
   const lost = recorded("claude-draft-empty", {});
-  await assert.rejects(draftSession(lost.call, grid("claude-code"), { tab: "t", text: "x" }, null, { pause }), /reads "", not the draft/u);
+  const waiting = draftSession(lost.call, grid("claude-code"), { tab: "t", text: "x" }, null, lost.options);
+  for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  lost.events.end("tab t closed");
+  await assert.rejects(waiting, /tab t closed/u);
   assert.deepEqual(lost.typed, [paste("x")]);
 });
 
@@ -108,22 +122,21 @@ test("draft clears a line of several rows row by row, which is not a question", 
     [`claude-draft-first ${ERASE}`]: "claude-draft-cleared-three",
     [`claude-draft-cleared-three ${paste("draft from the page")}`]: "claude-draft-one",
   });
-  await draftSession(terminal.call, grid("claude-code"), { tab: "t", text: "draft from the page", expect: { text: "first line of the draft second line third line" } }, null, { pause });
+  await draftSession(terminal.call, grid("claude-code"), { tab: "t", text: "draft from the page", expect: { text: "first line of the draft second line third line" } }, null, terminal.options);
   assert.deepEqual(terminal.typed, [ERASE, ERASE, ERASE, paste("draft from the page")]);
 });
 
-// codex keeps the empty row that Ctrl+U leaves in a composer of several rows; Ctrl+C empties the composer while it holds text, as it did
-// in a window of core 0.0.75, and while codex works it would stop the turn instead, so it is typed only while codex does not work.
-test("draft empties a codex composer of several rows with Ctrl+C where Ctrl+U leaves a row, and never while codex works", async () => {
-  // codex-draft-lines after Ctrl+U is the same screen in this replay, the row that codex keeps.
-  const terminal = recorded("codex-draft-lines", { "codex-draft-lines \u0003": "codex-draft-empty", [`codex-draft-empty ${paste("draft from the page")}`]: "codex-draft-empty" });
-  await assert.rejects(draftSession(terminal.call, grid("codex"), { tab: "t", text: "draft from the page" }, null, { pause }), /not the draft/u);
-  // The last Ctrl+U finds the placeholder of the emptied composer, as clear finds it on any line.
-  assert.deepEqual(terminal.typed, [ERASE, "\u0003", ERASE, paste("draft from the page")]);
+// codex erases only the last of several lines of its composer with Ctrl+U and keeps its emptied row; Ctrl+C empties the composer while it
+// holds text, as it did in a window of core 0.0.75, and while codex works it would stop the turn instead, so it is typed only while codex
+// does not work.
+test("draft empties a codex composer of several lines with Ctrl+C, and never while codex works", async () => {
+  const terminal = recorded("codex-draft-lines", { "codex-draft-lines \u0003": "codex-draft-empty", [`codex-draft-empty ${paste(THREE)}`]: "codex-draft-lines" });
+  assert.equal((await draftSession(terminal.call, grid("codex"), { tab: "t", text: THREE }, null, terminal.options)).text, "first line of the draft second line third line");
+  assert.deepEqual(terminal.typed, ["\u0003", paste(THREE)]);
   const working = { cards: [{ id: "c", tabs: [{ tab: "t", params: { session: "o1" }, program: { app: "codex", state: "working" } }] }], groups: [] };
   const busy = recorded("codex-draft-lines", {});
-  await assert.rejects(draftSession(busy.call, working, { tab: "t", text: "x" }, null, { pause }), /codex works, and Ctrl\+C would stop its turn/u);
-  assert.deepEqual(busy.typed, [ERASE]);
+  await assert.rejects(draftSession(busy.call, working, { tab: "t", text: "x" }, null, busy.options), /codex works, and Ctrl\+C, which empties them, would stop its turn/u);
+  assert.deepEqual(busy.typed, []);
 });
 
 // The rows change whenever the question box changes: screenValues gives its identity, which differs between the permission question of

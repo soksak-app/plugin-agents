@@ -16,6 +16,7 @@ import { createSessionTracker } from "./sessions/tracker.js";
 import { createResumeActions } from "./sessions/resume-actions.js";
 import { createStatusValues } from "./sessions/status-values.js";
 import { createScreenReads } from "./sessions/screen-reads.js";
+import { createScreenFollow } from "./sessions/screen-follow.js";
 import { createSurfaceRegistrations, followRegistered } from "./sessions/surface-registrations.js";
 import { screenEffort, screenNotices } from "./sessions/screen-notices.js";
 import { answerSession, clearSession, interruptSession, draftSession, readSession, screenValues, respondSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMetaOnScreen, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
@@ -188,6 +189,15 @@ const statusValues = createStatusValues((name, fn, options) => bridge.runtime.st
 // The value that the status name of the plugin of surface has now.
 const statusOnce = (name, surface) => statusValues.once(name, surface);
 
+// The follow of the screens of the tabs that the write commands wait on (docs/spec/sessions.md#screen-waits). An owned session is followed
+// through runtime.session.watch of core; a core without it gives none, and the commands refuse to type into an owned session there.
+const screenFollow = createScreenFollow({
+  grid: () => grid,
+  watchStatus: (name, surface, fn) => statusValues.watch(name, surface, fn),
+  watchSession: typeof bridge.runtime.session?.watch === "function" ? (session, fn) => bridge.runtime.session.watch(session, fn) : null,
+});
+const followScreens = (target, handlers) => screenFollow.follow(target, handlers);
+
 // The command agents.running.select {tab}: selects the tab in the window.
 async function select({ tab }) {
   await callCore("core.layout.select", { tab });
@@ -307,11 +317,11 @@ const commands = {
   "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites()),
   "agents.session.choices": async (params) => sessionChoices(callCore, grid, params, await terminalWrites()),
   "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
-  "agents.session.respond": async (params) => respondSession(callCore, grid, params, await terminalWrites()),
-  "agents.session.draft": async (params) => draftSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.respond": async (params) => respondSession(callCore, grid, params, await terminalWrites(), { follow: followScreens }),
+  "agents.session.draft": async (params) => draftSession(callCore, grid, params, await terminalWrites(), { follow: followScreens }),
   "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
-  "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites()),
-  "agents.session.warnings": async (params) => sessionWarnings(callCore, grid, params, await terminalWrites()),
+  "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites(), { follow: followScreens }),
+  "agents.session.warnings": async (params) => sessionWarnings(callCore, grid, params, await terminalWrites(), { follow: followScreens }),
   // A resumed session is owned by the terminal tab that runs it, so it outlives every restart of the service (docs/spec/service.md#owned-sessions).
   // With tab, the resume runs in that tab, whose agent ended, so the tab and the pages drawn over it follow the resumed session.
   "agents.session.resume": async (params) => (params?.tab === undefined
@@ -353,6 +363,7 @@ bridge.runtime.status.watch("core.surfaces", (value) => registrations.surfaces(v
 bridge.runtime.status.watch("core.grid", (value) => {
   grid = value;
   if (value === null) return;
+  screenFollow.grid(value);
   registrations.grid(value);
   resumeActions.sync(value, sessions);
   try {
@@ -372,6 +383,7 @@ bridge.runtime.status.watch("core.sessions", (value) => {
     return;
   }
   sessions = value;
+  screenFollow.sessions(value);
   publishStarted();
   if (grid !== null) resumeActions.sync(grid, sessions);
 });

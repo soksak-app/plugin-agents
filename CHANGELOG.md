@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A158: `respond`, `draft`, `clear` and `warnings` wait for the screen of each key on the changes of the screen of the tab, with no interval, no read count and no fixed wait; a wait ends at its screen, at a screen that refutes it, and when the tab closes or its agent or session ends. `clear` types no key on a placeholder and Ctrl+C for a codex line of several lines. On an owned session they wait on `runtime.session.watch` of core and refuse the session before any key on a core without it.
 - A157: A symbolic link below the copied folders of a claude home, such as a skill linked from a repository, is copied as the regular files of its target instead of refusing the start; a link in a loop or to a login, settings or the home of the person is refused, also for a copied folder that is itself a link.
 - A155-5: `Reopen URL` of the box that waits for completion has `stays` true and is answered by its Enter, as the box stays.
 - A155-3, A155-4: A button on one row, such as `Skip confirmation` of the box that waits for completion, is chosen once its cursor is drawn on it; a refused watch of a status of a tab is not kept, so a tab shown after a reload of the window is read, and a hidden tab without the entries of its view is refused as not mounted.

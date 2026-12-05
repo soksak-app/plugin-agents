@@ -80,17 +80,17 @@ export function shownSession(grid, tab) {
 }
 
 /**
- * The way to the terminal session of the tab of grid: {session} of the owned session that it shows, else {surface} for a tab of the terminal
- * plugin of terminal, whose commands run on the surface of the tab. Refused for another tab and for a tab that is not in the window.
+ * The way to the terminal session of the tab of grid: {session, tab} of the owned session that it shows, else {surface, tab} for a tab of the
+ * terminal plugin of terminal, whose commands run on the surface of the tab. Refused for another tab and for a tab that is not in the window.
  */
 export function writeTarget(grid, tab, terminal) {
   for (const card of grid?.cards ?? []) {
     for (const entry of card.tabs ?? []) {
       if (entry.tab !== tab) continue;
       const session = entry.params?.session;
-      if (typeof session === "string" && session !== "") return { session };
+      if (typeof session === "string" && session !== "") return { session, tab };
       if (terminal === null || terminal === undefined) throw new Error(`tab ${tab} shows no owned session, and no terminal plugin is set to write to it; write in the tab`);
-      if (entry.plugin === terminal.plugin) return { surface: tab };
+      if (entry.plugin === terminal.plugin) return { surface: tab, tab };
       throw new Error(`tab ${tab} shows no owned session and is not a tab of the terminal plugin ${terminal.plugin}; write in the tab`);
     }
   }
@@ -209,6 +209,46 @@ export async function tabScreenRows(call, grid, tab, terminal = null) {
   return screenRows(call, writeTarget(grid, tab, terminal), terminal);
 }
 
+/**
+ * Follows the screen of the session of target from now on, so a command that types keys reads the screen when the program draws it and not
+ * at an interval (docs/spec/sessions.md#commands). follow(target, {change, end}) of the window calls change() after each change of that
+ * screen and end(reason) when no change can come any more, such as when its program ended or its tab closed, and returns its stop.
+ * Returns {until(test), stop()}: until reads the screen once, and again after each change, until test({rows, width}) returns a value that
+ * is not undefined or false, which it resolves with; test refuses a screen that cannot lead to the one it waits for by throwing. A change
+ * during a read is read after it, so the last read follows the last change. After end, until reads the screen once more and refuses with
+ * the reason when test still waits.
+ */
+export function followScreen(call, target, terminal, follow) {
+  if (typeof follow !== "function") throw new Error("the window gives no changes of the screen to follow");
+  let changes = 0;
+  let ended = null;
+  let wake = null;
+  const stop = follow(target, {
+    change: () => {
+      changes += 1;
+      wake?.();
+    },
+    end: (reason) => {
+      ended ??= reason;
+      wake?.();
+    },
+  });
+  return {
+    async until(test) {
+      for (;;) {
+        const seen = changes;
+        const last = ended;
+        const value = test(await screenRows(call, target, terminal));
+        if (value !== undefined && value !== false) return value;
+        if (last !== null) throw new Error(last);
+        if (changes === seen && ended === null) await new Promise((resolve) => { wake = resolve; });
+        wake = null;
+      }
+    },
+    stop: () => stop?.(),
+  };
+}
+
 async function readChoices(call, target, terminal) {
   const { rows, width } = await screenRows(call, target, terminal);
   return screenChoices(rows, { width });
@@ -297,72 +337,70 @@ export function inputLine(rows, kind) {
 // The key that erases the input line of claude and codex, as the person presses Ctrl+U: claude erases one row of the line with each press,
 // codex the whole line. Escape is not used, because on an empty line it can open another screen of the CLI.
 const ERASE = "\u0015";
-// The key that empties the composer of codex while it holds text.
+// The key that empties the composer of codex while it holds text, which Ctrl+U empties only one line of.
 const COMPOSER_CLEAR = "\u0003";
-// The key that removes an empty row of the input line of codex, which Ctrl+U leaves, joining it to the row above.
-const BACKSPACE = "\u007f";
-// How often and how long clear reads the screen again after a key, until the line changes.
-const ERASE_READS = 60;
-const ERASE_PAUSE = 50;
-// The pause before each further erase key, so the CLI takes the key after it drew the row that the key before erased.
-const ERASE_SETTLE = 300;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The number of lines of the input line of the agent CLI of kind on the screen rows, as the person typed them: a row of the line that holds
+ * the first word of the next row in width columns ends a line, and else the CLI wrapped the line onto the next row. width is the number of
+ * columns of the screen, by default the length of its longest row; 0 without an input line.
+ */
+export function inputLines(rows, kind, { width } = {}) {
+  const line = inputLine(rows, kind);
+  if (line === null) return 0;
+  const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
+  const first = kind === "claude" ? trimmed.flatMap((row, index) => (RULE.test(row) ? [index] : [])).at(-2) + 1 : trimmed.findLastIndex((row) => PROMPT.codex.test(row));
+  const part = trimmed.slice(first, first + line.rows);
+  const columns = width ?? Math.max(0, ...rows.map((row) => row.length));
+  let lines = 1;
+  for (let at = 1; at < part.length; at += 1) {
+    const word = part[at].trim().split(/\s/u)[0];
+    if (word !== "" && part[at - 1].length + 1 + word.length <= columns) lines += 1;
+  }
+  return lines;
+}
 
 /**
  * Clears the input line of the agent CLI of the tab, such as the prompt that claude puts back into it after an interrupt, so that the next
  * submitted line is not appended to it. It reads the screen as choices does, refuses a screen that shows a list or no input line of the
- * kind, and types nothing into an empty line. Else it types the erase key and reads the screen again until the line changes, as long as
- * the line is not empty, at most once more than the rows of the line; a line that the key leaves as it is is the placeholder of an empty
- * line. Returns {cleared, text}: cleared tells that it removed text, and text is the removed text, else "". A line that still reads text
- * after the keys is refused. pause waits between the reads.
+ * kind, and types nothing into an empty line or a line that shows the placeholder of an empty line. Else it types one key and waits until
+ * the program draws the line changed, before the next key, until the line reads empty: Ctrl+U, which erases a row of claude and the line of
+ * codex, and for a codex line of several lines, of which Ctrl+U erases only the last, Ctrl+C, which empties the composer while it holds
+ * text; a codex that works and holds several lines is refused before any key, because Ctrl+C would stop its turn. A line that still reads
+ * text after one key more than three for each row is refused. Returns {cleared, text}: cleared tells that it removed text, and text is the
+ * removed text, else "". follow is the follow of the screens of the window (followScreen).
  */
-export async function clearSession(call, grid, { tab }, terminal = null, { pause = sleep } = {}) {
+export async function clearSession(call, grid, { tab }, terminal = null, { follow } = {}) {
   const target = writeTarget(grid, tab, terminal);
   const kind = tabKind(grid, tab);
-  const read = async () => {
-    const { rows, width } = await screenRows(call, target, terminal);
+  const lineOf = ({ rows, width }) => {
     // A question box is a list with its row of keys; the rows of an input line of several lines, indented under its prompt mark, are not.
     if (waitScreen(rows, kind, { width }) !== null) throw new Error(`the session of tab ${tab} shows a list, not its input line`);
     const line = inputLine(rows, kind);
     if (line === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
-    return line;
+    return { rows: line.rows, text: INPUT_PLACEHOLDER[kind].test(line.text) ? "" : line.text, lines: inputLines(rows, kind, { width }) };
   };
-  const start = await read();
+  const start = lineOf(await screenRows(call, target, terminal));
   if (start.text === "") return { cleared: false, text: "" };
-  let line = start;
-  let unchanged = false;
-  // Ctrl+U erases the text of a row, and claude on a row that it left empty the row itself; a row that it keeps, Backspace removes for
-  // claude, and codex empties its composer with Ctrl+C. A line of one row that Ctrl+U leaves as it is, or a line that neither key
-  // changes, found the placeholder of an empty line. A line of several rows takes up to three keys a row.
-  const shape = (value) => `${value.rows}\u0000${value.text}`;
-  const press = async (key) => {
-    const before = shape(line);
-    await typeInto(call, target, terminal, key);
-    for (let reads = 0; reads < ERASE_READS && shape(line) === before; reads += 1) {
-      await pause(ERASE_PAUSE);
-      line = await read();
-    }
-    return shape(line) !== before;
-  };
-  for (let erase = 0; erase <= 3 * start.rows && line.text !== "" && !unchanged; erase += 1) {
-    if (erase > 0) await pause(ERASE_SETTLE);
-    if (await press(ERASE)) continue;
-    if (line.rows < 2) {
-      unchanged = true;
-      break;
-    }
-    await pause(ERASE_SETTLE);
-    // codex keeps the row that Ctrl+U emptied; it empties its whole composer with Ctrl+C while it holds text, which while codex works
-    // would stop its turn instead, so a working codex is refused.
-    if (kind === "codex") {
-      if (programOf(grid, tab)?.state === "working") throw new Error(`the input line of tab ${tab} still reads ${JSON.stringify(line.text)}; codex works, and Ctrl+C would stop its turn`);
-      unchanged = !(await press(COMPOSER_CLEAR));
-      continue;
-    }
-    unchanged = !(await press(BACKSPACE));
+  if (kind === "codex" && start.lines > 1 && programOf(grid, tab)?.state === "working") {
+    throw new Error(`the input line of tab ${tab} reads ${JSON.stringify(start.text)} on ${start.lines} lines; codex works, and Ctrl+C, which empties them, would stop its turn`);
   }
-  if (line.text !== "" && !unchanged) throw new Error(`the input line of tab ${tab} still reads ${JSON.stringify(line.text)} after the erase keys`);
-  if (unchanged && line.text === start.text) return { cleared: false, text: "" };
+  const screen = followScreen(call, target, terminal, follow);
+  try {
+    let line = start;
+    for (let keys = 0; line.text !== ""; keys += 1) {
+      if (keys > 3 * start.rows) throw new Error(`the input line of tab ${tab} still reads ${JSON.stringify(line.text)} after the erase keys`);
+      const before = `${line.rows}\u0000${line.text}`;
+      await typeInto(call, target, terminal, kind === "codex" && line.lines > 1 ? COMPOSER_CLEAR : ERASE);
+      // The next key waits for the draw of the line that this key changed, so the CLI takes it on the line that it drew.
+      line = await screen.until((now) => {
+        const next = lineOf(now);
+        return `${next.rows}\u0000${next.text}` === before ? undefined : next;
+      });
+    }
+  } finally {
+    screen.stop();
+  }
   return { cleared: true, text: start.text };
 }
 
@@ -470,10 +508,6 @@ const PANEL_NEXT = "\u001b[C";
 const PANEL_PREVIOUS = "\u001b[D";
 const PANEL_TITLE = /^\s*Warnings · (\d+) of (\d+)(?: · (.+))?$/u;
 const PANEL_KEYS = /←\/→ warning/u;
-// How often and how long the command reads the screen again after a key, until the screen that the key draws is drawn.
-const PANEL_READS = 40;
-const PANEL_PAUSE = 50;
-
 /** The page of the warnings panel on the screen rows: {index, total, category, text}, or null when the panel is not drawn whole. */
 export function warningsPanel(rows) {
   const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
@@ -492,7 +526,7 @@ export function warningsPanel(rows) {
  * runs no codex, a program that works or waits, a screen without the input line of codex, and a panel that F2 does not draw; when the screen
  * does not come back to its input line with the same text, the refusal says so. Returns {tab, warnings: [{index, category, text}]}.
  */
-export async function sessionWarnings(call, grid, { tab }, terminal = null, { pause = sleep } = {}) {
+export async function sessionWarnings(call, grid, { tab }, terminal = null, { follow } = {}) {
   const target = writeTarget(grid, tab, terminal);
   const kind = tabKind(grid, tab);
   if (kind !== "codex") throw new Error(`tab ${tab} runs ${kind}, which has no warnings panel; its warnings are items of its conversation`);
@@ -503,28 +537,28 @@ export async function sessionWarnings(call, grid, { tab }, terminal = null, { pa
   const before = await rows();
   const line = inputLine(before, kind);
   if (line === null || warningsPanel(before) !== null) throw new Error(`the screen of tab ${tab} shows no input line of codex`);
-  const until = async (test) => {
-    for (let read = 0; read < PANEL_READS; read += 1) {
-      const screen = await rows();
-      if (test(screen)) return screen;
-      await pause(PANEL_PAUSE);
-    }
-    return null;
-  };
-  await typeInto(call, target, terminal, PANEL_KEY);
-  let screen = await until((current) => warningsPanel(current) !== null);
-  if (screen === null) {
-    const now = await rows();
-    if (inputLine(now, kind)?.text === line.text) throw new Error(`the codex of tab ${tab} drew no warnings panel for F2; it shows no warning`);
-    throw new Error(`the codex of tab ${tab} drew no warnings panel for F2, and its screen changed; look at the tab`);
+  // Each key waits for the draw of the screen that it shows; a question that codex shows meanwhile ends the read.
+  const follower = followScreen(call, target, terminal, follow);
+  const until = (test, what) => follower.until(({ rows: current, width }) => {
+    if (waitScreen(current, kind, { width }) !== null) throw new Error(`the codex of tab ${tab} shows a question ${what}; look at the tab`);
+    return test(current) ? current : undefined;
+  });
+  try {
+    return await readPanel({ tab, kind, line, until, type: (key) => typeInto(call, target, terminal, key) });
+  } finally {
+    follower.stop();
   }
+}
+
+// The pages of the warnings panel of codex, which F2 opens: each warning with → and ←, then F2 again, which closes the panel.
+async function readPanel({ tab, kind, line, until, type }) {
+  await type(PANEL_KEY);
+  let screen = await until((current) => warningsPanel(current) !== null, "instead of the warnings panel after F2");
   const warnings = new Map();
   let page = warningsPanel(screen);
   const turn = async (key, index) => {
-    await typeInto(call, target, terminal, key);
-    const next = await until((current) => warningsPanel(current)?.index === index);
-    if (next === null) throw new Error(`the warnings panel of tab ${tab} did not show warning ${index}; it is still open`);
-    return warningsPanel(next);
+    await type(key);
+    return warningsPanel(await until((current) => warningsPanel(current)?.index === index, `before warning ${index} of the warnings panel`));
   };
   warnings.set(page.index, page);
   while (page.index > 1) {
@@ -535,9 +569,8 @@ export async function sessionWarnings(call, grid, { tab }, terminal = null, { pa
     page = await turn(PANEL_NEXT, page.index + 1);
     warnings.set(page.index, page);
   }
-  await typeInto(call, target, terminal, PANEL_KEY);
-  const after = await until((current) => warningsPanel(current) === null && inputLine(current, kind)?.text === line.text);
-  if (after === null) throw new Error(`the screen of tab ${tab} did not come back to its input line ${JSON.stringify(line.text)} after F2 closed the warnings panel`);
+  await type(PANEL_KEY);
+  await until((current) => warningsPanel(current) === null && inputLine(current, kind)?.text === line.text, "after F2 closed the warnings panel");
   return { tab, warnings: [...warnings.values()].sort((a, b) => a.index - b.index).map(({ index, category, text }) => ({ index, category, text })) };
 }
 
@@ -882,11 +915,6 @@ export async function sessionMetaOnScreen(call, grid, tracker, { tab }, terminal
   return { ...meta, wait: waitOf(meta.wait, waitScreen(screen.rows, meta.kind, options)), input: inputValue(screen.rows, meta.kind, options), screenError: null };
 }
 
-// How often and how long respond reads the screen again after its keys, until the screen that they draw is drawn.
-const RESPOND_READS = 60;
-const RESPOND_PAUSE = 50;
-// How long a form waits after the cursor moved before its next key, which the CLI would read with the focus before the move.
-const FORM_SETTLE = 400;
 const ACTIONS = ["choose", "amend", "text", "form", "cancel", "key"];
 
 // The text that a field shows for a value: a toggle of claude shows Yes or No, a choice of codex True or False for a boolean.
@@ -899,7 +927,7 @@ const sameText = (a, b) => typeof a === "string" && typeof b === "string" && a.t
  * the option and takes it with Enter, and a toggle field takes Space until it shows Yes or No. Then it moves to Accept or Decline, below the
  * last field, and types Enter. Each step reads the screen until it shows what the step did, else the command is refused saying so.
  */
-async function fillClaudeForm({ read, until, same, type, tab, settle }, box, values, submit) {
+async function fillClaudeForm({ read, until, sameUntil, type, tab }, box, values, submit) {
   const labels = box.form.fields.map((field) => field.label);
   for (const label of Object.keys(values)) if (!labels.includes(label)) throw new Error(`the form of tab ${tab} has no field ${label}`);
   for (const field of box.form.fields) {
@@ -918,12 +946,10 @@ async function fillClaudeForm({ read, until, same, type, tab, settle }, box, val
     const from = position(now);
     if (from < 0) throw new Error(`the form of tab ${tab} shows no cursor`);
     if (from !== to) await type((to > from ? "\u001b[B" : "\u001b[A").repeat(Math.abs(to - from)));
-    // The row of keys names the kind of a field a moment after the cursor reaches it, so the field is read until its kind is drawn.
-    if (!(await until((next) => same(next) && next.form !== null && position(next) === to && (to >= labels.length || next.form.fields[to].kind !== null)))) {
-      throw new Error(`the cursor of the form of tab ${tab} did not reach ${to < labels.length ? labels[to] : to === labels.length ? "Accept" : "Decline"}`);
-    }
-    // claude takes a key with the focus of the cursor before the screen moved, so the next key waits until the move is taken.
-    await settle();
+    // The row of keys names the kind of a field a moment after the cursor reaches it, so the field is read until its kind is drawn; claude
+    // takes the next key with the focus that the drawn screen shows.
+    await sameUntil((next) => next.form !== null && position(next) === to && (to >= labels.length || next.form.fields[to].kind !== null),
+      `before the cursor of its form reached ${to < labels.length ? labels[to] : to === labels.length ? "Accept" : "Decline"}`);
     now = await read();
     return now;
   };
@@ -938,32 +964,28 @@ async function fillClaudeForm({ read, until, same, type, tab, settle }, box, val
       await type(values[label]);
     } else if (field.kind === "choice") {
       await type("\u001b[C");
-      if (!(await until((next) => same(next) && next.form?.fields[at]?.options?.length > 0))) throw new Error(`field ${label} of tab ${tab} did not open its choices`);
+      await sameUntil((next) => next.form?.fields[at]?.options?.length > 0, `before field ${label} opened its choices`);
       const options = (await read()).form.fields[at].options;
       const target = options.findIndex((option) => sameText(option.text, String(wanted)));
       if (target < 0) throw new Error(`field ${label} of tab ${tab} has no choice ${JSON.stringify(wanted)}; it offers ${options.map((option) => option.text).join(", ")}`);
       const from = options.findIndex((option) => option.current);
       if (target !== from) await type((target > from ? "\u001b[B" : "\u001b[A").repeat(Math.abs(target - from)));
-      if (!(await until((next) => same(next) && next.form?.fields[at]?.options?.[target]?.current === true))) throw new Error(`the cursor of field ${label} of tab ${tab} did not reach ${wanted}`);
-      await settle();
+      await sameUntil((next) => next.form?.fields[at]?.options?.[target]?.current === true, `before the cursor of field ${label} reached ${wanted}`);
       await type("\r");
     } else if (field.kind === "toggle") {
       if (typeof values[label] !== "boolean") throw new Error(`field ${label} of tab ${tab} takes true or false`);
       for (let press = 0; press < 2 && !sameText((await read()).form.fields[at].value, wanted); press += 1) {
         const before = (await read()).form.fields[at].value;
         await type(" ");
-        await until((next) => same(next) && next.form?.fields[at]?.value !== before);
+        await sameUntil((next) => next.form?.fields[at]?.value !== before, `before field ${label} changed`);
       }
     }
-    if (!(await until((next) => same(next) && sameText(next.form?.fields[at]?.value, wanted)))) {
-      const shown = (await read())?.form?.fields[at]?.value ?? null;
-      throw new Error(`field ${label} of tab ${tab} reads ${JSON.stringify(shown)}, not ${JSON.stringify(wanted)}`);
-    }
+    await sameUntil((next) => sameText(next.form?.fields[at]?.value, wanted), `before field ${label} read ${JSON.stringify(wanted)}`);
     now = await read();
   }
   await go(submit === "accept" ? labels.length : labels.length + 1);
   await type("\r");
-  if (!(await until((next) => !same(next)))) throw new Error(`the question of tab ${tab} is still shown after form`);
+  await until((next) => !sameQuestion(box, next));
 }
 
 /**
@@ -972,10 +994,10 @@ async function fillClaudeForm({ read, until, same, type, tab, settle }, box, val
  * shows the next field, or on the last field sends the form; decline types f6, as the row of keys names it. A field without a value is
  * refused, because codex sends the form only from its last field.
  */
-async function fillCodexForm({ read, until, same, type, tab, settle }, box, values, submit) {
+async function fillCodexForm({ read, until, sameUntil, same, type, tab }, box, values, submit) {
   if (submit === "decline") {
     await type(F_KEYS.f6);
-    if (!(await until((next) => !same(next)))) throw new Error(`the question of tab ${tab} is still shown after form`);
+    await until((next) => !same(next));
     return;
   }
   let now = box;
@@ -989,21 +1011,17 @@ async function fillCodexForm({ read, until, same, type, tab, settle }, box, valu
       const from = field.options.findIndex((option) => option.current);
       if (target !== from) {
         await type((target > from ? "\u001b[B" : "\u001b[A").repeat(Math.abs(target - from)));
-        if (!(await until((next) => same(next) && next.form?.fields[0]?.options?.[target]?.current === true))) throw new Error(`the cursor of field ${field.label} of tab ${tab} did not reach ${wanted}`);
+        await sameUntil((next) => next.form?.fields[0]?.options?.[target]?.current === true, `before the cursor of field ${field.label} reached ${wanted}`);
       }
     } else {
       if (typeof values[field.label] !== "string") throw new Error(`field ${field.label} of tab ${tab} takes a text`);
       if (field.value !== "" && field.value !== wanted) throw new Error(`field ${field.label} of tab ${tab} reads ${JSON.stringify(field.value)}, not ${JSON.stringify(wanted)}`);
       if (field.value === "") await type(wanted);
-      let shown = "";
-      if (!(await until((next) => { shown = next?.form?.fields[0]?.value ?? shown; return same(next) && shown === wanted; }))) {
-        throw new Error(`field ${field.label} of tab ${tab} reads ${JSON.stringify(shown)}, not ${JSON.stringify(wanted)}`);
-      }
+      await sameUntil((next) => next.form?.fields[0]?.value === wanted, `before field ${field.label} read ${JSON.stringify(wanted)}`);
     }
     const at = now.form.position.field;
-    await settle();
     await type("\r");
-    if (!(await until((next) => !same(next) || next.form?.position?.field !== at))) throw new Error(`field ${field.label} of tab ${tab} did not take its answer`);
+    await until((next) => !same(next) || next.form?.position?.field !== at);
     now = await read();
     if (!same(now)) return;
   }
@@ -1037,31 +1055,39 @@ export function sameQuestion(box, now) {
  * names. expect {title, question} is the question that the reader drew: another question on the screen is refused. Every action but key
  * reads the screen until the question is gone. Returns {tab, action, done: true, screen: {title, question}} of the answered question.
  */
-export async function respondSession(call, grid, { tab, action, index, text, key, expect, values, submit }, terminal = null, { pause = sleep } = {}) {
-  if (!ACTIONS.includes(action)) throw new Error(`action must be one of ${ACTIONS.join(", ")}`);
-  const target = writeTarget(grid, tab, terminal);
-  const kind = tabKind(grid, tab);
-  const screen = async () => screenRows(call, target, terminal);
+export async function respondSession(call, grid, params, terminal = null, { follow } = {}) {
+  if (!ACTIONS.includes(params.action)) throw new Error(`action must be one of ${ACTIONS.join(", ")}`);
+  const target = writeTarget(grid, params.tab, terminal);
+  const kind = tabKind(grid, params.tab);
   const read = async () => {
-    const { rows, width } = await screen();
+    const { rows, width } = await screenRows(call, target, terminal);
     return waitScreen(rows, kind, { width });
   };
-  const until = async (test) => {
-    for (let reads = 0; reads < RESPOND_READS; reads += 1) {
-      const now = await screen();
-      if (test(waitScreen(now.rows, kind, { width: now.width }), now.rows)) return true;
-      await pause(RESPOND_PAUSE);
-    }
-    return false;
-  };
   const box = await read();
-  if (box === null) throw new Error(`tab ${tab} shows no question to answer`);
+  if (box === null) throw new Error(`tab ${params.tab} shows no question to answer`);
+  // Each key waits for the draw of the screen that it leads to, from the screen changes that the follow of the window gives.
+  const screen = followScreen(call, target, terminal, follow);
+  try {
+    return await respondTo({ call, grid, target, terminal, kind, read, box, screen }, params);
+  } finally {
+    screen.stop();
+  }
+}
+
+async function respondTo({ call, target, terminal, kind, read, box, screen }, { tab, action, index, text, key, expect, values, submit }) {
+  // until resolves with true once test(box, rows) holds for a drawn screen; a test refuses a screen that cannot lead there by throwing.
+  const until = (test) => screen.until(({ rows, width }) => (test(waitScreen(rows, kind, { width }), rows) ? true : undefined));
   // A box without choices, form or field still takes the keys of its row of keys, such as Esc.
   if (box.choices.length === 0 && box.form === null && box.input?.kind !== "text" && action !== "cancel" && action !== "key") throw new Error(`tab ${tab} shows no question to answer`);
   if (expect !== undefined && expect !== null && (expect.title !== box.title || expect.question !== box.question)) {
     throw new Error(`the question of tab ${tab} changed before the answer; read it again`);
   }
   const same = (now) => sameQuestion(box, now);
+  // A wait for a change of the question refuses a screen that no longer shows the question, such as another question or the prompt.
+  const sameUntil = (test, what) => until((now, rows) => {
+    if (!same(now)) throw new Error(`the question of tab ${tab} is no longer shown ${what}`);
+    return test(now, rows);
+  });
   const choiceAt = (at) => {
     const choice = box.choices.find((entry) => entry.index === at);
     if (choice === undefined) throw new Error(`tab ${tab} has no choice ${at}`);
@@ -1081,24 +1107,12 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     if (arrows === "") return;
     await typeInto(call, target, terminal, arrows);
     // A CLI reads a key with the focus that it had before the screen moved, so Enter waits until the cursor is drawn on the choice.
-    if (!(await until((now) => same(now) && now.choices.find((entry) => entry.current)?.index === choice.index))) {
-      throw new Error(`the cursor of tab ${tab} did not reach choice ${choice.index}`);
-    }
-    await pause(FORM_SETTLE);
+    await sameUntil((now) => now.choices.find((entry) => entry.current)?.index === choice.index, `before its cursor reached choice ${choice.index}`);
   };
-  const fieldAt = async (at) => {
-    if (!(await until((now) => same(now) && now.input?.kind === "text" && now.input.index === at))) {
-      throw new Error(`choice ${at} of tab ${tab} drew no text field`);
-    }
-  };
+  const fieldAt = (at) => sameUntil((now) => now.input?.kind === "text" && now.input.index === at, `before choice ${at} drew its text field`);
   const typeText = async (at, value) => {
     await typeInto(call, target, terminal, value);
-    let reads = "";
-    const typed = await until((now) => {
-      reads = now?.input?.kind === "text" && now.input.index === at ? now.input.text : reads;
-      return reads === value;
-    });
-    if (!typed) throw new Error(`the text field of tab ${tab} reads ${JSON.stringify(reads)}, not the text`);
+    await sameUntil((now) => now.input?.kind === "text" && now.input.index === at && now.input.text === value, "before its text field read the text");
   };
   const offers = (name) => box.actions.find((entry) => entry.action === name);
   if (action === "choose") {
@@ -1116,9 +1130,7 @@ export async function respondSession(call, grid, { tab, action, index, text, key
       await moveTo(choice);
       await typeInto(call, target, terminal, "\r");
       // codex declines the call and gives the person the composer: the text is the next prompt.
-      if (!(await until((now, rows) => !same(now) && inputLine(rows, "codex") !== null))) {
-        throw new Error(`the question of tab ${tab} is still shown after amend`);
-      }
+      await until((now, rows) => !same(now) && inputLine(rows, "codex") !== null);
       if (target.session !== undefined) await call("core.session.submit", { session: target.session, text: value });
       else await terminal.command(`${terminal.plugin}.submit`, { text: value }, target.surface);
       return { tab, action, done: true, screen: { title: box.title, question: box.question } };
@@ -1136,7 +1148,6 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     if (index !== undefined) throw new Error(`choice ${index} of tab ${tab} takes no text`);
     if (box.input.text !== "" && box.input.text !== value) throw new Error(`the text field of tab ${tab} reads ${JSON.stringify(box.input.text)}, not the text`);
     if (box.input.text === "") await typeText(null, value);
-    await pause(FORM_SETTLE);
     await typeInto(call, target, terminal, "\r");
   } else if (action === "text") {
     const value = lineOf(text);
@@ -1157,7 +1168,7 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     if (submit !== "accept" && submit !== "decline") throw new Error("submit must be accept or decline");
     for (const value of Object.values(values)) if (typeof value !== "boolean" && typeof value !== "string") throw new Error("a value of a field must be a text or a boolean");
     for (const value of Object.values(values)) if (typeof value === "string" && LINE_BREAK.test(value)) throw new Error("a value of a field must not contain CR or LF");
-    const form = { read, until, same, type: (bytes) => typeInto(call, target, terminal, bytes), tab, settle: () => pause(FORM_SETTLE) };
+    const form = { read, until, sameUntil, same, type: (bytes) => typeInto(call, target, terminal, bytes), tab };
     if (kind === "claude") await fillClaudeForm(form, box, values, submit);
     else await fillCodexForm(form, box, values, submit);
     return { tab, action, done: true, screen: { title: box.title, question: box.question } };
@@ -1171,7 +1182,7 @@ export async function respondSession(call, grid, { tab, action, index, text, key
     await typeInto(call, target, terminal, keyBytes(named.key));
     return { tab, action, done: true, screen: { title: box.title, question: box.question } };
   }
-  if (!(await until((now) => !same(now)))) throw new Error(`the question of tab ${tab} is still shown after ${action}`);
+  await until((now) => !same(now));
   return { tab, action, done: true, screen: { title: box.title, question: box.question } };
 }
 
@@ -1180,6 +1191,8 @@ const INPUT_PLACEHOLDER = { claude: /^Try ".*"$/u, codex: /^Ask Codex to do anyt
 // Pasted text between the marks of bracketed paste, which claude and codex take as one paste that keeps its line breaks.
 const PASTE_START = "\u001b[200~";
 const PASTE_END = "\u001b[201~";
+// The mark that claude draws in place of a long paste.
+const PASTED = /\[Pasted text #\d+/u;
 const sameDraft = (a, b) => a.replace(/\s+/gu, " ").trim() === b.replace(/\s+/gu, " ").trim();
 
 /**
@@ -1201,7 +1214,7 @@ export function inputValue(rows, kind, { width } = {}) {
  * until the line reads text, its line breaks and runs of spaces read as one space, else refuses. Returns {tab, text}, the text that the
  * line reads.
  */
-export async function draftSession(call, grid, { tab, text, expect }, terminal = null, { pause = sleep } = {}) {
+export async function draftSession(call, grid, { tab, text, expect }, terminal = null, { follow } = {}) {
   if (typeof text !== "string") throw new Error("text must be a text");
   const target = writeTarget(grid, tab, terminal);
   const kind = tabKind(grid, tab);
@@ -1218,15 +1231,22 @@ export async function draftSession(call, grid, { tab, text, expect }, terminal =
   }
   const wanted = text.replace(/\r\n?/gu, "\n");
   if (before.text === wanted) return { tab, text: before.text };
-  if (before.text !== "") await clearSession(call, grid, { tab }, terminal, { pause });
-  if (wanted !== "") await typeInto(call, target, terminal, `${PASTE_START}${wanted}${PASTE_END}`);
-  let now = before;
-  for (let reads = 0; reads < RESPOND_READS; reads += 1) {
-    now = await read();
-    if (sameDraft(now.text, wanted)) return { tab, text: now.text };
-    await pause(RESPOND_PAUSE);
+  if (before.text !== "") await clearSession(call, grid, { tab }, terminal, { follow });
+  if (wanted === "") return { tab, text: "" };
+  const screen = followScreen(call, target, terminal, follow);
+  try {
+    await typeInto(call, target, terminal, `${PASTE_START}${wanted}${PASTE_END}`);
+    // The line is read when the CLI draws it; a paste that claude shows as a mark in place of its text is refused.
+    return await screen.until(({ rows, width }) => {
+      if (waitScreen(rows, kind, { width }) !== null) throw new Error(`tab ${tab} shows a question; answer it before the draft`);
+      const value = inputValue(rows, kind, { width });
+      if (value === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
+      if (PASTED.test(value.text)) throw new Error(`the input line of tab ${tab} reads ${JSON.stringify(value.text)}, not the draft`);
+      return sameDraft(value.text, wanted) ? { tab, text: value.text } : undefined;
+    });
+  } finally {
+    screen.stop();
   }
-  throw new Error(`the input line of tab ${tab} reads ${JSON.stringify(now.text)}, not the draft`);
 }
 
 /**
