@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A144: `agents.session.read`가 부르는 `generation`이 그대로인 동안 세션의 항목은 늘기만 한다. 세션을 부른 뒤 나타난 세션 파일은 화면 경고 같은 항목을 지키고, 끝 앞의 항목이 바뀌면 generation이 바뀐다.
 - A143: mock 세션 기록기는 질문이 키를 그린 뒤 시나리오의 답으로만 답하고, 어떤 답도 모르는 질문에서 멈춘다. 전에는 스스로 Enter를 눌러 호출을 승인했다. 그런 답을 담은 claude 타임라인 둘을 다시 기록했다.
 - A142: 세션의 상태는 두 종류 모두 effort를 부르고(중계 없는 claude는 화면에서), rate limit을 한 모양 `{plan, windows: [{name, minutes, usedPercent, resetsAt}]}`으로 부른다. 전에는 codex가 상태를 주지 않았고 claude는 status line 입력 그대로 주었다.
 - A141: 열기가 같은 재개의 앞선 탭, 곧 세션이 끝난 탭을 고르는 tab 없는 재개는 그 탭에서 재개를 다시 시작한다. 전에는 아무것도 시작하지 않았다.

@@ -37,8 +37,11 @@ test("an interrupt before the answer ends the turn when the program is idle, and
     assert.equal(await window.toPrompt(), PROMPTS[2]);
     await window.submitUntil(PROMPTS[2], idle);
     assert.equal(window.tracker.stateOf("tab").turn, null, "the turn of the call ends at idle");
+    const ended = window.read({ count: 1000 });
     assert.equal(await window.toPrompt(), PROMPTS[3]);
     const page = window.read({ count: 1000 });
+    // The record takes the interrupt at idle back, which removes items before the end, so the generation of the read changes.
+    assert.equal(page.generation, ended.generation + 1, "an interrupt taken back changes the generation");
     const ends = interrupts(page);
     assert.equal(ends.length, 3, "one interrupt for each interrupted turn");
     assert.match(ends[2].data.message, /^msg_/u, "the record names the stopped message");

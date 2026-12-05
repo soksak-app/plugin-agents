@@ -42,6 +42,9 @@ export function emptyState(agent, session) {
     wait: null,
     // The keys of the notices of the screen that the session holds as warnings (docs/spec/sessions.md#screen-notices).
     noticed: {},
+    // The generation of the items: the items only grow while it stays, and it changes when items before the end change, so a reader that
+    // holds the items up to a count reads them again from the start (docs/spec/sessions.md#commands).
+    generation: 0,
     lastTime: null,
     unknown: {},
   };
@@ -63,6 +66,7 @@ export function endInterrupted(state, time) {
 /** Takes back the interrupt that endInterrupted gave, so the records of the same turn that the session file writes later end it once. */
 export function reopenTurn(state, mark) {
   state.items.splice(mark.at, 2);
+  state.generation += 1;
   state.turn = mark.turn;
   state.turns = mark.turns;
 }

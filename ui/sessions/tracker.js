@@ -41,6 +41,14 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     return null;
   }
 
+  // A new state of the session of the entry, read again from the start of its file: its generation follows the generation of the state
+  // that it replaces, so a reader of the tab reads its items again; the notices of the screen apply to it again.
+  function nextState(entry, session) {
+    const state = emptyState(ADAPTERS[entry.app].kind, session);
+    if (entry.state !== null) state.generation = entry.state.generation + 1;
+    return state;
+  }
+
   async function readMore(entry) {
     if (entry.file === null) return;
     for (;;) {
@@ -48,7 +56,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
       const tail = JSON.parse(out.pop());
       if (tail.restarted) {
         entry.reader = ADAPTERS[entry.app].reader();
-        entry.state = emptyState(ADAPTERS[entry.app].kind, entry.located.session);
+        entry.state = nextState(entry, entry.located.session);
         entry.interrupted = null;
       }
       for (const line of out) {
@@ -130,11 +138,16 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
           entry.located = null;
           entry.error = null;
         } else {
-          if (entry.located?.session !== found.session || entry.file !== found.file) {
+          if (entry.located?.session === found.session && entry.file === null && found.file !== null) {
+            // Claude names its session in its pid file before it writes the session file, at the first prompt: the state of the session,
+            // whose items the screen may have given, reads the file from its start and keeps its items.
+            entry.file = found.file;
+            entry.offset = 0;
+          } else if (entry.located?.session !== found.session || entry.file !== found.file) {
             entry.file = found.file;
             entry.offset = 0;
             entry.reader = ADAPTERS[entry.app].reader();
-            entry.state = emptyState(ADAPTERS[entry.app].kind, found.session);
+            entry.state = nextState(entry, found.session);
             entry.relayOffset = 0;
             entry.relayStatus = null;
             entry.relayTurn = null;

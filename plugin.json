@@ -162,7 +162,7 @@
       },
       {
         "name": "agents.session.read",
-        "description": "Returns a page of the conversation of the session of a followed tab from the item index from (default 0), at most count items (default 300, at most 1000): {tab, kind, session, title, total, from, next, items, tools}, where tools holds the calls of the items of the page and every running call. The rules are in docs/spec/sessions.md#commands.",
+        "description": "Returns a page of the conversation of the session of a followed tab from the item index from (default 0), at most count items (default 300, at most 1000): {tab, kind, session, title, generation, total, from, next, items, tools}, where tools holds the calls of the items of the page and every running call. The items only grow while generation stays; a reader that reads another generation reads the items again from 0. The rules are in docs/spec/sessions.md#commands.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" }, "from": { "type": "integer" }, "count": { "type": "integer" } }, "required": ["tab"] },
         "result": { "type": "object" }
       },

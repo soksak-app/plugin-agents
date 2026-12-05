@@ -28,7 +28,7 @@ export function readSession(tracker, { tab, from = 0, count = PAGE }) {
   const tools = {};
   for (const item of items) if (item.kind === "tool" && state.tools[item.id] !== undefined) tools[item.id] = state.tools[item.id];
   for (const tool of Object.values(state.tools)) if (tool.state === "running") tools[tool.id] = tool;
-  return { tab, kind: row.kind, session: row.session, title: row.title, total: state.items.length, from, next: from + items.length, items, tools };
+  return { tab, kind: row.kind, session: row.session, title: row.title, generation: state.generation, total: state.items.length, from, next: from + items.length, items, tools };
 }
 
 /** The meta values of the session of the tab: the values of its panel and status line. */

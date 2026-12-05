@@ -80,3 +80,24 @@ test("the effort of the screen is the effort of a session that no relay gives a 
     window.close();
   }
 });
+
+// The items of a session only grow, so a reader that holds the items up to its count reads on from there; a change that is not an append,
+// a session file read again from its start or an interrupt taken back, changes the generation of the read, so the reader starts over
+// (docs/spec/sessions.md#commands). Claude names the session in its pid file before it writes the session file, at the first prompt.
+test("a notice that the screen showed before the session file was written stays the first item, and the generation does not change", async () => {
+  const timeline = parseTimeline(readFileSync(new URL("./mock/timelines/claude-error.jsonl", import.meta.url), "utf8"));
+  const window = createMockWindow(timeline, { app: "claude-code" });
+  try {
+    const text = await window.toPrompt();
+    window.tracker.screenNoticed("tab", screenNotices("claude", screen("claude-warnings")), "2026-12-05T06:00:00.000Z");
+    const first = window.read({ count: 1000 });
+    assert.deepEqual(first.items.map((item) => item.subtype), ["warning"]);
+    await window.submit(text);
+    const later = window.read({ count: 1000 });
+    assert.equal(later.generation, first.generation);
+    assert.equal(later.items[0].subtype, "warning", "the warning keeps its place");
+    assert.equal(later.items.filter((item) => item.subtype === "warning").length, 1);
+  } finally {
+    window.close();
+  }
+});
