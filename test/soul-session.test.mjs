@@ -4,7 +4,7 @@
 // shapes (docs/spec/definitions.md#soul-sessions).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { endSoulSession, launchDefinition, sendSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
+import { endSoulSession, launchDefinition, resumeSoulSession, sendSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
 
 const ACCOUNT_FOLDER = "/config/plugin-data/agents/accounts";
 const ACCOUNTS = [{ id: "claude-main", kind: "claude" }];
@@ -325,4 +325,26 @@ test("a deferred session whose start is refused ends with that session, and the 
   assert.deepEqual(calls.map((entry) => entry.name), ["core.settings.secret.read", "core.session.open", "core.session.start", "core.session.end"]);
   assert.equal(JSON.stringify(calls).includes(SECRET) && calls.filter((entry) => entry.name !== "core.session.open" && entry.name !== "core.settings.secret.read")
     .some((entry) => JSON.stringify(entry.params).includes(SECRET)), false);
+});
+
+// A soul session whose agent ended starts again as a new session of its definition with the resume arguments of its conversation, so the
+// tab that showed it shows the resumed conversation (docs/spec/definitions.md#soul-sessions).
+test("a soul session that ended starts again with the options of its start and the resume arguments of the conversation", async () => {
+  const { call, calls } = recorder(opened("s-2"));
+  const launches = new Map([["s-1", { group: "alpha", definition: "reviewer", project: "/work/project", acceptAll: true, agent: undefined }]]);
+  const conversation = "0b1c2d3e-aaaa-4bbb-8ccc-1234567890ab";
+  assert.deepEqual(await resumeSoulSession(call, { session: "s-1", kind: "claude", conversation }, launches, DATA), { session: "s-2" });
+  assert.deepEqual(calls.map(({ name }) => name), ["core.session.open", "core.session.start"], "no message is submitted");
+  assert.deepEqual(calls[0].params.params, {
+    program: "env", args: [HOME_VARIABLE, "claude", "--dangerously-skip-permissions", "--resume", conversation], role: "reviewer", directory: "/work/project",
+  });
+});
+
+test("a resume of a session that the service did not start, or of a conversation of another kind, is refused before a session opens", async () => {
+  const { call, calls } = recorder(opened("s-2"));
+  const launches = new Map([["s-1", { group: "alpha", definition: "reviewer", project: "/work/project" }]]);
+  await assert.rejects(resumeSoulSession(call, { session: "s-9", kind: "claude", conversation: "c" }, launches, DATA), /^Error: session s-9 was not started by agents$/);
+  await assert.rejects(resumeSoulSession(call, { session: "s-1", kind: "codex", conversation: "c" }, launches, DATA), /^Error: session s-1 runs a claude account, not codex$/);
+  await assert.rejects(resumeSoulSession(call, { session: "s-1", kind: "gemini", conversation: "c" }, launches, DATA), /cannot be resumed/);
+  assert.deepEqual(calls, []);
 });

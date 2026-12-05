@@ -360,11 +360,15 @@ export async function resumeSession(call, { kind, session, cwd, home, defaultHom
  * Resumes a past session of the kind in the terminal tab tab of grid whose agent ended, as the person does at the prompt of its shell:
  * types the command line `cd <cwd> && <program> <args>` of the resume, the words quoted for a POSIX shell, through the session of the tab
  * (core.session.submit for the owned session that the tab shows, else <plugin>.submit of the terminal plugin on the surface of the tab), so
- * the tab, and every page drawn over it, follows the resumed session. Refused before anything is typed for a tab that is not in the window
- * or that cannot be written, a tab whose program is an agent app, a program state that works or waits, and for a tab of the terminal
- * plugin a terminal session that ended or a shell that runs a command. Returns {card, tab} of the tab.
+ * the tab, and every page drawn over it, follows the resumed session. A tab whose session ended has no shell to type into: for a tab of
+ * the terminal plugin, whose session ends with its program when the agent was that program, <plugin>.session.restart {program, args,
+ * directory} on its surface starts the resume as the program of a new session in the same tab; for an owned session that ended, which
+ * owned.open tells, owned.resume starts the definition of that session again with the resume as a new owned session, and
+ * owned.restart makes the tab show it, and a refused restart ends that new session. Refused before anything is typed or started for a tab
+ * that is not in the window or that cannot be written, a tab whose program is an agent app, a program state that works or waits, and a
+ * shell that runs a command; a refusal of the terminal plugin or of the resume is the refusal of the command. Returns {card, tab} of the tab.
  */
-export async function resumeSessionInTab(call, grid, { kind, session, cwd, home, tab, defaultHome }, terminal) {
+export async function resumeSessionInTab(call, grid, { kind, session, cwd, home, tab, defaultHome }, terminal, owned = null) {
   const { program, args } = resumeLaunch({ kind, session, cwd, home, defaultHome });
   if (typeof tab !== "string" || tab === "") throw new Error("tab must be a tab identifier");
   const target = writeTarget(grid, tab, terminal);
@@ -373,10 +377,27 @@ export async function resumeSessionInTab(call, grid, { kind, session, cwd, home,
   if (typeof shown?.app === "string" && shown.app !== "") throw new Error(`tab ${tab} runs ${shown.app}; resume in a tab whose agent ended`);
   if (shown !== null && shown.state !== "idle") throw new Error(`tab ${tab} runs a program that is ${shown.state}; resume at the prompt of its shell`);
   const text = `cd ${shellWord(cwd)} && ${[program, ...args].map(shellWord).join(" ")}`;
-  if (target.session !== undefined) {
+  if (target.session !== undefined && owned?.open(target.session) === false) {
+    // The owned session of the tab ended, as a soul session ends with its agent: the definition of that session starts again with the
+    // resume arguments as a new owned session, and the tab shows it; a refused restart ends the new session.
+    const reply = await owned.resume(target.session, kind, session);
+    try {
+      await owned.restart(card.tabs.find((each) => each.tab === tab).plugin, tab, reply.session);
+    } catch (error) {
+      try {
+        await owned.end(reply.session);
+      } catch (ended) {
+        throw new Error(`${error.message}; the new session ${reply.session} did not end: ${ended.message}`);
+      }
+      throw error;
+    }
+  } else if (target.session !== undefined) {
     await call("core.session.submit", { session: target.session, text });
+  } else if ((await terminal.session(target.surface))?.exited === true) {
+    // The session of the tab ended with its program, as a tab whose program is the agent ends, so no shell reads a line: the terminal
+    // plugin starts the resume as the program of a new session in the same tab.
+    await terminal.command(`${terminal.plugin}.session.restart`, { program, args, directory: cwd }, target.surface);
   } else {
-    if ((await terminal.session(target.surface))?.exited === true) throw new Error(`the terminal session of tab ${tab} has ended; resume in a new tab`);
     if ((await terminal.state(target.surface))?.state === "running") throw new Error(`tab ${tab} runs a command; resume at the prompt of its shell`);
     await terminal.command(`${terminal.plugin}.submit`, { text }, target.surface);
   }

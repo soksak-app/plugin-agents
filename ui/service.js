@@ -20,7 +20,7 @@ import { createSessionNotices } from "./sessions/notices.js";
 import { parseGroups } from "./groups.js";
 import { parseDefinitions, removeDefinition } from "./definition-records.js";
 import { removeMember, setLeader } from "./roles.js";
-import { endSoulSession, launchDefinition, sendSoulSession, sessionStatus as startedStatus, startSoulSession } from "./soul-session.js";
+import { endSoulSession, launchDefinition, resumeSoulSession, sendSoulSession, sessionStatus as startedStatus, startSoulSession } from "./soul-session.js";
 
 const WHERE = "agents.service";
 const GROUPS = "groups";
@@ -196,6 +196,8 @@ async function leader({ group, id }) {
 // The soul sessions that the service started, in the order of the start (docs/spec/definitions.md#soul-sessions). The service owns them,
 // so they live while the window and the plugin do, whichever sections the sidebars show.
 const started = [];
+// The options of the start of each session that the service started, by session, so a session that ended starts again with them.
+const launches = new Map();
 const startedListeners = new Set();
 const startedValue = () => (sessions === null ? null : startedStatus(started, sessions));
 const publishStarted = () => { for (const listener of startedListeners) listener(startedValue()); };
@@ -223,9 +225,28 @@ async function sessionStart({ group, definition, project, message, acceptAll, ag
   const data = { ...(await soulData()), size: sessionSize() };
   const { session } = await startSoulSession(callCore, { group, definition, project, message, acceptAll, agent, resume }, data);
   started.push(session);
+  launches.set(session, { group, definition, project, acceptAll, agent });
   publishStarted();
   return { session };
 }
+
+// The owned sessions of the tabs for agents.session.resume {tab} (docs/spec/sessions.md#commands): whether core.sessions lists a session,
+// null before its first value; the new soul session that resumes the conversation of a session that the service started and that
+// ended; the end of such a session; and the restart of a tab of a terminal plugin with the session that it shows from then on.
+const ownedSessions = {
+  open: (session) => (Array.isArray(sessions) ? sessions.some((entry) => entry?.session === session) : null),
+  resume: async (session, kind, conversation) => {
+    // The refusal of a session that the service did not start comes before the stored values and the size of the window are read.
+    if (!launches.has(session)) throw new Error(`session ${session} was not started by agents`);
+    const reply = await resumeSoulSession(callCore, { session, kind, conversation }, launches, { ...(await soulData()), size: sessionSize() });
+    started.push(reply.session);
+    launches.set(reply.session, launches.get(session));
+    publishStarted();
+    return reply;
+  },
+  end: (session) => callCore("core.session.end", { session }),
+  restart: (plugin, tab, session) => bridge.runtime.command(`${plugin}.session.restart`, { session }, { surface: tab }),
+};
 
 // The status agents.groups: the maker groups that the service last read from the stored groups or stored in a listing (docs/spec/makers.md#status).
 const groupStatus = createGroupStatus();
@@ -252,7 +273,7 @@ const commands = {
   // With tab, the resume runs in that tab, whose agent ended, so the tab and the pages drawn over it follow the resumed session.
   "agents.session.resume": async (params) => (params?.tab === undefined
     ? resumeSession(callCore, { ...params, defaultHome: (await homes(params.kind))[0] ?? null, plugin: await terminalPlugin(api) })
-    : resumeSessionInTab(callCore, grid, { ...params, defaultHome: (await homes(params.kind))[0] ?? null }, await terminalWrites())),
+    : resumeSessionInTab(callCore, grid, { ...params, defaultHome: (await homes(params.kind))[0] ?? null }, await terminalWrites(), ownedSessions)),
   "agents.session.history": sessionHistory,
   "agents.session.relay": relaySession,
   "agents.session.start": sessionStart,

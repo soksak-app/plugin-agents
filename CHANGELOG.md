@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A133: `agents.session.resume` with `tab` resumes the session in a tab whose session ended with its agent, in the same tab: a terminal tab starts the resume as the program of a new session with `<plugin>.session.restart`, and the tab of an ended soul session shows a new owned session of its definition that resumes the conversation. It refused the ended terminal tab before.
 - A132: A codex turn that ends with an error, such as a turn whose model the account does not serve, gives the error as the system item `error` before the end of the turn, as a refused request of Claude Code does; the page drew a finished turn without it before.
 - A131: Version 0.0.21 is released.
 - A130: `agents.session.resume` takes `tab`, a terminal tab whose agent ended, and types the command line of the resume at the prompt of its shell, so the tab and a page drawn over it follow the resumed session; a tab whose agent runs, whose program works or waits, whose shell runs a command or whose terminal session ended is refused.

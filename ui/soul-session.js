@@ -129,6 +129,28 @@ export async function startSoulSession(call, { group, definition, project, messa
   return { session };
 }
 
+// The resume arguments of each kind, which follow the arguments of a definition (docs/spec/definitions.md#soul-sessions).
+const SOUL_RESUME = {
+  claude: (conversation) => ["--resume", conversation],
+  codex: (conversation) => ["resume", conversation],
+};
+
+/**
+ * Starts again the definition of a soul session that ended, with the resume arguments of the conversation of the kind, as a new soul
+ * session: launches maps each session that the service started to the options of its start {group, definition, project, acceptAll, agent}.
+ * Refused for a session that the service did not start, a kind without resume, and a definition whose account is of another kind; the
+ * other refusals are those of agents.session.start. Returns {session} of the new session.
+ */
+export async function resumeSoulSession(call, { session, kind, conversation }, launches, data) {
+  const options = launches.get(session);
+  if (options === undefined) throw new Error(`session ${session} was not started by agents`);
+  if (!Object.hasOwn(SOUL_RESUME, kind)) throw new Error(`a session of kind ${kind} cannot be resumed`);
+  const target = resolveDefinition(data.definitions, data.accounts, data.accountFolder, resolveSoulTarget(data.groups, options.group, options.definition));
+  const account = data.accounts.find((entry) => entry.id === target.account);
+  if (account.kind !== kind) throw new Error(`session ${session} runs a ${account.kind} account, not ${kind}`);
+  return startSoulSession(call, { ...options, resume: SOUL_RESUME[kind](conversation) }, data);
+}
+
 // Reads the value of a secret variable with core.settings.secret.read. A key with no stored value is refused, and the error names the key only.
 async function readSecret(call, { name, plugin, key }) {
   const reply = await call("core.settings.secret.read", { plugin, key });
