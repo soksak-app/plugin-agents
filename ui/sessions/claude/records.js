@@ -358,6 +358,13 @@ export function createReader() {
       case "system":
         return [...events, ...systemEvents(record)];
       case "assistant":
+        // A request that the service refused, such as one for a model that does not exist or that the account does not serve, is written
+        // as an assistant message with isApiErrorMessage: its text is the refusal, not an answer, and the turn ends with it.
+        if (record.isApiErrorMessage === true) {
+          const time = record.timestamp;
+          return [...events, { type: "system", subtype: "error", time, text: textOf(record.message?.content) || null, data: { status: record.apiErrorStatus ?? null } },
+            { type: "turn.end", time, durationMs: null }];
+        }
         return [...events, ...assistantEvents(record, calls)];
       case "user": {
         if (record.isMeta === true) return events;

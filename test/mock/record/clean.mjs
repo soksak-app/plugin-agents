@@ -228,6 +228,12 @@ function cleanLine(line, path) {
   }
   if (record?.isMeta === true) return JSON.stringify(scrub(record, "", false));
   if (!conversation(record)) return JSON.stringify(scrub(record, "", false));
+  // The refusal of a request, which Claude Code writes as an assistant message with isApiErrorMessage, is a text of the program, not
+  // words of the model, so it is kept with its error.
+  if (record.type === "assistant" && record.isApiErrorMessage === true) {
+    const { message: refusal, ...others } = record;
+    return JSON.stringify({ ...scrub(others, "", false), error: record.error, isApiErrorMessage: true, message: { ...scrub({ ...refusal, content: null }, "", false), content: scrub(refusal.content, "content", true) } });
+  }
   const { message, payload, toolUseResult, ...rest } = record;
   const kept = scrub(rest, "", false);
   if (message !== undefined) kept.message = conversationMessage(message, record);

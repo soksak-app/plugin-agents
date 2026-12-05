@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A139: A request that Claude Code reports refused, such as one for a model that does not exist, gives the error as a system item and ends the turn; it was drawn as an answer of the agent before.
 - A138: A codex soul session, and its resume, runs `codex --no-daemon`, so the tracker finds its thread and its tab gets the action `재개` when it ends.
 - A137: The action `재개` of an ended tab is set once the page of the tab serves its actions, and set again after a refusal, so a tab whose page starts after the service, such as after a restart of the application, shows it.
 - A136: A read of a status of a tab that the service already follows, such as `<plugin>.session` of an ended tab that has the action `재개`, resolves at once with its last value; the resume of such a tab waited for the tab to start again before.
