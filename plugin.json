@@ -203,6 +203,26 @@
         "result": { "type": "object" }
       },
       {
+        "name": "agents.session.warnings",
+        "description": "Reads the warnings of the warnings panel of the codex of the tab, as the person reads them: reads the screen as agents.session.choices does, types F2, which opens the panel over the input line, reads each warning of the panel, moving with the arrow keys, and types F2 again, which closes the panel; then reads the screen until the input line shows the text that it showed before. Escape and k, which dismiss or keep a warning, are never typed. Refuses a tab like the other write commands, a tab that runs no codex, a program that works or waits, a screen without the input line of codex, a panel that F2 does not draw and a screen that does not come back to its input line. Returns {tab, warnings: [{index, category, text}]}. The rules are in docs/spec/sessions.md#commands.",
+        "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
+        "result": {
+          "type": "object",
+          "properties": {
+            "tab": { "type": "string" },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": { "index": { "type": "integer" }, "category": { "type": ["string", "null"] }, "text": { "type": "string" } },
+                "required": ["index", "category", "text"]
+              }
+            }
+          },
+          "required": ["tab", "warnings"]
+        }
+      },
+      {
         "name": "agents.session.resume",
         "description": "Resumes a past session of the kind in the terminal plugin of the setting terminalPlugin: without tab, opens a tab of the plugin in the current card whose program runs the resume arguments of the kind in the folder cwd, through /usr/bin/env with the home variable when home is not the default home of the person, and the tab owns its terminal session, so the session ends when the tab closes; with tab, types the command line cd <cwd> && <program> <args> of the same resume at the prompt of the shell of that tab, whose agent ended, so the tab follows the resumed session; a tab whose session ended with its agent starts the resume in the same tab, a tab of the terminal plugin with <plugin>.session.restart {program, args, directory}, and the tab of an owned session that the service started with a new owned session of its definition with the resume arguments, which the tab shows with <plugin>.session.restart {session}; refuses a tab that runs an agent, a program that works or waits and a shell that runs a command. Returns {card, tab}.",
         "params": { "type": "object", "properties": { "kind": { "type": "string" }, "session": { "type": "string" }, "cwd": { "type": "string" }, "home": { "type": "string" }, "tab": { "type": "string" } }, "required": ["kind", "session", "cwd", "home"] },

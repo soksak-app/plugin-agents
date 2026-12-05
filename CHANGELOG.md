@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A146: `agents.session.warnings {tab}` reads the warnings of the warnings panel of codex, opening it with F2 and closing it with F2 with the input line as it was, and the warning count item reads `<n> warnings` without sending the person to the terminal.
 - A145: A claude session without the relay names the model and the effort of the requests of its main thread, which Claude Code writes in its session file; its status was null before.
 - A144: The items of a session only grow while the `generation` that `agents.session.read` names stays; a session file that appears after the session was named keeps the items, such as a warning of the screen, and a change of items before the end changes the generation.
 - A143: The recorder of the mock sessions answers a question only with an answer of its scenario, once the question has drawn its keys, and stops at a question that no answer knows; it pressed Enter on its own before, which approved calls. The two claude timelines that held such answers are recorded again.

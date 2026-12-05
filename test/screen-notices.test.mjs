@@ -13,7 +13,7 @@ test("codex: the startup warning above the input and the warning count under it 
   assert.deepEqual(screenNotices("codex", screen("codex-warnings")), [
     { key: "warning:Your ChatGPT model list doesn't include `gpt-4.1`. Check the spelling or use /model to choose another model.",
       text: "Your ChatGPT model list doesn't include `gpt-4.1`. Check the spelling or use /model to choose another model.", data: { count: null } },
-    { key: "count:3", text: "3 warnings · f2 to view", data: { count: 3 } },
+    { key: "count:3", text: "3 warnings", data: { count: 3 } },
   ]);
 });
 

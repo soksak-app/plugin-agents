@@ -16,7 +16,7 @@ import { createResumeActions } from "./sessions/resume-actions.js";
 import { createStatusValues } from "./sessions/status-values.js";
 import { createScreenReads } from "./sessions/screen-reads.js";
 import { screenEffort, screenNotices } from "./sessions/screen-notices.js";
-import { answerSession, clearSession, interruptSession, readSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMeta, submitSession, tabScreenRows } from "./sessions/commands.js";
+import { answerSession, clearSession, interruptSession, readSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMeta, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { pastSessions } from "./sessions/history.js";
@@ -277,6 +277,7 @@ const commands = {
   "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
   "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
   "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.warnings": async (params) => sessionWarnings(callCore, grid, params, await terminalWrites()),
   // A resumed session is owned by the terminal tab that runs it, so it outlives every restart of the service (docs/spec/service.md#owned-sessions).
   // With tab, the resume runs in that tab, whose agent ended, so the tab and the pages drawn over it follow the resumed session.
   "agents.session.resume": async (params) => (params?.tab === undefined

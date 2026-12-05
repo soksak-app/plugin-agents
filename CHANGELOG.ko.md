@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A146: `agents.session.warnings {tab}`는 F2로 codex 경고 패널을 열어 경고를 읽고 F2로 닫아 입력 줄을 그대로 두며, 경고 개수 항목은 사람을 터미널로 보내지 않고 `<n> warnings`로 읽는다.
 - A145: 중계 없는 claude 세션은 Claude Code가 세션 파일에 쓰는 main thread 요청의 모델과 effort를 부른다. 전에는 상태가 null이었다.
 - A144: `agents.session.read`가 부르는 `generation`이 그대로인 동안 세션의 항목은 늘기만 한다. 세션을 부른 뒤 나타난 세션 파일은 화면 경고 같은 항목을 지키고, 끝 앞의 항목이 바뀌면 generation이 바뀐다.
 - A143: mock 세션 기록기는 질문이 키를 그린 뒤 시나리오의 답으로만 답하고, 어떤 답도 모르는 질문에서 멈춘다. 전에는 스스로 Enter를 눌러 호출을 승인했다. 그런 답을 담은 claude 타임라인 둘을 다시 기록했다.

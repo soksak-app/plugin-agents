@@ -9,8 +9,9 @@ const RULE = /^─+$/u;
 // A warning row of the transcript, and the row that continues a warning that wrapped: indented by two spaces.
 const WARNING = /^⚠\s+(\S.*)$/u;
 const CONTINUES = /^ {2}\S/u;
-// The warning count of codex under its input; the warnings themselves are in its panel, which f2 opens in the terminal.
-const COUNT = /⚠\s+((\d+)\s+warnings?\s+·\s+f2 to view)/u;
+// The warning count of codex under its input, `⚠ 3 warnings · f2 to view`; the warnings themselves are in its panel, which
+// agents.session.warnings reads (commands.js).
+const COUNT = /⚠\s+((\d+)\s+warnings?)\s+·\s+f2 to view/u;
 
 /**
  * The notices on the rows of the screen of an agent CLI of kind: [{key, text, data: {count}}], in the order of the rows. key names the

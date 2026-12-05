@@ -415,3 +415,88 @@ export async function resumeSessionInTab(call, grid, { kind, session, cwd, home,
   }
   return { card: card.id, tab };
 }
+
+// The warnings panel of codex, which F2 opens and closes over its input: a title row `Warnings · <i> of <n> · <category>`, the rows of
+// warning i, and the row of its keys, `k keep & next · esc dismiss & close · ⌃o copy · ←/→ warning`. → and ← show the next and the
+// previous warning. Esc and k dismiss or keep a warning, which changes the warnings of the session, so they are never typed.
+const PANEL_KEY = "\u001bOQ";
+const PANEL_NEXT = "\u001b[C";
+const PANEL_PREVIOUS = "\u001b[D";
+const PANEL_TITLE = /^\s*Warnings · (\d+) of (\d+)(?: · (.+))?$/u;
+const PANEL_KEYS = /←\/→ warning/u;
+// How often and how long the command reads the screen again after a key, until the screen that the key draws is drawn.
+const PANEL_READS = 40;
+const PANEL_PAUSE = 50;
+
+/** The page of the warnings panel on the screen rows: {index, total, category, text}, or null when the panel is not drawn whole. */
+export function warningsPanel(rows) {
+  const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
+  const title = trimmed.findLastIndex((row) => PANEL_TITLE.test(row));
+  if (title < 0) return null;
+  const keys = trimmed.findIndex((row, index) => index > title && PANEL_KEYS.test(row));
+  if (keys < 0) return null;
+  const [, index, total, category] = PANEL_TITLE.exec(trimmed[title]);
+  const text = trimmed.slice(title + 1, keys).map((row) => row.trim()).filter((row) => row !== "").join(" ");
+  return { index: Number(index), total: Number(total), category: category ?? null, text };
+}
+
+/**
+ * Reads the warnings that the warnings panel of codex shows for the session of the tab, as the person reads them: types F2, reads each
+ * warning of the panel with → and ←, and types F2 again, which closes the panel and leaves the input line as it was. It refuses a tab that
+ * runs no codex, a program that works or waits, a screen without the input line of codex, and a panel that F2 does not draw; when the screen
+ * does not come back to its input line with the same text, the refusal says so. Returns {tab, warnings: [{index, category, text}]}.
+ */
+export async function sessionWarnings(call, grid, { tab }, terminal = null, { pause = sleep } = {}) {
+  const target = writeTarget(grid, tab, terminal);
+  const kind = tabKind(grid, tab);
+  if (kind !== "codex") throw new Error(`tab ${tab} runs ${kind}, which has no warnings panel; its warnings are items of its conversation`);
+  const state = programOf(grid, tab)?.state ?? null;
+  if (state === "working") throw new Error(`the codex of tab ${tab} works; read its warnings when it is idle`);
+  if (state === "blocked") throw new Error(`the codex of tab ${tab} waits for an answer; read its warnings after the answer`);
+  const rows = async () => (await screenRows(call, target, terminal)).rows;
+  const before = await rows();
+  const line = inputLine(before, kind);
+  if (line === null || warningsPanel(before) !== null) throw new Error(`the screen of tab ${tab} shows no input line of codex`);
+  const until = async (test) => {
+    for (let read = 0; read < PANEL_READS; read += 1) {
+      const screen = await rows();
+      if (test(screen)) return screen;
+      await pause(PANEL_PAUSE);
+    }
+    return null;
+  };
+  await typeInto(call, target, terminal, PANEL_KEY);
+  let screen = await until((current) => warningsPanel(current) !== null);
+  if (screen === null) {
+    const now = await rows();
+    if (inputLine(now, kind)?.text === line.text) throw new Error(`the codex of tab ${tab} drew no warnings panel for F2; it shows no warning`);
+    throw new Error(`the codex of tab ${tab} drew no warnings panel for F2, and its screen changed; look at the tab`);
+  }
+  const warnings = new Map();
+  let page = warningsPanel(screen);
+  const turn = async (key, index) => {
+    await typeInto(call, target, terminal, key);
+    const next = await until((current) => warningsPanel(current)?.index === index);
+    if (next === null) throw new Error(`the warnings panel of tab ${tab} did not show warning ${index}; it is still open`);
+    return warningsPanel(next);
+  };
+  warnings.set(page.index, page);
+  while (page.index > 1) {
+    page = await turn(PANEL_PREVIOUS, page.index - 1);
+    warnings.set(page.index, page);
+  }
+  while (page.index < page.total) {
+    page = await turn(PANEL_NEXT, page.index + 1);
+    warnings.set(page.index, page);
+  }
+  await typeInto(call, target, terminal, PANEL_KEY);
+  const after = await until((current) => warningsPanel(current) === null && inputLine(current, kind)?.text === line.text);
+  if (after === null) throw new Error(`the screen of tab ${tab} did not come back to its input line ${JSON.stringify(line.text)} after F2 closed the warnings panel`);
+  return { tab, warnings: [...warnings.values()].sort((a, b) => a.index - b.index).map(({ index, category, text }) => ({ index, category, text })) };
+}
+
+/** The program that the tab of grid reports, or null. */
+function programOf(grid, tab) {
+  for (const card of grid?.cards ?? []) for (const entry of card.tabs ?? []) if (entry.tab === tab) return entry.program ?? null;
+  return null;
+}
