@@ -9,7 +9,7 @@ The plugin declares the service `ui/service.html` in `plugin.json` (`service` of
 The service serves every command and status of the plugin except the commands that open a dialog and the commands of the dialogs:
 
 - The statuses `agents.session.list` ([rows](sessions.md#rows)), `agents.session.status` ([soul sessions](definitions.md#soul-sessions)) and `agents.groups` ([status](makers.md#status)).
-- The commands of the followed sessions: `agents.running.select`, `agents.session.show`, `agents.session.seen`, `agents.session.view`, `agents.session.read`, `agents.session.meta`, `agents.session.submit`, `agents.session.choices`, `agents.session.answer`, `agents.session.interrupt`, `agents.session.clear`, `agents.session.resume`, `agents.session.history` and `agents.session.relay` ([commands](sessions.md#commands)).
+- The commands of the followed sessions: `agents.running.select`, `agents.session.show`, `agents.session.seen`, `agents.session.read`, `agents.session.meta`, `agents.session.submit`, `agents.session.choices`, `agents.session.answer`, `agents.session.interrupt`, `agents.session.clear`, `agents.session.resume`, `agents.session.history` and `agents.session.relay` ([commands](sessions.md#commands)).
 - The commands of the soul sessions: `agents.session.start`, `agents.definition.launch`, `agents.session.end` and `agents.session.send` ([soul sessions](definitions.md#soul-sessions)).
 - The commands of the stored groups and definitions: `agents.group.create`, `agents.definition.define`, `agents.definition.change`, `agents.definition.remove` and `agents.group.leader` ([definitions](definitions.md)).
 

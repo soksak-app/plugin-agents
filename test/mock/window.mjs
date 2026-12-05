@@ -21,11 +21,10 @@ const APPS = {
 
 /**
  * Makes the mock window of the timeline. app is the app that the terminal reports, such as claude-code. shown tells whether the tab is the
- * shown tab of its card. viewer puts a tab of another plugin, the tab viewer, in the card of the tab: "shown" while it is the shown tab of the
- * card, "hidden" while it is not, and null without it. Returns {replay, tracker, grid(), row(), read(params), meta(), toPrompt(),
- * submit(text), answer(params), rest(), show(value), viewer(state), changes, close()}.
+ * shown tab of its card. Returns {replay, tracker, grid(), row(), read(params), meta(), toPrompt(), submit(text), answer(params), rest(),
+ * changes, close()}.
  */
-export function createMockWindow(timeline, { app, shown = true, viewer = null } = {}) {
+export function createMockWindow(timeline, { app, shown = true } = {}) {
   const profile = APPS[app];
   const replay = createReplay(timeline, { app, holds: profile.holds });
   const runs = [];
@@ -89,16 +88,9 @@ export function createMockWindow(timeline, { app, shown = true, viewer = null } 
     return path === file || (path.startsWith(`${file.slice(0, -6)}/subagents/`) && path.endsWith(".jsonl"));
   };
   let tabShown = shown;
-  let viewerState = viewer;
   let expected = null;
   const grid = () => ({
-    cards: [{
-      id: "card",
-      tabs: [
-        { tab: "tab", active: tabShown, params: { session: "owned" }, program: replay.program },
-        ...(viewerState === null ? [] : [{ tab: "viewer", active: viewerState === "shown", params: {}, program: null }]),
-      ],
-    }],
+    cards: [{ id: "card", tabs: [{ tab: "tab", active: tabShown, params: { session: "owned" }, program: replay.program }] }],
     groups: [],
   });
 
@@ -145,12 +137,6 @@ export function createMockWindow(timeline, { app, shown = true, viewer = null } 
     grid,
     show(value) {
       tabShown = value;
-      tracker.sync(grid());
-      return tracker.settled();
-    },
-    /** Shows, hides or closes (null) the tab viewer of another plugin in the card of the tab, as core.grid then reports it. */
-    viewer(state) {
-      viewerState = state;
       tracker.sync(grid());
       return tracker.settled();
     },

@@ -9,7 +9,7 @@ plugin은 `plugin.json`에 서비스 `ui/service.html`을 선언한다([plugins]
 서비스는 다이얼로그를 여는 명령과 다이얼로그의 명령을 뺀 plugin의 모든 명령과 상태를 제공한다.
 
 - 상태 `agents.session.list`([행](sessions.ko.md#행)), `agents.session.status`([혼 세션](definitions.ko.md#soul-session)), `agents.groups`([상태](makers.ko.md#상태)).
-- 따라가는 세션의 명령: `agents.running.select`, `agents.session.show`, `agents.session.seen`, `agents.session.view`, `agents.session.read`, `agents.session.meta`, `agents.session.submit`, `agents.session.choices`, `agents.session.answer`, `agents.session.interrupt`, `agents.session.clear`, `agents.session.resume`, `agents.session.history`, `agents.session.relay`([명령](sessions.ko.md#명령)).
+- 따라가는 세션의 명령: `agents.running.select`, `agents.session.show`, `agents.session.seen`, `agents.session.read`, `agents.session.meta`, `agents.session.submit`, `agents.session.choices`, `agents.session.answer`, `agents.session.interrupt`, `agents.session.clear`, `agents.session.resume`, `agents.session.history`, `agents.session.relay`([명령](sessions.ko.md#명령)).
 - 혼 세션의 명령: `agents.session.start`, `agents.definition.launch`, `agents.session.end`, `agents.session.send`([혼 세션](definitions.ko.md#soul-session)).
 - 저장된 group과 정의의 명령: `agents.group.create`, `agents.definition.define`, `agents.definition.change`, `agents.definition.remove`, `agents.group.leader`([정의](definitions.ko.md)).
 

@@ -12,7 +12,7 @@ import { showSession } from "./sessions.js";
 import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { sessionStatus as listStatus } from "./sessions/rows.js";
 import { createSessionTracker } from "./sessions/tracker.js";
-import { answerSession, clearSession, interruptSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession, viewSession } from "./sessions/commands.js";
+import { answerSession, clearSession, interruptSession, readSession, resumeSession, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { pastSessions } from "./sessions/history.js";
@@ -240,8 +240,6 @@ const commands = {
   "agents.running.select": select,
   "agents.session.show": showAgentSession,
   "agents.session.seen": seenSession,
-  // The viewer is the caller that core gives the handler (docs/spec/sessions.md#views).
-  "agents.session.view": async (params, context) => viewSession(tracker, params, context),
   "agents.session.read": async (params) => readSession(tracker, params),
   "agents.session.meta": async (params) => sessionMeta(tracker, params),
   "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites()),
