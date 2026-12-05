@@ -890,6 +890,21 @@ async function fillCodexForm({ read, until, same, type, tab, settle }, box, valu
 }
 
 /**
+ * Whether the box now shows the same question as box: the same title, question and rows above the choices, such as the command of a
+ * permission question, so the next question with the same words for another command is another question. The rows above the choices end
+ * at the first numbered row, the first row that reads a choice, as the unnumbered choices of the trust question of claude, or the row of
+ * the buttons of an address; a form is the same while its title and message are, because its rows change while it is filled.
+ */
+export function sameQuestion(box, now) {
+  const headOf = (value) => {
+    if (value.form !== null) return "";
+    const first = value.lines.findIndex((row) => NUMBERED_ROW.test(row) || FORM_BUTTONS.test(row) || value.choices.some((choice) => row.replace(/^[❯›>]\s+/u, "") === choice.text));
+    return JSON.stringify(first < 0 ? value.lines : value.lines.slice(0, first));
+  };
+  return now !== null && now !== undefined && now.title === box.title && now.question === box.question && headOf(now) === headOf(box);
+}
+
+/**
  * Answers the question that the session of the tab shows, as the person answers it in the terminal (docs/spec/sessions.md#commands):
  * action choose {index, text?} moves the cursor to the choice and types Enter; amend {index, text} answers a choice that takes a text with
  * it: for claude it moves to the choice, types Tab, which turns the choice into a field, types the text, reads it back and types Enter, and
@@ -921,16 +936,7 @@ export async function respondSession(call, grid, { tab, action, index, text, key
   if (expect !== undefined && expect !== null && (expect.title !== box.title || expect.question !== box.question)) {
     throw new Error(`the question of tab ${tab} changed before the answer; read it again`);
   }
-  // The same question: its title, its question and the rows above its choices, such as the command of a permission question, so the next
-  // question with the same words for another command is another question.
-  // A form changes its rows while it is filled, so it is the same while its title and message are.
-  // The rows above the choices end at the first row of a choice, numbered or, as in the trust question of claude, not.
-  const headOf = (value) => {
-    if (value.form !== null) return "";
-    const first = value.lines.findIndex((row) => NUMBERED_ROW.test(row) || value.choices.some((choice) => row.replace(/^[❯›>]\s+/u, "") === choice.text));
-    return JSON.stringify(first < 0 ? value.lines : value.lines.slice(0, first));
-  };
-  const same = (now) => now !== null && now.title === box.title && now.question === box.question && headOf(now) === headOf(box);
+  const same = (now) => sameQuestion(box, now);
   const choiceAt = (at) => {
     const choice = box.choices.find((entry) => entry.index === at);
     if (choice === undefined) throw new Error(`tab ${tab} has no choice ${at}`);

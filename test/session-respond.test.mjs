@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { keyActions, respondSession, screenChoices, sessionMetaOnScreen, waitOf, waitScreen } from "../ui/sessions/commands.js";
+import { keyActions, respondSession, sameQuestion, screenChoices, sessionMetaOnScreen, waitOf, waitScreen } from "../ui/sessions/commands.js";
 
 const screen = (name) => JSON.parse(readFileSync(new URL(`./mock/screens/${name}.json`, import.meta.url), "utf8"));
 const grid = (app) => ({ cards: [{ id: "c", tabs: [{ tab: "t", params: { session: "o1" }, program: { app, state: "blocked" } }] }], groups: [] });
@@ -262,4 +262,17 @@ test("choose answers the trust question of a new claude, whose choices have no n
   const reply = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 1, text: "Yes, I trust this folder", expect: { title: "Accessing workspace:", question: null } }, null, { pause });
   assert.equal(reply.done, true);
   assert.deepEqual(terminal.typed, [DOWN, "\r"]);
+});
+
+// The address of claude-url with the cursor moved to Decline, as the window drew it after → (the recording of that move ends with a half
+// drawn row, so the moved box is the recorded box with the cursor on its other button).
+test("an address of an MCP server stays the same question while the cursor moves between its buttons", () => {
+  const url = waitScreen(screen("claude-url"), "claude", { width: 120 });
+  const moved = { ...url, lines: url.lines.map((row) => (row === "❯ Accept    Decline" ? "Accept  ❯ Decline" : row)), choices: url.choices.map((choice) => ({ ...choice, current: choice.index === 1 })) };
+  assert.ok(url.lines.includes("❯ Accept    Decline"));
+  assert.equal(sameQuestion(url, moved), true);
+  assert.equal(sameQuestion(url, { ...moved, question: "Sign in to another service." }), false);
+  const trust = waitScreen(screen("claude-trust"), "claude", { width: 120 });
+  assert.equal(sameQuestion(trust, waitScreen(screen("claude-trust-moved"), "claude", { width: 120 })), true);
+  assert.equal(sameQuestion(trust, null), false);
 });
