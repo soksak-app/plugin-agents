@@ -55,7 +55,12 @@ member를 시작할 때마다 계정 home을 session을 열기 전에 준비한�
 - 이전 시작이 복사했고 사람에게 더는 없는 file을 지운다. 지운 뒤 빈 folder도 지운다. member가 스스로 만든 file은 목록에 없으므로 지우지 않는다.
 - 사람에게 그 file이 있고 내용이 다르면 home의 `CLAUDE.md`를 한 줄 `@<사람의 home>/.claude/CLAUDE.md`로 쓴다. 그래서 사람의 instruction을 참조로 가져온다. 사람에게 그 file이 없으면 home의 `CLAUDE.md`가 정확히 그 줄만 가질 때 지운다. 다른 내용이면 그대로 두고 program 출력에 보고한다.
 
-program은 복사한 folder 아래의 symbolic link를 그 경로와 함께 거부하고, 사람의 folder에는 아무것도 쓰지 않으며 link를 만들지 않는다.
+복사한 folder 자체나 그 아래의 symbolic link, 예를 들어 사람이 skill 저장소에서 link한 skill은 따라간다. home은 그 대상의 내용을 link의 경로에 일반 file로 받고, 대상 안에도 같은 검사를 하며, 그 경로는 다른 file의 경로처럼 목록에 적고 지운다. 가리키는 것이 없는 link는 아무것도 복사하지 않고 그 경로를 program 출력에 보고한다. 사람의 Claude Code도 거기서 아무것도 읽지 않기 때문이다. program은 다음 link를 그 경로와 함께 거부하고, 그 시작에서는 아무것도 복사하지 않는다.
+
+- 자기 자신이나 자기를 담은 folder로 돌아가는 loop의 link. 그 내용에는 끝이 없기 때문이다.
+- 대상이 복사한 folder 밖의 사람의 `.claude` folder이거나 그 안에 있는 link, 사람의 `.claude.json`인 link, 계정 home들의 folder 안에 있는 link, 그리고 대상이 그중 하나나 사람의 home을 담는 link. 그곳에는 사람과 계정의 login과 설정이 있고, home은 그것을 인증 key를 뺀 공유 설정으로만 받기 때문이다.
+
+program은 사람의 folder에 아무것도 쓰지 않고 link를 만들지 않는다. 그래서 자기 home에 쓰는 member는 사람의 folder에 쓰지 않는다.
 
 `codex`이면 program은 세 번째 인자로 member의 작업 folder, 절대 경로 folder를 받고, 그 trust를 `<home>/config.toml`에 `[projects."<folder>"]` table과 `trust_level = "trusted"`로 쓴다. codex가 문서화한 trust 키다. 그 folder의 table이 있으면 다른 key는 두고 `trust_level`만 바꾼다. file이 없으면 만들고, file의 다른 내용은 둔다. file이 같은 경로를 다른 형식, 예를 들어 다른 quoting으로 적었으면 file과 folder를 밝히는 오류로 거부하고 file은 그대로 둔다. 같은 folder의 table이 둘이면 file이 잘못되기 때문이다. 이유: codex는 trust하지 않은 folder의 instruction을 읽지 않으므로, 신뢰되지 않은 folder에서 시작한 member는 그 instruction을 놓친다.
 

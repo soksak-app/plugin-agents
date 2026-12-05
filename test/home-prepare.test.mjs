@@ -4,7 +4,7 @@
 // runs as a real process with HOME set to a folder of the test, so no file of the real ~/.claude is read or written.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -106,14 +106,114 @@ test("home-prepare writes nothing into the folder of the person and makes no lin
   assert.equal(readFileSync(join(home, "agents/reviewer.md"), "utf8"), "agent one\n");
 });
 
-test("home-prepare refuses a symbolic link in a copied folder of the person, and names it", async (t) => {
+// A157: a person who links skills from another folder, such as a repository of skills, has symbolic links below the copied folders. The
+// home receives the content of each link target as regular files at the path of the link, so the home holds no link into a folder of the
+// person; a link whose target holds a login or settings, contains the home of the person or contains the link itself is refused.
+const linkedPerson = (t) => {
   const { person, home } = setup(t);
-  put(join(person, "elsewhere/one.md"), "x\n");
-  mkdirSync(join(person, ".claude/skills"), { recursive: true });
-  symlinkSync(join(person, "elsewhere"), join(person, ".claude/skills/linked"));
+  put(join(person, ".agents/skills/brand/SKILL.md"), "linked skill\n");
+  put(join(person, ".agents/skills/brand/references/notes.md"), "linked notes\n");
+  put(join(person, ".claude/skills/own/SKILL.md"), "own skill\n");
+  symlinkSync("../../.agents/skills/brand", join(person, ".claude/skills/brand"));
+  return { person, home };
+};
+
+test("home-prepare copies the content of a linked skill folder as regular files at the path of the link, and makes no link", async (t) => {
+  const { person, home } = linkedPerson(t);
+  put(join(person, "shared/review.md"), "linked agent\n");
+  mkdirSync(join(person, ".claude/agents"), { recursive: true });
+  symlinkSync(join(person, "shared/review.md"), join(person, ".claude/agents/review.md"));
+  const before = readdirSync(join(person, ".claude"), { recursive: true }).sort();
+  const reply = await run("claude", home, person);
+  assert.equal(reply.code, 0, reply.stderr);
+  assert.equal(readFileSync(join(home, "skills/brand/SKILL.md"), "utf8"), "linked skill\n");
+  assert.equal(readFileSync(join(home, "skills/brand/references/notes.md"), "utf8"), "linked notes\n");
+  assert.equal(readFileSync(join(home, "agents/review.md"), "utf8"), "linked agent\n");
+  for (const path of ["skills/brand", "skills/brand/SKILL.md", "agents/review.md"]) assert.equal(lstatSync(join(home, path)).isSymbolicLink(), false, path);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, COPIED), "utf8")),
+    ["agents/review.md", "skills/brand/SKILL.md", "skills/brand/references/notes.md", "skills/own/SKILL.md"]);
+  assert.deepEqual(readdirSync(join(person, ".claude"), { recursive: true }).sort(), before);
+  // a change at the target replaces the copy, and a link that the person removes removes its copies
+  put(join(person, ".agents/skills/brand/SKILL.md"), "linked skill two\n");
+  assert.equal((await run("claude", home, person)).code, 0);
+  assert.equal(readFileSync(join(home, "skills/brand/SKILL.md"), "utf8"), "linked skill two\n");
+  rmSync(join(person, ".claude/skills/brand"));
+  assert.equal((await run("claude", home, person)).code, 0);
+  assert.equal(existsSync(join(home, "skills/brand")), false);
+});
+
+test("home-prepare copies a copied folder that is itself a link, with the same checks", async (t) => {
+  const { person, home } = setup(t);
+  put(join(person, "repo/skills/tool/SKILL.md"), "skill of a repository\n");
+  symlinkSync(join(person, "repo/skills"), join(person, ".claude/skills"));
+  const reply = await run("claude", home, person);
+  assert.equal(reply.code, 0, reply.stderr);
+  assert.equal(readFileSync(join(home, "skills/tool/SKILL.md"), "utf8"), "skill of a repository\n");
+  assert.equal(lstatSync(join(home, "skills")).isSymbolicLink(), false);
+  rmSync(join(person, ".claude/skills"));
+  symlinkSync(person, join(person, ".claude/skills"));
+  const refused = await run("claude", home, person);
+  assert.equal(refused.code, 1);
+  assert.equal(refused.stderr, `home-prepare: ${join(person, ".claude/skills")} is a symbolic link to a login, settings or the home of the person, which a home does not copy\n`);
+});
+
+test("home-prepare copies nothing of a link to nothing, reports it and removes its earlier copies", async (t) => {
+  const { person, home } = linkedPerson(t);
+  assert.equal((await run("claude", home, person)).code, 0);
+  rmSync(join(person, ".agents"), { recursive: true });
+  const reply = await run("claude", home, person);
+  assert.equal(reply.code, 0, reply.stderr);
+  assert.equal(reply.stdout, `home-prepare: ${join(person, ".claude/skills/brand")} is a symbolic link to nothing and is not copied\n`);
+  assert.equal(existsSync(join(home, "skills/brand")), false);
+  assert.equal(readFileSync(join(home, "skills/own/SKILL.md"), "utf8"), "own skill\n");
+});
+
+test("home-prepare refuses a link in a loop, to a folder that contains it or back to itself, and names it", async (t) => {
+  const { person, home } = linkedPerson(t);
+  symlinkSync("../..", join(person, ".agents/skills/brand/up"));
   const reply = await run("claude", home, person);
   assert.equal(reply.code, 1);
-  assert.equal(reply.stderr, `home-prepare: ${join(person, ".claude/skills/linked")} is a symbolic link, which a home does not copy\n`);
+  assert.equal(reply.stderr, `home-prepare: ${join(person, ".claude/skills/brand/up")} is a symbolic link in a loop, which a home does not copy\n`);
+  assert.equal(existsSync(join(home, COPIED)), false);
+  rmSync(join(person, ".agents/skills/brand/up"));
+  symlinkSync("again", join(person, ".agents/skills/brand/again"));
+  const again = await run("claude", home, person);
+  assert.equal(again.code, 1);
+  assert.equal(again.stderr, `home-prepare: ${join(person, ".claude/skills/brand/again")} is a symbolic link in a loop, which a home does not copy\n`);
+});
+
+test("home-prepare refuses a link to a login or settings of the person or of an account, or to a folder that contains the home of the person", async (t) => {
+  const cases = [
+    [".claude/.credentials.json", (person) => join(person, ".claude/.credentials.json")],
+    [".claude", (person) => join(person, ".claude")],
+    [".claude.json", (person) => join(person, ".claude.json")],
+    ["the person", (person) => person],
+    ["an account", (person, home) => join(home, "../other")],
+  ];
+  for (const [name, target] of cases) {
+    await t.test(name, async (t) => {
+      const { person, home } = setup(t);
+      put(join(person, ".claude/.credentials.json"), "login\n");
+      put(join(person, ".claude.json"), "{}\n");
+      put(join(home, "../other/.credentials.json"), "login\n");
+      mkdirSync(join(person, ".claude/skills"), { recursive: true });
+      const link = join(person, ".claude/skills/linked");
+      symlinkSync(target(person, home), link);
+      const reply = await run("claude", home, person);
+      assert.equal(reply.code, 1, name);
+      assert.equal(reply.stderr, `home-prepare: ${link} is a symbolic link to a login, settings or the home of the person, which a home does not copy\n`);
+      assert.equal(existsSync(join(home, "skills/linked")), false);
+    });
+  }
+});
+
+test("home-prepare copies a link to another copied folder of the person", async (t) => {
+  const { person, home } = setup(t);
+  put(join(person, ".claude/skills/real/SKILL.md"), "real skill\n");
+  symlinkSync("real", join(person, ".claude/skills/alias"));
+  const reply = await run("claude", home, person);
+  assert.equal(reply.code, 0, reply.stderr);
+  assert.equal(readFileSync(join(home, "skills/alias/SKILL.md"), "utf8"), "real skill\n");
 });
 
 // A46 (docs/spec/definitions.md#home-preparation): a codex home receives the trust of the working folder of the member in its

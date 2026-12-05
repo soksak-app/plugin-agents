@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A157: repository에서 link한 skill처럼 claude home의 복사 folder 아래에 있는 symbolic link는 시작을 거부하는 대신 그 대상의 일반 file로 복사한다. loop의 link와 login, 설정, 사람의 home을 가리키는 link는 link인 복사 folder까지 거부한다.
 - A155-5: 완료를 기다리는 상자의 `Reopen URL`은 `stays`가 true이고, 상자가 남으므로 그 Enter로 답한다.
 - A155-3, A155-4: 완료를 기다리는 상자의 `Skip confirmation` 같은 한 행의 버튼은 커서가 그 위에 그려지면 고른다. 탭 status의 거부된 watch는 남기지 않으므로 창을 다시 읽은 뒤 보인 탭도 읽히고, view의 항목이 없는 숨은 탭은 mount되지 않은 탭으로 거부한다.
 - A155-2: 터미널 탭의 화면은 `core.surfaces`에 있는 그 view의 등록에서 읽고 따라가며 타이머로 기다리지 않는다. 읽기는 등록을 기다리고, 목록은 등록될 때마다 화면을 한 번 읽으며, mount된 surface가 없는 탭은 이름을 들어 거부하고 meta는 그것을 `screenError`로 준다.

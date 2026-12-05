@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // The program home-prepare <kind> <absolute home> <absolute folder> (docs/spec/definitions.md#home-preparation), which the launch of a member runs before
 // its session opens, so each start gets the current settings, folders and instructions of the person. For a claude home it writes the
-// shared settings (home-settings.mjs), copies the folders agents, commands and skills of the person into the home, removes the copied
+// shared settings (home-settings.mjs), copies the folders agents, commands and skills of the person into the home, with the content of
+// each symbolic link as regular files, removes the copied
 // files whose source is gone, and writes the memory line that imports the instructions of the person. For a codex home it writes the trust
 // of the working folder of the member into config.toml of the home, as the table [projects."<folder>"] with trust_level "trusted".
 // The copies are recorded in soksak-copied-files.json of the home, so a file that the member made itself is never removed.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { accountArguments, runProgram } from "./account.mjs";
 import { writeSharedSettings } from "./home-settings.mjs";
 
@@ -18,20 +19,66 @@ function fail(text) {
   throw new Error(text);
 }
 
-// The regular files below folder, as paths relative to it, sorted. A symbolic link is refused with its path, because a copy of a link
-// would follow it to a file the person did not name.
-function filesOf(folder) {
+// A path is inside a folder when it is the folder or lies below it.
+const inside = (path, folder) => path === folder || path.startsWith(`${folder}/`);
+const realOf = (path) => (existsSync(path) ? realpathSync(path) : resolve(path));
+
+// What a link below the copied folders must not reach: the login and settings of the person (the folder .claude outside the copied folders,
+// and .claude.json) and the folder of the account homes, which a home receives only through the shared settings, without their keys of
+// authentication; and a folder that contains the home of the person, which holds all of them.
+function guardsOf(home, person) {
+  const claude = realOf(join(person, ".claude"));
+  return {
+    person: realOf(person),
+    held: [claude, realOf(join(person, ".claude.json")), realOf(dirname(home))],
+    copied: FOLDERS.map((folder) => join(claude, folder)),
+  };
+}
+
+const heldTarget = (target, guards) => inside(guards.person, target)
+  || guards.held.some((held) => inside(held, target) || (inside(target, held) && !guards.copied.some((folder) => inside(target, folder))));
+
+// The entry at path: a folder with its real path, a regular file, or null for anything else. A symbolic link is followed to its target,
+// so the home receives the content that the link names as regular files at the path of the link and holds no link into a folder of the
+// person. A link to nothing is reported and copies nothing. A link in a loop, which leads back to itself or to a folder that contains it
+// (one of the real folders of visited), and a link to what guardsOf names are refused with the path of the link.
+function entryOf(path, visited, guards) {
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (info === undefined) return null;
+  if (!info.isSymbolicLink()) return info.isDirectory() ? { folder: realpathSync(path) } : info.isFile() ? { file: true } : null;
+  let target;
+  try {
+    target = realpathSync(path);
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      process.stdout.write(`home-prepare: ${path} is a symbolic link to nothing and is not copied\n`);
+      return null;
+    }
+    if (error.code === "ELOOP") fail(`${path} is a symbolic link in a loop, which a home does not copy`);
+    throw error;
+  }
+  if (heldTarget(target, guards)) fail(`${path} is a symbolic link to a login, settings or the home of the person, which a home does not copy`);
+  const stat = statSync(target);
+  if (stat.isDirectory()) {
+    if (visited.some((folder) => inside(folder, target))) fail(`${path} is a symbolic link in a loop, which a home does not copy`);
+    return { folder: target };
+  }
+  return stat.isFile() ? { file: true } : null;
+}
+
+// The regular files below folder, as paths relative to it, sorted, with the content of each symbolic link at the path of the link.
+function filesOf(folder, guards) {
   const found = [];
-  const visit = (directory) => {
+  const visit = (directory, visited) => {
     for (const name of readdirSync(directory).sort()) {
       const path = join(directory, name);
-      const info = lstatSync(path);
-      if (info.isSymbolicLink()) fail(`${path} is a symbolic link, which a home does not copy`);
-      if (info.isDirectory()) visit(path);
-      else if (info.isFile()) found.push(relative(folder, path));
+      const entry = entryOf(path, visited, guards);
+      if (entry?.folder !== undefined) visit(path, [...visited, entry.folder]);
+      else if (entry?.file) found.push(relative(folder, path));
     }
   };
-  if (existsSync(folder)) visit(folder);
+  const root = entryOf(folder, [], guards);
+  if (root?.folder !== undefined) visit(folder, [root.folder]);
   return found;
 }
 
@@ -53,7 +100,8 @@ function copiedBefore(home) {
 // longer has. Returns the paths that the home holds from the person now.
 function copyFolders(home, person) {
   const source = join(person, ".claude");
-  const current = FOLDERS.flatMap((folder) => filesOf(join(source, folder)).map((file) => join(folder, file)));
+  const guards = guardsOf(home, person);
+  const current = FOLDERS.flatMap((folder) => filesOf(join(source, folder), guards).map((file) => join(folder, file)));
   for (const file of current) {
     const from = join(source, file);
     const to = join(home, file);
