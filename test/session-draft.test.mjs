@@ -47,6 +47,13 @@ test("the input line reads its text, \"\" for the placeholder of an empty line, 
   assert.equal(inputValue(screen("claude-permission"), "claude", { width: 120 }), null);
 });
 
+test("the input line reads the prompt that the person recalled with Up, which claude draws under the rule of its history", () => {
+  // scenarios/claude-input-recall.json: Up after the first turn recalls its prompt.
+  const recalled = { text: "Reply with the single word one and nothing more." };
+  assert.deepEqual(inputValue(screen("claude-input-history"), "claude", { width: 120 }), recalled);
+  assert.deepEqual(screenValues(screen("claude-input-history"), "claude", { width: 120 }).input, recalled);
+});
+
 test("draft pastes the text into an empty line with bracketed paste and reads it back", async () => {
   const terminal = recorded("claude-draft-empty", { [`claude-draft-empty ${paste("draft from the page")}`]: "claude-draft-one" });
   assert.deepEqual(await draftSession(terminal.call, grid("claude-code"), { tab: "t", text: "draft from the page", expect: { text: "" } }, null, terminal.options), { tab: "t", text: "draft from the page" });

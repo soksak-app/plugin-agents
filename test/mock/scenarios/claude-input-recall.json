@@ -1,0 +1,82 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      },
+      {
+        "pattern": "touch relay\\.txt[\\s\\S]*Do you want to proceed\\?[\\s\\S]*1\\. Yes[\\s\\S]*Esc to cancel",
+        "keys": "\r"
+      },
+      {
+        "pattern": "1\\. [Rr]ed\\b[\\s\\S]*2\\. [Bb]lue\\b[\\s\\S]*Enter to select",
+        "keys": "\r"
+      }
+    ],
+    "relay": true
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Reply with the single word one and nothing more."
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "keys",
+      "keys": "\u001b[A"
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 2500
+    },
+    {
+      "type": "text",
+      "text": "Write a 300-word poem about rain. Do not use any tools."
+    },
+    {
+      "type": "sleep",
+      "ms": 1500
+    },
+    {
+      "type": "text",
+      "text": "Then name the poem."
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "sleep",
+      "ms": 8000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

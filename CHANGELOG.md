@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A162: The input line reads a prompt that the person recalled with Up, which claude draws under its `History` rule, and `submit` erases it before its line.
 - A158: `respond`, `draft`, `clear` and `warnings` wait for the screen of each key on the changes of the screen of the tab, with no interval, no read count and no fixed wait; a wait ends at its screen, at a screen that refutes it, and when the tab closes or its agent or session ends. `clear` types no key on a placeholder and Ctrl+C for a codex line of several lines. On an owned session they wait on `runtime.session.watch` of core and refuse the session before any key on a core without it.
 - A157: A symbolic link below the copied folders of a claude home, such as a skill linked from a repository, is copied as the regular files of its target instead of refusing the start; a link in a loop or to a login, settings or the home of the person is refused, also for a copied folder that is itself a link.
 - A155-5: `Reopen URL` of the box that waits for completion has `stays` true and is answered by its Enter, as the box stays.

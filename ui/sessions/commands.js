@@ -301,8 +301,9 @@ function tabKind(grid, tab) {
   throw new Error(`tab ${tab} is not in the window`);
 }
 
-// A rule of the input box of claude: a row of box lines from the first column.
-const RULE = /^─{20,}\s*$/u;
+// A rule of the input box of claude: a row of box lines from the first column, or the rule that claude draws with its label, such as
+// `─── History 1/1 ───…` over a prompt that the person recalled with Up.
+const RULE = /^(?:─{3} \S[^─]* )?─{20,}\s*$/u;
 // The prompt mark of the input line of each kind.
 const PROMPT = { claude: /^❯(?:\s|$)/u, codex: /^›(?:\s|$)/u };
 
