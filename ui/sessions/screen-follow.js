@@ -46,8 +46,8 @@ export function createScreenFollow({ grid, watchStatus, watchSession }) {
         screen.ready?.catch(refused(`${plugin}.screen`));
         const session = watchStatus(`${plugin}.session`, target.surface, (value) => { if (value?.exited === true) end(`the session of tab ${tab} ended`); });
         session.ready?.catch(refused(`${plugin}.session`));
-        // The program state of the surface comes from the reports of the program on the channel of the draws of its screen, so a change of
-        // the screen after a report is read with the state of that report.
+        // The program state of the surface is a status apart from its screen, so it can arrive before or after a draw that the program made
+        // after its report; a wait that needs both reads the screen again after the report.
         const states = watchStatus(`${plugin}.program-state`, target.surface, (value) => {
           const next = value?.state ?? null;
           if (next === state) return;

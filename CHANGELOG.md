@@ -2,7 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
-- A159: `submit` answers `{tab, taken}`: taken at the prompt of its line that the session gives after Enter, not taken with a reason when the program stays idle with the line in its input line; it waits on events only.
+- A159: `submit` answers `{tab, taken}`: taken at the prompt of its line that the session gives after Enter, not taken with a reason when a report of the program state after Enter is idle and a later read of the screen still shows the line, in either order of the two statuses; it waits on events only.
 - A161: The hint `Press up to edit queued messages` in the empty input line of claude reads as an empty line.
 - A162: The input line reads a prompt that the person recalled with Up, which claude draws under its `History` rule, and `submit` erases it before its line.
 - A158: `respond`, `draft`, `clear` and `warnings` wait for the screen of each key on the changes of the screen of the tab, with no interval, no read count and no fixed wait; a wait ends at its screen, at a screen that refutes it, and when the tab closes or its agent or session ends. `clear` types no key on a placeholder and Ctrl+C for a codex line of several lines. On an owned session they wait on `runtime.session.watch` of core and refuse the session before any key on a core without it.

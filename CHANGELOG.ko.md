@@ -2,7 +2,7 @@
 
 [English](CHANGELOG.md)
 
-- A159: `submit`은 `{tab, taken}`을 답한다. Enter 뒤 세션이 그 줄의 프롬프트를 주면 받은 것이고, 줄이 입력 줄에 남은 채 프로그램이 idle이면 이유와 함께 받지 않은 것이다. 사건으로만 기다린다.
+- A159: `submit`은 `{tab, taken}`을 답한다. Enter 뒤 세션이 그 줄의 프롬프트를 주면 받은 것이고, Enter 뒤 program state 보고가 idle이고 그 뒤의 화면 읽기에도 줄이 남아 있으면, 두 status의 순서와 상관없이 이유와 함께 받지 않은 것이다. 사건으로만 기다린다.
 - A161: claude의 빈 입력 줄에 그려진 안내 `Press up to edit queued messages`는 빈 줄로 읽는다.
 - A162: 입력 줄은 claude가 `History` 선 아래에 그리는, 사람이 Up으로 불러온 프롬프트를 읽고, `submit`은 줄을 치기 전에 그것을 지운다.
 - A158: `respond`, `draft`, `clear`, `warnings`는 탭 화면의 변경으로 각 키의 화면을 기다리며, 간격도 읽기 횟수도 고정 대기도 없다. 기다림은 그 화면, 그것을 부정하는 화면, 그리고 탭이 닫히거나 에이전트나 세션이 끝날 때 끝난다. `clear`는 자리 표시 글에 키를 치지 않고, 여러 줄의 codex 줄에는 Ctrl+C를 친다. owned session에서는 core의 `runtime.session.watch`로 기다리고, 그것이 없는 core에서는 키를 치기 전에 그 세션을 거부한다.

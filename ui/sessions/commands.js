@@ -104,8 +104,10 @@ export function writeTarget(grid, tab, terminal) {
  * types Enter. It answers {tab, taken: true} when the session gives the line as a prompt after Enter: the relayed prompt of claude, a prompt
  * of the session file or the rollout, or a prompt that claude queued while it works; and for a command line, which starts with /, when the
  * input line no longer holds it. It answers {tab, taken: false, reason} when a change after Enter shows the program idle while the input
- * line still holds the line: the first change after Enter of an idle program, or the end of the turn of a working one. A change that shows
- * a question in place of the input line decides nothing. It waits on events only: the changes of the screen and of the program state of
+ * line still holds the line: a report of the program state after Enter is idle, such as the end of the turn of a program that worked at
+ * Enter, and a read of the screen after that report still shows the line. The state known before Enter decides nothing, because the
+ * screen and the program state arrive as two statuses in either order. A change that shows a question in place of the input line decides
+ * nothing. It waits on events only: the changes of the screen and of the program state of
  * the tab, and the prompts that the tracker reads (prompts: {read(tab), watch(fn)}); the end of the tab or its agent ends the wait. follow
  * is the follow of the screens of the window (followScreen).
  */
@@ -143,6 +145,9 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
       const now = line(rows, width);
       return sameDraft(now, text) || PASTED.test(now) ? true : undefined;
     });
+    // Only a report that arrives after Enter is a state after it: the screen and the program state are two statuses, so a draw that
+    // still shows the line can arrive before the report that the program works.
+    const entered = screen.reports();
     await typeInto(call, target, terminal, "\r");
     const command = text.trimStart().startsWith("/");
     return await screen.until(({ rows, width }, program) => {
@@ -152,7 +157,7 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
       if (value === null) return undefined;
       const holds = sameDraft(value.text, text) || PASTED.test(value.text);
       if (command && !holds) return { tab, taken: true };
-      if (holds && program === "idle") return { tab, taken: false, reason: `${kind} stays idle and the input line of tab ${tab} still holds ${JSON.stringify(text)}` };
+      if (holds && program.reports > entered && program.state === "idle") return { tab, taken: false, reason: `${kind} stays idle and the input line of tab ${tab} still holds ${JSON.stringify(text)}` };
       return undefined;
     }, { changed: true });
   } finally {
@@ -278,6 +283,9 @@ export function followScreen(call, target, terminal, follow, { program = null } 
   let ended = null;
   let wake = null;
   let state = program;
+  // The reports of the program state that the follow received, so that a wait tells the state that a report after a point gave from the
+  // state that it knew before.
+  let reports = 0;
   const changed = () => {
     changes += 1;
     wake?.();
@@ -288,14 +296,18 @@ export function followScreen(call, target, terminal, follow, { program = null } 
       ended ??= reason;
       wake?.();
     },
-    // The program state of the tab, which the terminal reports from the program on the same channel as the draws of its screen.
+    // The program state of the tab. The terminal tells it apart from the screen, so it can arrive before or after a draw that the program
+    // made after its report.
     program: (next) => {
       state = next;
+      reports += 1;
       changed();
     },
   });
   return {
-    // With {changed: true} the first read waits for a change after the call, such as the first change after a key.
+    // With {changed: true} the first read waits for a change after the call, such as the first change after a key. test(screen, program)
+    // gets the screen and {state, reports}, the program state and the count of its reports as they were before that screen was read, so
+    // the screen is a read after each report that program counts.
     async until(test, { changed: first = false } = {}) {
       let waitFirst = first;
       for (;;) {
@@ -307,7 +319,8 @@ export function followScreen(call, target, terminal, follow, { program = null } 
         }
         const seen = changes;
         const last = ended;
-        const value = test(await screenRows(call, target, terminal), state);
+        const program = { state, reports };
+        const value = test(await screenRows(call, target, terminal), program);
         if (value !== undefined && value !== false) return value;
         if (last !== null) throw new Error(last);
         if (changes === seen && ended === null) await new Promise((resolve) => { wake = resolve; });
@@ -316,6 +329,8 @@ export function followScreen(call, target, terminal, follow, { program = null } 
     },
     // Another event that a wait reads the screen again at, such as a prompt that the session gave.
     changed,
+    // The count of the reports of the program state so far.
+    reports: () => reports,
     stop: () => stop?.(),
   };
 }

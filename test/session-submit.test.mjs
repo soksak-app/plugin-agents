@@ -92,14 +92,42 @@ test("submit erases a recalled prompt, types the line once the line is empty, an
   assert.equal(terminal.following, 0);
 });
 
-test("submit answers not taken when the first change after Enter shows claude idle with the line still in its input line", async () => {
+test("a change of the screen that comes before the report of claude after Enter decides nothing, in either order of the two statuses", async () => {
+  // The terminal tells the screen and the program state as two statuses, so a draw after Enter that still shows the line can come before
+  // the report that claude works, which it wrote before that draw.
   const terminal = recorded("claude-submit-erased", { [`claude-submit-erased ${JSON.stringify(paste(POEM))}`]: "claude-submit-typed" });
-  const submitted = submitSession(terminal.call, grid(), { tab: "t", text: POEM }, null, terminal.options);
+  let answer = null;
+  const submitted = submitSession(terminal.call, grid(), { tab: "t", text: POEM }, null, terminal.options).then((value) => { answer = value; });
   await turns();
   assert.deepEqual(terminal.typed, [paste(POEM), "\r"]);
-  // The screen changes, such as its hint, while claude stays idle and the line stays in the input line.
   terminal.screen("claude-submit-typed");
-  assert.deepEqual(await submitted, { tab: "t", taken: false, reason: `claude stays idle and the input line of tab t still holds ${JSON.stringify(POEM)}` });
+  await turns();
+  assert.equal(answer, null, "the state that the follow knew before Enter is no state after it");
+  terminal.program("working");
+  terminal.screen("claude-submit-entered");
+  await turns();
+  terminal.prompt("relayed", POEM);
+  await submitted;
+  assert.deepEqual(answer, { tab: "t", taken: true });
+  // A report that arrives while the screen is read belongs to the reads after it: the read that started before it still shows the line,
+  // which claude queues as its turn ends, so it decides nothing with that report, and the read after it shows the line gone.
+  const late = recorded("claude-submit-erased", { [`claude-submit-erased ${JSON.stringify(paste(POEM))}`]: "claude-submit-typed" }, "working");
+  let during = null;
+  const read = async (name, params) => {
+    const value = await late.call(name, params);
+    if (name === "core.session.read" && during !== null) { const report = during; during = null; report(); }
+    return value;
+  };
+  let lateAnswer = null;
+  const later = submitSession(read, grid("working"), { tab: "t", text: POEM }, null, late.options).then((value) => { lateAnswer = value; });
+  await turns();
+  during = () => { late.program("idle"); late.screen("claude-input-queued"); };
+  late.screen("claude-submit-typed");
+  await turns();
+  assert.equal(lateAnswer, null, "a read that started before the report decides nothing with it");
+  late.prompt("queue", POEM);
+  await later;
+  assert.deepEqual(lateAnswer, { tab: "t", taken: true });
 });
 
 test("submit answers not taken when the turn ends while the line is still in the input line, and taken at a queued prompt", async () => {
