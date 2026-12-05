@@ -336,3 +336,14 @@ test("the buttons of the box that waits for the completion of an address are its
   await assert.rejects(respondSession(moved.call, grid("claude-code"), { tab: "t", action: "choose", index: 1 }, null, { pause }), /did not reach choice 1/u);
   assert.deepEqual(moved.typed, [RIGHT], "the buttons on one row are switched with →");
 });
+
+// claude-url-skip: the same box after →, which claude draws as `Reopen URL  ❯ Skip confirmation` (scenarios/claude-url-skip.json); the
+// row of the buttons changes with the cursor and is not a row of the head of the box.
+test("a button on one row is chosen once the cursor is drawn on it, though its row changes", async () => {
+  const skip = waitScreen(screen("claude-url-skip"), "claude", { width: 120 });
+  assert.deepEqual(skip.choices.map((choice) => [choice.text, choice.current]), [["Reopen URL", false], ["Skip confirmation", true]]);
+  const terminal = recorded("claude-url-waiting", { [`claude-url-waiting ${RIGHT}`]: "claude-url-skip", "claude-url-skip \r": "claude-input-empty" });
+  await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "choose", index: 1, text: "Skip confirmation",
+    expect: { title: "MCP server “ask” — waiting for completion", question: "Sign in to the test service." } }, null, { pause });
+  assert.deepEqual(terminal.typed, [RIGHT, "\r"]);
+});

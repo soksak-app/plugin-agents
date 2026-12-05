@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A155-3, A155-4: A button on one row, such as `Skip confirmation` of the box that waits for completion, is chosen once its cursor is drawn on it; a refused watch of a status of a tab is not kept, so a tab shown after a reload of the window is read, and a hidden tab without the entries of its view is refused as not mounted.
 - A155-2: The screen of a terminal tab is read and followed from the registrations of its view in `core.surfaces`, by no timer: a read waits for them, the list reads the screen once at each registration, and a tab without a mounted surface is refused by name, which meta gives as `screenError`.
 - A156: The title of a session is null until it has a title; the live name of a claude session or the folder is `titleFallback {text, source}` of the row.
 - A155: Each row of `agents.session.list` gives `wait`, the identity of the question box on the screen, so it changes with every box; meta reads a screen that is not given yet again; buttons on one row, such as those of the box that waits for an MCP server to complete an address, are choices, and a box without choices takes `cancel`.

@@ -76,3 +76,10 @@ test("a surface that already registered its screen is followed at once", async (
   await turn();
   assert.deepEqual(log, ["watch and read"]);
 });
+
+test("a hidden tab whose surface is listed without the entries is refused as not mounted, not waited for", async () => {
+  const registrations = createSurfaceRegistrations();
+  registrations.grid(grid(["hidden", "shown"], "shown"));
+  registrations.surfaces([surface("hidden", ["status core.surface.input"]), surface("shown", TERMINAL)]);
+  await assert.rejects(registrations.when("hidden", READ), /^Error: tab hidden is not mounted/u);
+});

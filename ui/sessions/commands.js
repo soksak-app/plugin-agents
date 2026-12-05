@@ -1016,7 +1016,8 @@ export function sameQuestion(box, now) {
   const headOf = (value) => {
     if (value.form !== null) return "";
     const plain = (row) => row.replace(/^[❯›>]\s+/u, "").replace(/\s{2,}/gu, " ");
-    const first = value.lines.findIndex((row) => NUMBERED_ROW.test(row) || FORM_BUTTONS.test(row) || MENU_ITEM.test(row) || value.choices.some((choice) => plain(row) === choice.text));
+    // The head ends at the first choice, which a row of buttons holds too, as its cursor moves along the row.
+    const first = value.lines.findIndex((row) => NUMBERED_ROW.test(row) || FORM_BUTTONS.test(row) || MENU_ITEM.test(row) || rowButtons(row) !== null || value.choices.some((choice) => plain(row) === choice.text));
     return JSON.stringify(first < 0 ? value.lines : value.lines.slice(0, first));
   };
   return now !== null && now !== undefined && now.title === box.title && now.question === box.question && headOf(now) === headOf(box);

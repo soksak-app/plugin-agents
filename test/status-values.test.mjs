@@ -44,3 +44,25 @@ test("a read of a status that no follower watches subscribes and resolves with i
   const values = createStatusValues(runtime.watch);
   assert.deepEqual(await values.once("terminal.state", "t"), { state: "idle" });
 });
+
+// A watch of a surface that has not registered the status is refused, as for a tab whose view starts after a reload of the window; a
+// follower that stays does not keep that refusal for the later reads, which watch again once the view registered the status.
+test("a refused watch is not kept: a later read watches the status again and takes its value", async () => {
+  let registered = false;
+  const watch = (name, fn, { surface }) => {
+    const stop = () => {};
+    if (!registered) {
+      stop.ready = Promise.reject(Object.assign(new Error(`view call runtime.status.watch surface ${surface} is not a surface of terminal`), { code: -32000 }));
+      stop.ready.catch(() => {});
+      return stop;
+    }
+    queueMicrotask(() => fn({ rows: 38 }));
+    stop.ready = Promise.resolve();
+    return stop;
+  };
+  const values = createStatusValues(watch);
+  const refused = values.watch("terminal.session", "t", () => {});
+  await assert.rejects(refused.ready, /is not a surface of terminal/u);
+  registered = true;
+  assert.deepEqual(await values.once("terminal.session", "t"), { rows: 38 });
+});

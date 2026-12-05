@@ -25,13 +25,16 @@ export function createStatusValues(watch) {
       for (const fn of [...current.listeners]) fn(value);
     }, { surface });
     entry.ready = Promise.resolve(entry.stop?.ready);
+    // A refused watch, such as of a surface whose view has not registered the status yet, leaves the place: a later read or watch of the
+    // status watches it again, and the followers of the refused watch read the refusal from its ready.
+    entry.ready.catch(() => { if (subscriptions.get(key) === current) subscriptions.delete(key); });
     return [key, entry];
   };
 
   const release = (key, entry, fn) => {
     entry.listeners.delete(fn);
-    if (entry.listeners.size > 0 || subscriptions.get(key) !== entry) return;
-    subscriptions.delete(key);
+    if (entry.listeners.size > 0) return;
+    if (subscriptions.get(key) === entry) subscriptions.delete(key);
     entry.stop?.();
   };
 

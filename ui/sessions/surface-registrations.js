@@ -7,9 +7,9 @@
  * Creates the registrations. surfaces(value) takes each value of core.surfaces and grid(value) each value of core.grid. Returns
  * {surfaces, grid, when(tab, entries), follow(tab, entries, fn)}, where entries are exposure entries as core.surfaces names them, such as
  * `status terminal.screen`:
- * - when resolves once the surface of the tab registered every entry. It waits while the surface mounts or its view starts, and it is
- *   refused when the tab has no surface and its card does not show it, as a tab hidden since a reload of the window, and when the tab
- *   leaves the window.
+ * - when resolves once the surface of the tab registered every entry. It waits while the shown surface mounts or its view starts, and
+ *   it is refused when the surface does not hold the entries and its card does not show the tab, as a tab hidden since a reload of the
+ *   window, and when the tab leaves the window.
  * - follow calls fn(true) each time the surface of the tab comes to hold every entry and fn(false) each time it stops holding them, and
  *   returns the end of that following.
  */
@@ -24,12 +24,13 @@ export function createSurfaceRegistrations() {
     const exposes = held?.get(tab);
     return exposes !== undefined && entries.every((entry) => exposes.has(entry));
   };
-  // Why the screen of the tab cannot be waited for, or null while it can.
+  // Why the screen of the tab cannot be waited for, or null while it can: a tab that its card does not show has no view that would
+  // register the entries, whether core lists no surface for it or a surface without them.
   const refusal = (tab) => {
     if (tabs === null || held === null) return null;
     const card = tabs.get(tab);
     if (card === undefined) return `tab ${tab} is not in the window`;
-    if (!held.has(tab) && card.active !== tab) {
+    if (card.active !== tab) {
       return `tab ${tab} is not mounted: its card does not show it since the window loaded, so its screen cannot be read until it is shown`;
     }
     return null;
