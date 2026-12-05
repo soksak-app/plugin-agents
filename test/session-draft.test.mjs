@@ -191,7 +191,9 @@ test("meta waits for the view of a terminal tab to register its screen, reads it
 test("meta of a tab whose screen cannot be read gives the refusal of the read", async () => {
   const { terminal, tabGrid } = terminalTab(screen("claude-permission"));
   terminal.available = async () => { throw new Error("tab t is not mounted: its card does not show it since the window loaded, so its screen cannot be read until it is shown"); };
-  const value = await sessionMetaOnScreen(async () => null, tabGrid, waitingTracker, { tab: "t" }, terminal);
+  // core reads the screen of a tab without a view from its background session, and refuses a tab that holds none (core.tab.read).
+  const refused = async (name) => { throw new Error(`${name}: tab t has no background session`); };
+  const value = await sessionMetaOnScreen(refused, tabGrid, waitingTracker, { tab: "t" }, terminal);
   assert.deepEqual([value.wait, value.input], [null, null]);
-  assert.match(value.screenError, /^tab t is not mounted/u);
+  assert.match(value.screenError, /^tab t is not mounted: .*, and core\.tab\.read: tab t has no background session$/u);
 });

@@ -200,6 +200,27 @@ test("before the session file is read, meta answers with read false and the trus
   await assert.rejects(sessionMetaOnScreen(call, grid("claude-code"), tracker, { tab: "x" }), /tab x runs no agent of a known kind/u);
 });
 
+test("meta reads the question box of a hidden tab without a view from its background session", async () => {
+  const tracker = { row: (tab) => (tab === "h" ? { tab: "h", kind: "claude", session: null, title: null, state: "waiting" } : null), stateOf: () => null };
+  const hidden = { cards: [{ id: "c", active: "s", tabs: [{ tab: "s", plugin: "terminal" }, { tab: "h", plugin: "terminal", program: { app: "claude-code", state: "blocked", pid: 7 } }] }], groups: [] };
+  const terminal = { plugin: "terminal", available: async (tab) => { throw new Error(`tab ${tab} is not mounted: its card does not show it since the window loaded, so its screen cannot be read until it is shown`); } };
+  const reads = [];
+  const call = async (name, params) => {
+    if (name !== "core.tab.read") throw new Error(`unexpected ${name}`);
+    reads.push(params);
+    return { rows: screen("claude-permission"), cursor: { row: 0, column: 0 } };
+  };
+  const meta = await sessionMetaOnScreen(call, hidden, tracker, { tab: "h" }, terminal);
+  assert.deepEqual(reads, [{ tab: "h" }]);
+  assert.equal(meta.screenError, null);
+  assert.equal(meta.wait.kind, "permission");
+  assert.equal(meta.wait.title, "Bash command");
+  // A tab whose background session cannot be read keeps both refusals in screenError.
+  const refused = async () => { throw new Error("core.tab.read: tab h has no background session"); };
+  const failed = await sessionMetaOnScreen(refused, hidden, tracker, { tab: "h" }, terminal);
+  assert.match(failed.screenError, /is not mounted: .*, and core\.tab\.read: tab h has no background session$/u);
+});
+
 // The questions of an MCP server (test/mock/mcp/server.mjs), recorded with scenarios/claude-elicitation.json and
 // scenarios/codex-elicitation.json: claude shows its form whole, codex one field at a time; both ask for a name, a size and a gift wrap.
 const RIGHT = "\u001b[C";

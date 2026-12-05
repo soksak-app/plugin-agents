@@ -251,8 +251,21 @@ async function screenRows(call, target, terminal) {
     if (!Array.isArray(reply?.rows) || reply.rows.some((row) => typeof row !== "string")) throw new Error(`core.session.read rows of ${target.session} are not a list of texts`);
     return { rows: reply.rows, width: undefined };
   }
-  // The view of the tab registers its statuses and commands a moment after it mounts; the read waits for them (terminal.available).
-  await terminal.available?.(target.surface);
+  // The view of the tab registers its statuses and commands a moment after it mounts; the read waits for them (terminal.available). A tab
+  // that its card does not show since the window loaded has no view: its program runs in the background session of the tab, whose screen
+  // core reads (core docs/spec/plugins.md#background-sessions).
+  try {
+    await terminal.available?.(target.surface);
+  } catch (refused) {
+    let reply;
+    try {
+      reply = await call("core.tab.read", { tab: target.surface });
+    } catch (error) {
+      throw new Error(`${refused.message}, and ${error?.message ?? error}`);
+    }
+    if (!Array.isArray(reply?.rows) || reply.rows.some((row) => typeof row !== "string")) throw new Error(`core.tab.read rows of tab ${target.surface} are not a list of texts`);
+    return { rows: reply.rows, width: undefined };
+  }
   const state = await terminal.session(target.surface);
   if (!Number.isInteger(state?.rows) || state.rows < 1) throw new Error(`${terminal.plugin}.session of tab ${target.surface} has no rows`);
   const alternate = state.alternate?.active === true;
