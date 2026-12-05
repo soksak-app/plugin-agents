@@ -352,12 +352,19 @@ const shellWord = (word) => (/^[A-Za-z0-9_\/.,:@%+=-]+$/.test(word) ? word : `'$
  * default home of the person the program is /usr/bin/env with the variable of the home before the program, which env runs in place of
  * itself. The tab owns its terminal session, so the session ends with the tab and not with the page that resumed it. Returns {card, tab}.
  */
-export async function resumeSession(call, { kind, session, cwd, home, defaultHome, plugin }) {
+export async function resumeSession(call, { kind, session, cwd, home, defaultHome, plugin }, { grid = null, terminal = null } = {}) {
   if (typeof plugin !== "string" || plugin === "") throw new Error("no terminal plugin is set");
   const { program, args } = resumeLaunch({ kind, session, cwd, home, defaultHome });
   const params = { program, args, directory: cwd };
   const reply = await call("core.layout.open", { card: "current", plugin, params });
   if (typeof reply?.card !== "string" || typeof reply?.tab !== "string") throw new Error("core.layout.open reply has no tab");
+  // core.layout.open selects the tab of the card whose parameters equal these, such as the tab of an earlier resume of the same session,
+  // and starts nothing in it. A selected tab whose session ended, as the session of a tab whose program was the agent ends with it,
+  // starts the resume again; a tab that the open made is not read, because its page has not served its statuses yet.
+  const existed = (grid?.cards ?? []).some((card) => (card.tabs ?? []).some((entry) => entry.tab === reply.tab));
+  if (existed && terminal !== null && terminal.plugin === plugin && (await terminal.session(reply.tab))?.exited === true) {
+    await terminal.command(`${plugin}.session.restart`, params, reply.tab);
+  }
   return { card: reply.card, tab: reply.tab };
 }
 

@@ -90,3 +90,28 @@ test("interruptSession types Escape into the owned session of the tab and refuse
   assert.deepEqual(calls, [["core.session.input", { session: "o1", text: "\u001b" }]]);
   await assert.rejects(interruptSession(call, grid, { tab: "plain" }));
 });
+
+// core.layout.open selects the tab of the card whose parameters equal the ones of the open, so a resume of a session that a tab of the card
+// resumed before, whose program has ended since, selects that ended tab and starts nothing; the resume then starts in it again
+// (docs/spec/sessions.md#commands).
+test("resumeSession starts the resume again in the ended tab that the open selected, and reads no tab that the open made", async () => {
+  const params = { program: "claude", args: ["--resume", "s1"], directory: "/w" };
+  const ended = { cards: [{ id: "c1", tabs: [{ tab: "t9", plugin: "terminal", params, program: null }] }] };
+  const runs = [];
+  const terminal = (exited) => ({
+    plugin: "terminal",
+    session: async (surface) => { runs.push(["session", surface]); return { exited }; },
+    command: async (name, value, surface) => { runs.push([name, value, surface]); return null; },
+  });
+  const call = async (name) => (name === "core.layout.open" ? { card: "c1", tab: "t9" } : {});
+  const resume = { kind: "claude", session: "s1", cwd: "/w", home: "/home/.claude", defaultHome: "/home/.claude", plugin: "terminal" };
+  const first = terminal(true);
+  assert.deepEqual(await resumeSession(call, resume, { grid: ended, terminal: first }), { card: "c1", tab: "t9" });
+  assert.deepEqual(runs, [["session", "t9"], ["terminal.session.restart", params, "t9"]]);
+  runs.length = 0;
+  await resumeSession(call, resume, { grid: ended, terminal: terminal(false) });
+  assert.deepEqual(runs, [["session", "t9"]], "a running tab that the open selected is left as it is");
+  runs.length = 0;
+  await resumeSession(call, resume, { grid: { cards: [{ id: "c1", tabs: [] }] }, terminal: terminal(true) });
+  assert.deepEqual(runs, [], "a tab that the open made is not read");
+});

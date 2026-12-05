@@ -280,7 +280,7 @@ const commands = {
   // A resumed session is owned by the terminal tab that runs it, so it outlives every restart of the service (docs/spec/service.md#owned-sessions).
   // With tab, the resume runs in that tab, whose agent ended, so the tab and the pages drawn over it follow the resumed session.
   "agents.session.resume": async (params) => (params?.tab === undefined
-    ? resumeSession(callCore, { ...params, defaultHome: (await homes(params.kind))[0] ?? null, plugin: await terminalPlugin(api) })
+    ? resumeSession(callCore, { ...params, defaultHome: (await homes(params.kind))[0] ?? null, plugin: await terminalPlugin(api) }, { grid, terminal: await terminalWrites() })
     : resumeSessionInTab(callCore, grid, { ...params, defaultHome: (await homes(params.kind))[0] ?? null }, await terminalWrites(), ownedSessions)),
   "agents.session.history": sessionHistory,
   "agents.session.relay": relaySession,
