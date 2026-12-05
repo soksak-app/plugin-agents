@@ -60,3 +60,22 @@ test("claude: the rate limits of its status line take the common shape", async (
     window.close();
   }
 });
+
+// Claude writes each request to the API in its session file, with the model and the effort that the request asks for; the requests of
+// the main thread, not those of a subagent, name the effort and the model of the session without the relay.
+test("claude without the relay: the requests of its main thread name the effort and the model", async () => {
+  for (const [name, effort, model] of [["claude-error", "high", "claude-nonexistent-9"], ["claude", "medium", null]]) {
+    const timeline = parseTimeline(readFileSync(new URL(`./mock/timelines/${name}.jsonl`, import.meta.url), "utf8"));
+    const window = createMockWindow(timeline, { app: "claude-code" });
+    try {
+      const text = await window.toPrompt();
+      await window.submit(text);
+      const status = window.meta().status;
+      assert.equal(status?.effort, effort, name);
+      if (model !== null) assert.equal(status.model.id, model, name);
+      assert.equal(status.at ?? null, null, "no status line gave it");
+    } finally {
+      window.close();
+    }
+  }
+});

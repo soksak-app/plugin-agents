@@ -29,10 +29,18 @@ function fail(text) {
 }
 
 // The records that the session model draws nothing of, which read leaves out.
-const DROPPED = new Set(["file-history-snapshot", "file-history-delta", "api-request", "api-request-blob", "api-request-shape", "data-flow-records", "data-flow-incomplete", "atis-latch", "session-owner", "tools-used", "derived-from"]);
+const DROPPED = new Set(["file-history-snapshot", "file-history-delta", "api-request-blob", "api-request-shape", "api-request-route", "data-flow-records", "data-flow-incomplete", "atis-latch", "session-owner", "tools-used", "derived-from"]);
 // The members of a record that repeat file contents or request data, which read leaves out.
 const RECORD_MEMBERS = ["rendered", "serverClassifierContext", "serverClassifierRequest", "textRewritten", "requestDigest"];
 const RESULT_MEMBERS = ["originalFile", "content", "oldString", "newString", "prompt"];
+
+// A request to the API, of which read keeps the model and the effort of a request of the main thread, the status of a session without
+// the relay (docs/spec/sessions.md#claude); the messages, the tools and the account of the request are left out.
+function request(record) {
+  if (record.querySource !== "repl_main_thread") return null;
+  const params = record.params ?? {};
+  return { type: record.type, sessionId: record.sessionId, timestamp: record.timestamp, querySource: record.querySource, params: { model: params.model ?? null, output_config: { effort: params.output_config?.effort ?? null } } };
+}
 
 function trim(record) {
   for (const member of RECORD_MEMBERS) delete record[member];
@@ -138,7 +146,7 @@ function read(file, offset) {
           // A line that is not JSON is left out; the agent writes whole lines, so it is a damaged line, not half of one.
         }
         if (record !== null && codex) record = trimCodex(record);
-        else if (record !== null) record = DROPPED.has(record.type) ? null : trim(record);
+        else if (record !== null) record = DROPPED.has(record.type) ? null : record.type === "api-request" ? request(record) : trim(record);
         if (record !== null) {
           const text = JSON.stringify(record);
           if (written + text.length + 1 > LIMIT && out.length > 0) {

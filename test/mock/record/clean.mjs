@@ -35,7 +35,7 @@ const STRUCTURAL = new Set([
   "version", "entrypoint", "gitBranch", "isSidechain", "isMeta", "hookEvent", "toolUseID", "promptId", "cwd", "pid", "startedAt",
   "procStart", "peerProtocol", "nameSource", "nameSince", "waitingFor", "customTitle", "aiTitle", "agentName", "leafUuid", "messageId",
   "requestId", "lastPrompt", "call_id", "turn_id", "cli_version", "model_provider", "task_id", "outputFilePath", "outputFile",
-  "rowSource", "interruptedMessageId",
+  "rowSource", "interruptedMessageId", "querySource", "effort",
 ]);
 
 // A value of the conversation: the content of a prompt, an answer, a call or a result, kept whole.

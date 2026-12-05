@@ -27,7 +27,7 @@ const WRITERS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 // The records that hold nothing that the session model draws.
 const SILENT = new Set([
-  "file-history-snapshot", "file-history-delta", "api-request", "api-request-blob", "api-request-shape", "data-flow-records",
+  "file-history-snapshot", "file-history-delta", "api-request-blob", "api-request-route", "api-request-shape", "data-flow-records",
   "atis-latch", "data-flow-incomplete", "session-owner", "last-prompt", "tools-used", "derived-from", "mode", "summary", "bridge-session", "frame-link",
 ]);
 const SILENT_ATTACHMENTS = new Set([
@@ -351,6 +351,14 @@ export function createReader() {
         return [...events, { type: "queue", op: record.operation === "popAll" ? "clear" : record.operation, text: record.content ?? "", time: record.timestamp }];
       case "pr-link":
         return [...events, { type: "pr", url: record.prUrl, number: record.prNumber, repository: record.prRepository ?? null, time: record.timestamp }];
+      case "api-request": {
+        // A request of the main thread names the model and the effort that the session asks for; a subagent and a compaction ask apart.
+        if (record.querySource !== "repl_main_thread") return events;
+        const params = record.params ?? {};
+        const model = typeof params.model === "string" && params.model !== "" ? params.model : null;
+        const effort = typeof params.output_config?.effort === "string" && params.output_config.effort !== "" ? params.output_config.effort : null;
+        return model === null && effort === null ? events : [...events, { type: "request", model, effort }];
+      }
       case "cost-state":
         return [...events, { type: "cost", cost: { usd: record.totalCostUSD ?? null, linesAdded: record.totalLinesAdded ?? null, linesRemoved: record.totalLinesRemoved ?? null, durationMs: record.totalDuration ?? null, apiDurationMs: record.totalAPIDuration ?? null } }];
       case "attachment":

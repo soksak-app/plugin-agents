@@ -205,6 +205,12 @@ const HANDLERS = {
   // The status line input of the session, which only the relay gives (docs/spec/sessions.md#relay); each one replaces the last.
   // The status of the session: a status line input of claude names every member, and the records of codex name the effort and the rate
   // limits apart, so each status event changes the members that it names.
+  // A request of the main thread of claude: its model and effort are the status of a session that no relay gives a status line, whose
+  // input names both with the name of the model.
+  request(state, event) {
+    if ((state.status?.at ?? null) !== null) return;
+    state.status = { ...(state.status ?? {}), ...(event.model === null ? {} : { model: { id: event.model, name: null } }), ...(event.effort === null ? {} : { effort: event.effort }) };
+  },
   status(state, event) {
     const { type, ...status } = event;
     state.status = { ...(state.status ?? {}), ...status };
