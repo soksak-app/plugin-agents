@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A136: A read of a status of a tab that the service already follows, such as `<plugin>.session` of an ended tab that has the action `재개`, resolves at once with its last value; the resume of such a tab waited for the tab to start again before.
 - A135: An agent tab whose session ended shows the action `재개`, which resumes its last session in the tab; the service keeps the last session of each agent tab in the project data `tab-sessions`, so a new service finds it, and clears the action when the tab runs again.
 - A133: `agents.session.resume` with `tab` resumes the session in a tab whose session ended with its agent, in the same tab: a terminal tab starts the resume as the program of a new session with `<plugin>.session.restart`, and the tab of an ended soul session shows a new owned session of its definition that resumes the conversation. It refused the ended terminal tab before.
 - A132: A codex turn that ends with an error, such as a turn whose model the account does not serve, gives the error as the system item `error` before the end of the turn, as a refused request of Claude Code does; the page drew a finished turn without it before.

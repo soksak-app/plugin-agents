@@ -13,6 +13,7 @@ import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.j
 import { sessionStatus as listStatus } from "./sessions/rows.js";
 import { createSessionTracker } from "./sessions/tracker.js";
 import { createResumeActions } from "./sessions/resume-actions.js";
+import { createStatusValues } from "./sessions/status-values.js";
 import { answerSession, clearSession, interruptSession, readSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
@@ -118,7 +119,7 @@ const resumeActions = createResumeActions({
   write: (change) => bridge.runtime.data.change(TAB_SESSIONS, change),
   command: (name, params, surface) => bridge.runtime.command(name, params, { surface }),
   watch: (name, surface, fn) => {
-    const stop = bridge.runtime.status.watch(name, fn, { surface });
+    const stop = statusValues.watch(name, surface, fn);
     stop.ready?.catch((error) => reportError(WHERE, `resume action: ${name} of ${surface}: ${error?.message ?? error}`));
     return stop;
   },
@@ -147,24 +148,11 @@ async function terminalWrites() {
   };
 }
 
-// The value that the status name of the plugin of surface has now: the first value of a watch on the surface, which then ends.
-function statusOnce(name, surface) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let stop = null;
-    stop = bridge.runtime.status.watch(name, (value) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-      queueMicrotask(() => stop?.());
-    }, { surface });
-    stop.ready.catch((error) => {
-      if (settled) return;
-      settled = true;
-      reject(error);
-    });
-  });
-}
+// The statuses that the service follows on the surfaces of tabs, through one place that keeps the last value of each subscription, so a
+// read of a status that another follower already watches resolves at once (ui/sessions/status-values.js).
+const statusValues = createStatusValues((name, fn, options) => bridge.runtime.status.watch(name, fn, options));
+// The value that the status name of the plugin of surface has now.
+const statusOnce = (name, surface) => statusValues.once(name, surface);
 
 // The command agents.running.select {tab}: selects the tab in the window.
 async function select({ tab }) {
