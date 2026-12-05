@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A138: A codex soul session, and its resume, runs `codex --no-daemon`, so the tracker finds its thread and its tab gets the action `재개` when it ends.
 - A137: The action `재개` of an ended tab is set once the page of the tab serves its actions, and set again after a refusal, so a tab whose page starts after the service, such as after a restart of the application, shows it.
 - A136: A read of a status of a tab that the service already follows, such as `<plugin>.session` of an ended tab that has the action `재개`, resolves at once with its last value; the resume of such a tab waited for the tab to start again before.
 - A135: An agent tab whose session ended shows the action `재개`, which resumes its last session in the tab; the service keeps the last session of each agent tab in the project data `tab-sessions`, so a new service finds it, and clears the action when the tab runs again.

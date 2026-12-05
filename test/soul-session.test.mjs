@@ -198,11 +198,16 @@ test("agents.session.start refuses acceptAll, agent, resume and message values o
   assert.deepEqual(calls, []);
 });
 
-test("codex gets no isolation arguments, and acceptAll adds --yolo unless --dangerously-bypass-approvals-and-sandbox is held", async () => {
+test("codex runs without its daemon and gets no isolation arguments, and acceptAll adds --yolo unless --dangerously-bypass-approvals-and-sandbox is held", async () => {
   const codex = { ...DATA, accounts: [{ id: "codex-main", kind: "codex" }], definitions: { ...DATA.definitions, reviewer: { ...DATA.definitions.reviewer, account: "codex-main" } } };
   const { call, calls } = recorder(opened());
   await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Start", acceptAll: true }, codex);
-  assert.deepEqual(calls[0].params.params.args, [`CODEX_HOME=${ACCOUNT_FOLDER}/codex-main`, "codex", "--yolo"]);
+  assert.deepEqual(calls[0].params.params.args, [`CODEX_HOME=${ACCOUNT_FOLDER}/codex-main`, "codex", "--no-daemon", "--yolo"]);
+  // The resume of a codex soul session runs without the daemon as well.
+  const resumed = recorder(opened("s-2"));
+  const launches = new Map([["s-1", { group: "alpha", definition: "reviewer", project: "/work/project" }]]);
+  await resumeSoulSession(resumed.call, { session: "s-1", kind: "codex", conversation: "thread-1" }, launches, codex);
+  assert.deepEqual(resumed.calls[0].params.params.args, [`CODEX_HOME=${ACCOUNT_FOLDER}/codex-main`, "codex", "--no-daemon", "resume", "thread-1"]);
 });
 
 // A82-1 (docs/spec/definitions.md#soul-sessions): a soul session carries no isolation arguments, because isolation is a room policy that

@@ -21,11 +21,15 @@ const ACCEPT_ALL = {
 };
 
 /**
- * The arguments of a session: the arguments of the resolution, then the isolation of the kind when isolation is true, the accept-all flag
+ * The arguments of a session: the arguments of the resolution, then --no-daemon for codex when they lack it, the isolation of the kind when
+ * isolation is true, the accept-all flag
  * when acceptAll is set and the arguments hold no flag of it, --agent with the name, and the resume arguments.
  */
 export function launchArguments(args, kind, { acceptAll, agent, resume, isolation }) {
-  const launched = [...args, ...(isolation === true ? (ISOLATION[kind] ?? []) : [])];
+  // Codex runs without its daemon, so its process holds its own thread, which the tracker finds, and its commands run in the terminal
+  // session of the soul (docs/spec/sessions.md#codex).
+  const daemonless = kind === "codex" && !args.includes("--no-daemon") ? ["--no-daemon"] : [];
+  const launched = [...args, ...daemonless, ...(isolation === true ? (ISOLATION[kind] ?? []) : [])];
   const accept = acceptAll && !ACCEPT_ALL[kind].same.some((one) => launched.includes(one)) ? [ACCEPT_ALL[kind].add] : [];
   return [...launched, ...accept, ...(agent === undefined ? [] : ["--agent", agent]), ...resume];
 }
