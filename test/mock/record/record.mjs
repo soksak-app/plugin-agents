@@ -9,7 +9,7 @@
 // A line of the timeline is {t, path, op, ...}: t is milliseconds from the start, path is relative to the root it is under (home:, tasks:
 // or project:), and op is mkdir, create, append (with the appended lines), write (with the new text of a small file), truncate or remove.
 // A step of the scenario is {type: "text", text} to type a line and Enter, {type: "keys", keys} to type keys, {type: "sleep", ms}, {type: "exit"} to end the process, and
-// {type: "start", args} to start the CLI again in the same folder, and {type: "idle"} to wait until the program reports idle after working.
+// {type: "start", args} to start the CLI again in the same folder, and {type: "idle"} to wait until the program reports the end of a turn after working.
 // The reports of the Program Status Protocol are written as {op: "program", pid, record}.
 // With agent.relay true, each start also gets the status line and the hooks of the relay of the plugin (bin/relay.mjs) through --settings,
 // with SOKSAK_CONFIG_DIR set as inside soksak, so the relay records its input in the home as it does for a session of soksak; the timeline
@@ -243,14 +243,14 @@ for (const step of scenario.steps) {
     await sleep(300);
     child.stdin.write("\r");
   } else if (step.type === "idle") {
-    // Waits until the program reports done or idle after it has reported working, as a person waits for the end of a turn.
+    // Waits until the program reports done, error or idle after it has reported working, as a person waits for the end of a turn.
     const until = Date.now() + (step.timeout ?? 180000);
     let worked = false;
     while (Date.now() < until) {
       await answerQuestions();
       if (programState === "working") worked = true;
-      // A turn ends at done, or at idle when the program reports no done.
-      if (worked && (programState === "done" || programState === "idle")) break;
+      // A turn ends at done, at error when it failed, or at idle when the program reports neither.
+      if (worked && (programState === "done" || programState === "error" || programState === "idle")) break;
       await sleep(300);
     }
     await sleep(step.ms ?? 1500);

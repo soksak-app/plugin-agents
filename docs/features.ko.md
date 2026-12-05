@@ -1,7 +1,7 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
-- [ ] A132 — P1, A122 다음: 오류로 끝난 codex 턴은 그 오류를 시스템 항목으로 준다. 입력: 계정이 제공하지 않는 모델에 codex 가 쓰듯, `task_complete` 가 `error {message}` 를 담고 `last_agent_message` 가 없는 codex rollout. 동작: reader 는 `turn.end` 로 턴을 끝내고 오류를 버리므로, 페이지는 메시지 없이 끝난 턴을 그린다. 기대: 턴은 `turn.end` 앞에 `system {subtype: "error", text: <message>}` 를 주며, 기록하고 정리한 codex 타임라인으로 테스트한다.
+- [o] A132 — P1, A122 다음: 오류로 끝난 codex 턴은 그 오류를 시스템 항목으로 준다. 입력: 계정이 제공하지 않는 모델에 codex 가 쓰듯, `task_complete` 가 `error {message}` 를 담고 `last_agent_message` 가 없는 codex rollout. 동작: reader 는 `turn.end` 로 턴을 끝내고 오류를 버리므로, 페이지는 메시지 없이 끝난 턴을 그린다. 기대: 턴은 `turn.end` 앞에 `system {subtype: "error", text: <message>}` 를 주며, 기록하고 정리한 codex 타임라인으로 테스트한다. Red: `-m gpt-4.1`로 시작한 Codex 0.174.0을 `scenarios/codex-error.json`으로 기록한 `test/mock/timelines/codex-error.jsonl`의 재생에서, 턴이 `error {message: "The 'gpt-4.1' model is not supported when using Codex with a ChatGPT account."}`로 끝났는데 페이지는 프롬프트 뒤에 `turn`만 담았다. 기록기는 이제 턴 대기를 `error` 보고에서 끝내고, 정리기는 Codex가 쓴 오류를 남긴다. 확인: `test/sessions-turn-error.test.mjs`가 통과하고, 전체 `pnpm test`가 통과한다.
 - [o] A131 — P0, A130 다음: A130을 0.0.21로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.21을 게시했고 registry가 그 버전을 나열한다(registry G193).
   - [o] A131-1 — 버전 0.0.21을 선언해 릴리즈 실행이 A130을 게시하게 한다.
   - [o] A131-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.

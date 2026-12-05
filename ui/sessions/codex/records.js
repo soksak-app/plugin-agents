@@ -262,8 +262,13 @@ export function createReader() {
         switch (payload.type) {
           case "item_completed":
             return itemEvents(payload.item, time);
-          case "task_complete":
-            return [{ type: "turn.end", time, durationMs: payload.duration_ms ?? null }];
+          // A turn that failed, such as one whose model the account does not serve, ends with the error that Codex writes in place of
+          // its answer; the error is the system item error that a refusal of the service gives in every kind.
+          case "task_complete": {
+            const end = { type: "turn.end", time, durationMs: payload.duration_ms ?? null };
+            if (payload.error === null || payload.error === undefined) return [end];
+            return [{ type: "system", subtype: "error", time, text: payload.error.message ?? null, data: { status: null } }, end];
+          }
           // A turn that the person interrupted, or that another turn replaced, ends without its streamed answer, which Codex does not write.
           case "turn_aborted":
             return interruptEvents(time, { reason: payload.reason ?? "interrupted", durationMs: payload.duration_ms ?? null });

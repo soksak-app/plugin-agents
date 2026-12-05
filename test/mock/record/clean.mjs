@@ -183,6 +183,11 @@ function codexRecord(record, path) {
   if (record.type === "event_msg") {
     // The end of an interrupted turn holds identifiers, its reason and its times.
     if (payload.type === "turn_aborted") return { ...rest, payload: codexKeep(payload) };
+    // The error of a failed turn is the text that Codex writes for the refusal of the service, not words of the model; the last answer of
+    // the turn is masked as the words of the model are.
+    if (payload.type === "task_complete" && payload.error !== undefined && payload.error !== null) {
+      return { ...rest, payload: { ...codexScrub({ ...payload, error: null }, ""), error: codexKeep(payload.error) } };
+    }
     if (payload.type === "item_completed" || payload.type === "item_started") return { ...rest, payload: { ...codexScrub({ ...payload, item: null }, ""), item: subagent && payload.item?.type === "UserMessage" ? codexScrub(payload.item, "") : codexItem(payload.item) } };
     if (payload.type === "user_message") return { ...rest, payload: { ...codexScrub({ ...payload, message: null }, ""), message: codexKept(payload.message ?? "") } };
   }
