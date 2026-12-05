@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A155-2: 터미널 탭의 화면은 `core.surfaces`에 있는 그 view의 등록에서 읽고 따라가며 타이머로 기다리지 않는다. 읽기는 등록을 기다리고, 목록은 등록될 때마다 화면을 한 번 읽으며, mount된 surface가 없는 탭은 이름을 들어 거부하고 meta는 그것을 `screenError`로 준다.
 - A156: 세션 제목은 제목이 생길 때까지 null이고, claude의 살아 있는 세션 이름이나 폴더는 row의 `titleFallback {text, source}`다.
 - A155: `agents.session.list` 각 row는 화면 질문 상자의 정체인 `wait`를 주어 상자마다 바뀐다. meta는 아직 주어지지 않은 화면을 다시 읽는다. MCP 서버가 주소를 끝내기를 기다리는 상자처럼 한 행의 버튼은 선택지이고, 선택지 없는 상자도 `cancel`을 받는다.
 - A154: meta와 `agents.session.list` row의 `input`은 터미널의 입력 줄이고 사람이 치는 대로 목록이 따른다. `agents.session.draft {tab, text, expect?}`는 그것을 보내지 않고 바꾼다. `clear`는 여러 행의 줄을 지운다.

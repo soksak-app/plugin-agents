@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A155-2: The screen of a terminal tab is read and followed from the registrations of its view in `core.surfaces`, by no timer: a read waits for them, the list reads the screen once at each registration, and a tab without a mounted surface is refused by name, which meta gives as `screenError`.
 - A156: The title of a session is null until it has a title; the live name of a claude session or the folder is `titleFallback {text, source}` of the row.
 - A155: Each row of `agents.session.list` gives `wait`, the identity of the question box on the screen, so it changes with every box; meta reads a screen that is not given yet again; buttons on one row, such as those of the box that waits for an MCP server to complete an address, are choices, and a box without choices takes `cancel`.
 - A154: `input` of meta and of the rows of `agents.session.list` is the input line of the terminal, which the list follows as the person types, and `agents.session.draft {tab, text, expect?}` replaces it without submitting it; `clear` erases a line of several rows.

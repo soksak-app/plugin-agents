@@ -16,6 +16,7 @@ import { createSessionTracker } from "./sessions/tracker.js";
 import { createResumeActions } from "./sessions/resume-actions.js";
 import { createStatusValues } from "./sessions/status-values.js";
 import { createScreenReads } from "./sessions/screen-reads.js";
+import { createSurfaceRegistrations, followRegistered } from "./sessions/surface-registrations.js";
 import { screenEffort, screenNotices } from "./sessions/screen-notices.js";
 import { answerSession, clearSession, interruptSession, draftSession, readSession, screenValues, respondSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMetaOnScreen, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
@@ -97,14 +98,21 @@ async function runSession(args, { signal } = {}) {
   return result.stdout;
 }
 
-// The input line of each agent tab, read after its screen changed and quieted, which the rows of agents.session.list give as input.
+// The registrations of the surfaces of the tabs, after which the service reads and follows the screen of a tab (core.surfaces).
+const registrations = createSurfaceRegistrations();
+// The input line of each agent tab, read after its screen changed and quieted, which the rows of agents.session.list give as input. The
+// screen is followed from each registration of its status by the view of the tab, and read once at each, so a box that the screen already
+// shows when the view registers, such as after a reload of the window, is read without a change of the screen.
 const inputLines = createInputLines({
   watch: (tab, fn) => {
     const plugin = programsOf(grid).get(tab)?.plugin;
     if (typeof plugin !== "string") return () => {};
-    const stop = statusValues.watch(`${plugin}.screen`, tab, fn);
-    stop.ready?.catch((error) => reportError(WHERE, `input line: ${plugin}.screen of ${tab}: ${error?.message ?? error}`));
-    return stop;
+    return followRegistered(registrations, tab, [`status ${plugin}.screen`], () => {
+      const stop = statusValues.watch(`${plugin}.screen`, tab, fn);
+      stop.ready?.catch((error) => reportError(WHERE, `input line: ${plugin}.screen of ${tab}: ${error?.message ?? error}`));
+      fn();
+      return stop;
+    });
   },
   read: async (tab, kind) => {
     const { rows, width } = await tabScreenRows(callCore, grid, tab, await terminalWrites());
@@ -166,6 +174,8 @@ async function terminalWrites() {
   return {
     plugin,
     command: (name, params, surface) => bridge.runtime.command(name, params, { surface }),
+    // A read of the screen of a tab waits until its view registered the status of the session and the command of the rows.
+    available: (surface) => registrations.when(surface, [`status ${plugin}.session`, `command ${plugin}.screen.rows`]),
     session: (surface) => statusOnce(`${plugin}.session`, surface),
     state: (surface) => statusOnce(`${plugin}.state`, surface),
   };
@@ -338,9 +348,11 @@ const programsOf = (value) => new Map((value?.cards ?? []).flatMap((card) => (ca
 const screenReadable = (entry) => entry !== undefined && (typeof entry.params?.session !== "string" || launches.has(entry.params.session));
 
 await resumeActions.start().catch((error) => reportError(WHERE, `resume action: ${error?.message ?? error}`));
+bridge.runtime.status.watch("core.surfaces", (value) => registrations.surfaces(value));
 bridge.runtime.status.watch("core.grid", (value) => {
   grid = value;
   if (value === null) return;
+  registrations.grid(value);
   resumeActions.sync(value, sessions);
   try {
     tracker.sync(value);

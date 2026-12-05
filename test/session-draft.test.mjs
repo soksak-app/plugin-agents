@@ -134,16 +134,38 @@ test("the identity of the question box on the screen is a value of the row, as t
   assert.deepEqual(screenValues(screen("claude-draft-one"), "claude", { width: 120 }), { input: { text: "draft from the page" }, wait: null });
 });
 
-test("meta reads the screen again while the terminal does not give it yet, and then gives its box", async () => {
-  let reads = 0;
-  const call = async (name) => {
-    if (name !== "core.session.read") throw new Error(`unexpected ${name}`);
-    reads += 1;
-    if (reads < 3) throw new Error("the view has not attached yet");
-    return { rows: screen("claude-permission") };
+// A terminal tab: its view registers the status of the session and the command of the rows a moment after it mounts, such as after a
+// reload of the window, and the screen is read only after that registration, which core.surfaces announces.
+function terminalTab(rows) {
+  let registered;
+  const ready = new Promise((resolve) => { registered = resolve; });
+  const reads = [];
+  const terminal = {
+    plugin: "terminal",
+    available: () => ready,
+    session: async () => { reads.push("session"); return { rows: rows.length, cols: 120, scrollback: { history: 0, dropped: 0 } }; },
+    command: async (name) => { reads.push(name); return { text: rows }; },
   };
-  const tracker = { row: () => ({ tab: "t", kind: "claude", session: "s", title: null, state: "waiting" }), stateOf: () => null };
-  const meta = await sessionMetaOnScreen(call, grid("claude-code"), tracker, { tab: "t" }, null, { pause });
-  assert.equal(reads, 3);
-  assert.equal(meta.wait.title, "Bash command");
+  const tabGrid = { cards: [{ id: "c", active: "t", tabs: [{ tab: "t", plugin: "terminal", params: {}, program: { app: "claude-code", state: "blocked" } }] }], groups: [] };
+  return { terminal, tabGrid, reads, registered };
+}
+const waitingTracker = { row: () => ({ tab: "t", kind: "claude", session: "s", title: null, state: "waiting" }), stateOf: () => null };
+
+test("meta waits for the view of a terminal tab to register its screen, reads it then, and gives its box", async () => {
+  const { terminal, tabGrid, reads, registered } = terminalTab(screen("claude-permission"));
+  const meta = sessionMetaOnScreen(async () => { throw new Error("no core call"); }, tabGrid, waitingTracker, { tab: "t" }, terminal);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(reads, []);
+  registered();
+  const value = await meta;
+  assert.deepEqual(reads, ["session", "terminal.screen.rows"]);
+  assert.deepEqual([value.wait.title, value.screenError], ["Bash command", null]);
+});
+
+test("meta of a tab whose screen cannot be read gives the refusal of the read", async () => {
+  const { terminal, tabGrid } = terminalTab(screen("claude-permission"));
+  terminal.available = async () => { throw new Error("tab t is not mounted: its card does not show it since the window loaded, so its screen cannot be read until it is shown"); };
+  const value = await sessionMetaOnScreen(async () => null, tabGrid, waitingTracker, { tab: "t" }, terminal);
+  assert.deepEqual([value.wait, value.input], [null, null]);
+  assert.match(value.screenError, /^tab t is not mounted/u);
 });

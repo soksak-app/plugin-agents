@@ -192,6 +192,8 @@ async function screenRows(call, target, terminal) {
     if (!Array.isArray(reply?.rows) || reply.rows.some((row) => typeof row !== "string")) throw new Error(`core.session.read rows of ${target.session} are not a list of texts`);
     return { rows: reply.rows, width: undefined };
   }
+  // The view of the tab registers its statuses and commands a moment after it mounts; the read waits for them (terminal.available).
+  await terminal.available?.(target.surface);
   const state = await terminal.session(target.surface);
   if (!Number.isInteger(state?.rows) || state.rows < 1) throw new Error(`${terminal.plugin}.session of tab ${target.surface} has no rows`);
   const alternate = state.alternate?.active === true;
@@ -859,37 +861,25 @@ export function waitOf(relayed, box) {
 }
 
 /**
- * The meta values of the session of the tab (sessionMeta) whose wait holds the question box that the screen of the tab shows (waitOf). A tab
- * that cannot be written, whose screen cannot be read, gives the relayed wait with empty values of the box.
+ * The meta values of the session of the tab (sessionMeta) whose wait holds the question box that the screen of the tab shows (waitOf), and
+ * screenError null. A tab whose screen cannot be read, such as a tab that cannot be written or a tab without a mounted surface, gives the
+ * relayed wait with empty values of the box and the refusal of the read as screenError.
  */
-export async function sessionMetaOnScreen(call, grid, tracker, { tab }, terminal = null, { pause = sleep } = {}) {
+export async function sessionMetaOnScreen(call, grid, tracker, { tab }, terminal = null) {
   const meta = sessionMeta(tracker, { tab });
-  let target;
+  let screen;
   try {
-    target = writeTarget(grid, tab, terminal);
-  } catch {
-    return { ...meta, wait: waitOf(meta.wait, null), input: null };
+    // A read of a terminal tab waits until its view registered the screen, such as right after a reload of the window.
+    screen = await screenRows(call, writeTarget(grid, tab, terminal), terminal);
+  } catch (error) {
+    return { ...meta, wait: waitOf(meta.wait, null), input: null, screenError: error?.message ?? String(error) };
   }
-  // Right after its view attached, such as after a reload of the window, a terminal gives its screen a moment later; the screen is read
-  // again for a while before meta answers without it.
-  let screen = null;
-  for (let reads = 0; screen === null && reads < META_READS; reads += 1) {
-    try {
-      screen = await screenRows(call, target, terminal);
-    } catch {
-      await pause(META_PAUSE);
-    }
-  }
-  if (screen === null) return { ...meta, wait: waitOf(meta.wait, null), input: null };
   const options = { width: screen.width };
-  return { ...meta, wait: waitOf(meta.wait, waitScreen(screen.rows, meta.kind, options)), input: inputValue(screen.rows, meta.kind, options) };
+  return { ...meta, wait: waitOf(meta.wait, waitScreen(screen.rows, meta.kind, options)), input: inputValue(screen.rows, meta.kind, options), screenError: null };
 }
 
 // How often and how long respond reads the screen again after its keys, until the screen that they draw is drawn.
 const RESPOND_READS = 60;
-// How often and how long meta reads a screen that the terminal does not give yet.
-const META_READS = 20;
-const META_PAUSE = 100;
 const RESPOND_PAUSE = 50;
 // How long a form waits after the cursor moved before its next key, which the CLI would read with the focus before the move.
 const FORM_SETTLE = 400;
