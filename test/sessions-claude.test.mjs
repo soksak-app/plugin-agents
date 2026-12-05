@@ -129,3 +129,16 @@ test("the title falls back from the title of the person to the first prompt and 
 test("apply refuses an event that is not an event of the model", () => {
   assert.throws(() => apply(emptyState("claude", "s"), { type: "nope" }), /session event nope is not an event of the session model/);
 });
+
+// Claude Code 2.1.337 writes the text that the person typed into the field that Tab opens on `1. Yes` of a permission question as a text
+// block of the record of the result, after the result block, as it wrote `then list the files` in a session answered through
+// agents.session.respond.
+test("the text of the field of an approved call is a line of the person after the result", () => {
+  const read = createReader();
+  read(assistant(1, [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "touch probe-file.txt" } }]));
+  const events = read(base(2, { type: "user", message: { role: "user", content: [
+    { type: "tool_result", tool_use_id: "t1", content: "(Bash completed with no output)", is_error: false },
+    { type: "text", text: "then list the files" },
+  ] }, toolUseResult: { stdout: "", stderr: "", interrupted: false } }));
+  assert.deepEqual(events.map((event) => [event.type, event.text ?? event.state]), [["tool.result", "done"], ["user", "then list the files"]]);
+});

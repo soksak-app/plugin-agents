@@ -9,11 +9,12 @@ import { screenChoices } from "../ui/sessions/commands.js";
 
 const screen = (name) => JSON.parse(readFileSync(new URL(`./mock/screens/${name}.json`, import.meta.url), "utf8"));
 
-test("screenChoices reads the question of claude, not the prompt of the person above it, without the description rows", () => {
+test("screenChoices reads the question of claude, not the prompt of the person above it, without the description rows, and across the rule above its last choice", () => {
   assert.deepEqual(screenChoices(screen("claude-question"), { width: 120 }), [
     { index: 0, text: "1. Apple", current: true },
     { index: 1, text: "2. Banana", current: false },
     { index: 2, text: "3. Type something.", current: false },
+    { index: 3, text: "4. Chat about this", current: false },
   ]);
 });
 

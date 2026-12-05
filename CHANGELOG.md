@@ -2,6 +2,8 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A148: The recorder of the mock sessions reads a question from the screen as a terminal draws it, types keys, a line or an exit only while no question is shown, types Enter after a line once the screen shows the line, and stops when a turn does not start or end or the program does not exit; it typed `/exit` into an open field before, which approved a call.
+- A147: `agents.session.respond {tab, action, …}` answers the question that a session shows: choose, amend with a text (Tab and its field for claude; for codex the decline and the text as the next prompt), a text into `Type something.`, cancel and a named key, and `wait` of `agents.session.meta` holds the box of the screen with its title, question, choices, field and keys. `agents.session.choices` reads `4. Chat about this` below its rule, and the text written with an approved call of claude is a line of the person.
 - A146: `agents.session.warnings {tab}` reads the warnings of the warnings panel of codex, opening it with F2 and closing it with F2 with the input line as it was, and the warning count item reads `<n> warnings` without sending the person to the terminal.
 - A145: A claude session without the relay names the model and the effort of the requests of its main thread, which Claude Code writes in its session file; its status was null before.
 - A144: The items of a session only grow while the `generation` that `agents.session.read` names stays; a session file that appears after the session was named keeps the items, such as a warning of the screen, and a change of items before the end changes the generation.

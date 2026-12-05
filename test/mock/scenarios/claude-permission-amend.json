@@ -1,0 +1,46 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      },
+      {
+        "pattern": "touch probe-file\\.txt[\\s\\S]*Do you want to proceed\\?[\\s\\S]*Tab to amend",
+        "keys": "\t"
+      },
+      {
+        "pattern": "1\\. Yes, and tell Claude what to do next[\\s\\S]*Esc to cancel",
+        "keys": "then list the files\r"
+      }
+    ],
+    "relay": true
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku",
+        "--permission-mode",
+        "default"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Run the shell command: touch probe-file.txt"
+    },
+    {
+      "type": "idle",
+      "timeout": 90000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

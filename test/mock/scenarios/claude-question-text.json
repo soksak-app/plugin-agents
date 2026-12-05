@@ -1,0 +1,42 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      },
+      {
+        "pattern": "1\\. [Rr]ed\\b[\\s\\S]*Type something[\\s\\S]*Enter to select",
+        "keys": "\u001b[B\u001b[Bgreen\r"
+      }
+    ],
+    "relay": true
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku",
+        "--permission-mode",
+        "default"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Use the AskUserQuestion tool to ask me whether to pick red or blue, then reply with my choice."
+    },
+    {
+      "type": "idle",
+      "timeout": 90000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

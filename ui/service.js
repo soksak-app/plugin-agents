@@ -16,7 +16,7 @@ import { createResumeActions } from "./sessions/resume-actions.js";
 import { createStatusValues } from "./sessions/status-values.js";
 import { createScreenReads } from "./sessions/screen-reads.js";
 import { screenEffort, screenNotices } from "./sessions/screen-notices.js";
-import { answerSession, clearSession, interruptSession, readSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMeta, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
+import { answerSession, clearSession, interruptSession, readSession, respondSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMetaOnScreen, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { pastSessions } from "./sessions/history.js";
@@ -271,10 +271,11 @@ const commands = {
   "agents.session.show": showAgentSession,
   "agents.session.seen": seenSession,
   "agents.session.read": async (params) => readSession(tracker, params),
-  "agents.session.meta": async (params) => sessionMeta(tracker, params),
+  "agents.session.meta": async (params) => sessionMetaOnScreen(callCore, grid, tracker, params, await terminalWrites()),
   "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites()),
   "agents.session.choices": async (params) => sessionChoices(callCore, grid, params, await terminalWrites()),
   "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
+  "agents.session.respond": async (params) => respondSession(callCore, grid, params, await terminalWrites()),
   "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
   "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites()),
   "agents.session.warnings": async (params) => sessionWarnings(callCore, grid, params, await terminalWrites()),

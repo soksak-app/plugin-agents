@@ -168,7 +168,7 @@
       },
       {
         "name": "agents.session.meta",
-        "description": "Returns the meta values of the session of a followed tab: its kind, session and home, which agents.session.resume takes, its place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, queued prompts, turn, recap, the relayed status line values and wait, and the counts of unknown records.",
+        "description": "Returns the meta values of the session of a followed tab: its kind, session and home, which agents.session.resume takes, its place, environment, model, permission mode, context, cost, compactions, MCP servers, written files, pull requests, background tasks, queued prompts, turn, recap, the relayed status line values, the counts of unknown records, and wait: what the session waits for, the relayed wait with the question box that the screen of the tab shows, {kind, tool, message, title, question, lines, choices: [{index, text, current, amend}], input, actions: [{action, key, label}]}, or null. The rules are in docs/spec/sessions.md#commands.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" } }, "required": ["tab"] },
         "result": { "type": "object" }
       },
@@ -189,6 +189,12 @@
         "description": "Selects the choice index of the cursor list that the session of the tab shows: reads the screen again, refuses a choice that the screen does not show or whose text differs from text when text is given, then types the arrow keys and Enter with core.session.input, or for a tab of the terminal plugin of the setting terminalPlugin with <plugin>.input on its surface. Returns {index, text}.",
         "params": { "type": "object", "properties": { "tab": { "type": "string" }, "index": { "type": "integer" }, "text": { "type": "string" } }, "required": ["tab", "index"] },
         "result": { "type": "object" }
+      },
+      {
+        "name": "agents.session.respond",
+        "description": "Answers the question that the session of the tab shows, as the person answers it in the terminal: choose {index, text?} selects a choice; amend {index, text} answers a choice that takes a text with it, through Tab and its field for claude and, for the choice of codex that declines and asks what to do instead, by choosing it and submitting the text as the next prompt; text {text, index?} types the text into the field Type something. of a question of claude; cancel types Esc and key {key} a key that the row of keys of the question names. expect {title, question} refuses another question than the one the reader drew. Every action but key reads the screen until the question is gone. Reads and writes the screen as agents.session.answer does and refuses a tab like it. Returns {tab, action, done, screen: {title, question}}. The rules are in docs/spec/sessions.md#commands.",
+        "params": { "type": "object", "properties": { "tab": { "type": "string" }, "action": { "type": "string", "enum": ["choose", "amend", "text", "cancel", "key"] }, "index": { "type": "integer" }, "text": { "type": "string" }, "key": { "type": "string" }, "expect": { "type": "object", "properties": { "title": { "type": ["string", "null"] }, "question": { "type": ["string", "null"] } } } }, "required": ["tab", "action"] },
+        "result": { "type": "object", "properties": { "tab": { "type": "string" }, "action": { "type": "string" }, "done": { "type": "boolean" }, "screen": { "type": "object", "properties": { "title": { "type": ["string", "null"] }, "question": { "type": ["string", "null"] } }, "required": ["title", "question"] } }, "required": ["tab", "action", "done", "screen"] }
       },
       {
         "name": "agents.session.interrupt",

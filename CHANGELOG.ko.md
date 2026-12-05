@@ -2,6 +2,8 @@
 
 [English](CHANGELOG.md)
 
+- A148: 목 세션 기록기는 질문을 터미널이 그린 화면에서 읽고, 질문이 보이지 않을 때만 키, 한 줄, 종료를 입력하며, 화면이 줄을 다 그린 뒤 Enter를 누르고, 턴이 시작하지 않거나 끝나지 않거나 프로그램이 끝나지 않으면 멈춘다. 전에는 열린 칸에 `/exit`를 입력해 호출을 승인했다.
+- A147: `agents.session.respond {tab, action, …}`는 세션이 보이는 질문에 답한다. 고르기, 텍스트를 붙인 amend(claude는 Tab과 그 칸, codex는 거절과 다음 프롬프트로 보내는 텍스트), `Type something.`에 텍스트 입력, 취소, 이름 있는 키다. `agents.session.meta`의 `wait`는 화면의 상자를 제목, 질문, 선택지, 입력 칸, 키와 함께 담는다. `agents.session.choices`는 rule 아래의 `4. Chat about this`를 읽고, claude가 승인한 호출과 함께 쓴 텍스트는 사람의 줄이다.
 - A146: `agents.session.warnings {tab}`는 F2로 codex 경고 패널을 열어 경고를 읽고 F2로 닫아 입력 줄을 그대로 두며, 경고 개수 항목은 사람을 터미널로 보내지 않고 `<n> warnings`로 읽는다.
 - A145: 중계 없는 claude 세션은 Claude Code가 세션 파일에 쓰는 main thread 요청의 모델과 effort를 부른다. 전에는 상태가 null이었다.
 - A144: `agents.session.read`가 부르는 `generation`이 그대로인 동안 세션의 항목은 늘기만 한다. 세션을 부른 뒤 나타난 세션 파일은 화면 경고 같은 항목을 지키고, 끝 앞의 항목이 바뀌면 generation이 바뀐다.

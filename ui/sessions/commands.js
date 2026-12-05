@@ -106,6 +106,8 @@ async function typeInto(call, target, terminal, text) {
 
 // The cursor marks of the selection lists that agent CLIs draw.
 const CURSOR = /^(\s*)[❯›>](\s+)(\S.*)$/u;
+// A row of a numbered choice, with or without the cursor mark.
+const NUMBERED_ROW = /^\s*(?:[❯›>]\s+)?\d+[.)]\s/u;
 
 /**
  * The choices of the cursor list on the screen rows: {index, text, current}; none when the screen shows no list. The list is the one of the
@@ -118,9 +120,14 @@ const CURSOR = /^(\s*)[❯›>](\s+)(\S.*)$/u;
  * length of its longest row.
  */
 export function screenChoices(rows, { width } = {}) {
-  const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
+  // A rule between two numbered choices, such as the one that claude draws above `4. Chat about this` of a question, separates the choices
+  // of one list and does not end it.
+  const numberedRow = (row) => row !== undefined && NUMBERED_ROW.test(row);
+  const kept = rows.filter((row, index) => !(RULE.test(row) && numberedRow(rows.slice(0, index).findLast((above) => above.trim() !== ""))
+    && numberedRow(rows.slice(index + 1).find((below) => below.trim() !== ""))));
+  const trimmed = kept.map((row) => row.replace(/\s+$/u, ""));
   // default: rows of a screen are as long as its columns when the reader keeps their trailing spaces.
-  const columns = width ?? Math.max(0, ...rows.map((row) => row.length));
+  const columns = width ?? Math.max(0, ...kept.map((row) => row.length));
   const firstWord = (row) => row.trim().split(/\s/u)[0];
   const wraps = (above, row) => above.length + 1 + firstWord(row).length > columns;
   for (let at = trimmed.length - 1; at >= 0; at -= 1) {
@@ -499,4 +506,274 @@ export async function sessionWarnings(call, grid, { tab }, terminal = null, { pa
 function programOf(grid, tab) {
   for (const card of grid?.cards ?? []) for (const entry of card.tabs ?? []) if (entry.tab === tab) return entry.program ?? null;
   return null;
+}
+
+// The row of keys that a question of claude or codex draws under its choices, such as `Esc to cancel · Tab to amend · ctrl+x r to report
+// unwanted prompt` of a permission question of claude, `Enter to select · ↑/↓ to navigate · Esc to cancel` of a question of AskUserQuestion
+// `Press enter to confirm or esc to cancel` of an approval of codex and `enter confirm · esc skip` of a question of codex about its hooks.
+// codex draws its footer on the same row after a run of spaces.
+const KEYS_ROW = /(?:^|\s)(?:(?:Press )?[Ee]nter (?:to )?(?:select|confirm|continue)|[Ee]sc (?:to )?(?:cancel|skip))(?:\s|$)/u;
+// A rule of a question box of claude, and a row of dashes that frames the command of a permission question.
+const BOX_LINE = /^\s*[─╌]{3,}\s*$/u;
+// The text that claude draws in the choice of a question of AskUserQuestion that takes a text of the person.
+const TEXT_PLACEHOLDER = "Type something.";
+// The placeholder of the field that Tab opens on the choice Yes or No of a permission question of claude.
+const AMEND_PLACEHOLDER = /^and tell Claude what to do (?:next|differently)$/u;
+// The choice of an approval of codex that declines the call and asks the person what to do instead, which codex takes as the next prompt.
+const CODEX_DECLINE = /^\d+\. No, and tell Codex what to do differently\b/u;
+
+// The keys that an action of a question types, by the names of its row of keys.
+function keyBytes(name) {
+  const named = { enter: "\r", esc: "\u001b", tab: "\t" };
+  return name.split(" ").map((part) => {
+    const lower = part.toLowerCase();
+    if (Object.hasOwn(named, lower)) return named[lower];
+    const control = /^ctrl\+([a-z])$/u.exec(lower);
+    if (control !== null) return String.fromCharCode(control[1].charCodeAt(0) - 96);
+    if (part.length === 1) return part;
+    throw new Error(`the key ${name} cannot be typed`);
+  }).join("");
+}
+
+/** The actions of the row of keys of a question: {action, key, label} for choose (Enter), cancel (Esc), amend (Tab) and every other key. */
+export function keyActions(row) {
+  const actions = [];
+  // The footer that codex draws after a run of spaces is not part of the row.
+  for (const part of row.trim().split(/\s{3,}/u)[0].split(/ · | or /u)) {
+    const text = part.trim().replace(/^Press /u, "");
+    const named = /^(enter|esc|tab) (?:to )?(.+)$/iu.exec(text);
+    if (named !== null) {
+      const key = named[1].toLowerCase();
+      actions.push({ action: { enter: "choose", esc: "cancel", tab: "amend" }[key], key, label: named[2] });
+      continue;
+    }
+    const other = /^((?:ctrl|alt|shift)\+\S+(?: \S)?) to (.+)$/u.exec(text);
+    if (other !== null) actions.push({ action: "key", key: other[1], label: other[2] });
+  }
+  return actions;
+}
+
+/**
+ * The question box that the agent CLI of kind shows on the screen rows, or null when it shows none: {title, question, lines, choices, input,
+ * actions}. The box ends at the row of its keys. claude draws it below a rule, the rule above the box whose next row is not a choice,
+ * because a rule also separates the last choice of a question; codex draws its rows indented by two spaces. lines are the rows of the box
+ * without its rules and blank rows; question is the first row before the choices that ends with `?`, title the row above it that starts the
+ * box, without the mark of a question. Each choice tells with amend whether it takes a text with its answer: the choice Yes or No of a
+ * permission question of claude, which Tab turns into a field, and the choice of an approval of codex that declines and asks what to do
+ * instead. input is {kind: "text", index, placeholder, text} while a choice is a field: the choice `Type something.` of a question of
+ * AskUserQuestion under the cursor, whose row of keys names ctrl+g, and the field that Tab opened; else {kind: "choice"}, and null without
+ * choices. actions are the keys of the row of keys (keyActions).
+ */
+export function waitScreen(rows, kind, { width } = {}) {
+  const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
+  const keys = trimmed.findLastIndex((row) => KEYS_ROW.test(row));
+  if (keys < 0) return null;
+  let top = -1;
+  if (kind === "claude") {
+    for (let index = keys - 1; index >= 0 && top < 0; index -= 1) {
+      if (!RULE.test(trimmed[index])) continue;
+      const next = trimmed.slice(index + 1, keys).find((row) => row.trim() !== "");
+      if (next !== undefined && !NUMBERED_ROW.test(next)) top = index;
+    }
+    if (top < 0) return null;
+  } else if (kind === "codex") {
+    top = keys;
+    // The rows of the approval are indented, its wrapped rows deeper; a row of the history above it starts with a mark, such as `▸ Running`.
+    const inBox = (row) => row === "" || /^› \d+[.)]\s/u.test(row) || (/^ {2,}\S/u.test(row) && !/^\s*[▸•■✗└⎿›]/u.test(row));
+    while (top > 0 && inBox(trimmed[top - 1])) top -= 1;
+    top -= 1;
+  } else {
+    return null;
+  }
+  const body = trimmed.slice(top + 1, keys);
+  const choices = screenChoices(body, { width });
+  const firstChoice = body.findIndex((row) => NUMBERED_ROW.test(row) || CURSOR.test(row));
+  const head = (firstChoice < 0 ? body : body.slice(0, firstChoice)).filter((row) => row.trim() !== "" && !BOX_LINE.test(row)).map((row) => row.trim());
+  const asked = head.findIndex((row) => row.endsWith("?"));
+  const question = asked < 0 ? null : head[asked];
+  const title = asked > 0 ? head[0].replace(/^[☐☒✔]\s+/u, "") : asked < 0 && head.length > 0 ? head[0].replace(/^[☐☒✔]\s+/u, "") : null;
+  const keyRow = trimmed[keys];
+  const actions = keyActions(keyRow);
+  // A question of AskUserQuestion names Enter in its row of keys; a permission question of claude does not, and offers Tab on Yes and No.
+  const permission = kind === "claude" && !actions.some((entry) => entry.action === "choose");
+  const rest = (choice) => choice.text.replace(/^\d+[.)]\s+/u, "");
+  const last = choices.length - 1;
+  const amendable = (choice) => (kind === "codex"
+    ? CODEX_DECLINE.test(choice.text)
+    : permission && ((choice.index === 0 && /^Yes(?:,|$)/u.test(rest(choice))) || (choice.index === last && /^No(?:,|$)/u.test(rest(choice)))));
+  const current = choices.find((choice) => choice.current);
+  let input = choices.length === 0 ? null : { kind: "choice" };
+  if (kind === "claude" && current !== undefined) {
+    if (!permission && actions.some((entry) => entry.key === "ctrl+g")) {
+      const placeholder = rest(current) === TEXT_PLACEHOLDER;
+      input = { kind: "text", index: current.index, placeholder: placeholder ? TEXT_PLACEHOLDER : null, text: placeholder ? "" : rest(current) };
+    } else if (amendable(current) && !actions.some((entry) => entry.action === "amend")) {
+      const field = /^(?:Yes|No), (.*)$/u.exec(rest(current));
+      if (field !== null) {
+        const placeholder = AMEND_PLACEHOLDER.test(field[1]);
+        input = { kind: "text", index: current.index, placeholder: placeholder ? field[1] : null, text: placeholder ? "" : field[1] };
+      }
+    }
+  }
+  return {
+    title,
+    question,
+    lines: body.filter((row) => row.trim() !== "" && !BOX_LINE.test(row)).map((row) => row.trim()),
+    choices: choices.map((choice) => ({ ...choice, amend: amendable(choice) })),
+    input,
+    actions,
+  };
+}
+
+/**
+ * What the session waits for: the relayed wait {kind, tool, message, time}, or null, with the question box that its screen shows
+ * (waitScreen). A box without a relayed wait is a wait of the kind that its box tells: question for a question of AskUserQuestion, permission
+ * for a permission question of claude and an approval of codex, else other. Without a box the values of the box are empty.
+ */
+export function waitOf(relayed, box) {
+  if (box === null) return relayed === null ? null : { ...relayed, title: null, question: null, lines: [], choices: [], input: null, actions: [] };
+  const told = box.actions.some((entry) => entry.key === "ctrl+g") || box.lines.some((row) => /^[☐☒]/u.test(row))
+    ? "question"
+    : /^(?:Do you want to|Would you like to run)/u.test(box.question ?? "") ? "permission" : "other";
+  return { kind: told, tool: null, message: null, time: null, ...(relayed ?? {}), ...box };
+}
+
+/**
+ * The meta values of the session of the tab (sessionMeta) whose wait holds the question box that the screen of the tab shows (waitOf). A tab
+ * that cannot be written, whose screen cannot be read, gives the relayed wait with empty values of the box.
+ */
+export async function sessionMetaOnScreen(call, grid, tracker, { tab }, terminal = null) {
+  const meta = sessionMeta(tracker, { tab });
+  let screen;
+  try {
+    screen = await screenRows(call, writeTarget(grid, tab, terminal), terminal);
+  } catch {
+    return { ...meta, wait: waitOf(meta.wait, null) };
+  }
+  return { ...meta, wait: waitOf(meta.wait, waitScreen(screen.rows, meta.kind, { width: screen.width })) };
+}
+
+// How often and how long respond reads the screen again after its keys, until the screen that they draw is drawn.
+const RESPOND_READS = 60;
+const RESPOND_PAUSE = 50;
+const ACTIONS = ["choose", "amend", "text", "cancel", "key"];
+
+/**
+ * Answers the question that the session of the tab shows, as the person answers it in the terminal (docs/spec/sessions.md#commands):
+ * action choose {index, text?} moves the cursor to the choice and types Enter; amend {index, text} answers a choice that takes a text with
+ * it: for claude it moves to the choice, types Tab, which turns the choice into a field, types the text, reads it back and types Enter, and
+ * for codex, whose choice declines the call and asks what to do instead, it chooses the choice, reads the screen until the approval is gone
+ * and the composer is drawn, and submits the text as the next prompt; text {text, index?} types the text into the field `Type something.`
+ * of a question of AskUserQuestion and Enter; cancel types Esc when the row of keys offers it; key {key} types a key that the row of keys
+ * names. expect {title, question} is the question that the reader drew: another question on the screen is refused. Every action but key
+ * reads the screen until the question is gone. Returns {tab, action, done: true, screen: {title, question}} of the answered question.
+ */
+export async function respondSession(call, grid, { tab, action, index, text, key, expect }, terminal = null, { pause = sleep } = {}) {
+  if (!ACTIONS.includes(action)) throw new Error(`action must be one of ${ACTIONS.join(", ")}`);
+  const target = writeTarget(grid, tab, terminal);
+  const kind = tabKind(grid, tab);
+  const screen = async () => screenRows(call, target, terminal);
+  const read = async () => {
+    const { rows, width } = await screen();
+    return waitScreen(rows, kind, { width });
+  };
+  const until = async (test) => {
+    for (let reads = 0; reads < RESPOND_READS; reads += 1) {
+      const now = await screen();
+      if (test(waitScreen(now.rows, kind, { width: now.width }), now.rows)) return true;
+      await pause(RESPOND_PAUSE);
+    }
+    return false;
+  };
+  const box = await read();
+  if (box === null || box.choices.length === 0) throw new Error(`tab ${tab} shows no question to answer`);
+  if (expect !== undefined && expect !== null && (expect.title !== box.title || expect.question !== box.question)) {
+    throw new Error(`the question of tab ${tab} changed before the answer; read it again`);
+  }
+  // The same question: its title, its question and the rows above its choices, such as the command of a permission question, so the next
+  // question with the same words for another command is another question.
+  const headOf = (value) => JSON.stringify(value.lines.slice(0, value.lines.findIndex((row) => NUMBERED_ROW.test(row))));
+  const same = (now) => now !== null && now.title === box.title && now.question === box.question && headOf(now) === headOf(box);
+  const choiceAt = (at) => {
+    const choice = box.choices.find((entry) => entry.index === at);
+    if (choice === undefined) throw new Error(`tab ${tab} has no choice ${at}`);
+    return choice;
+  };
+  const lineOf = (value) => {
+    if (typeof value !== "string" || value === "") throw new Error("text must be a non-empty text");
+    if (LINE_BREAK.test(value)) throw new Error("text must not contain CR or LF");
+    return value;
+  };
+  const moveTo = async (choice) => {
+    const from = box.choices.find((entry) => entry.current).index;
+    const arrows = choice.index > from ? "\u001b[B".repeat(choice.index - from) : "\u001b[A".repeat(from - choice.index);
+    if (arrows !== "") await typeInto(call, target, terminal, arrows);
+  };
+  const fieldAt = async (at) => {
+    if (!(await until((now) => same(now) && now.input?.kind === "text" && now.input.index === at))) {
+      throw new Error(`choice ${at} of tab ${tab} drew no text field`);
+    }
+  };
+  const typeText = async (at, value) => {
+    await typeInto(call, target, terminal, value);
+    let reads = "";
+    const typed = await until((now) => {
+      reads = now?.input?.kind === "text" && now.input.index === at ? now.input.text : reads;
+      return reads === value;
+    });
+    if (!typed) throw new Error(`the text field of tab ${tab} reads ${JSON.stringify(reads)}, not the text`);
+  };
+  const offers = (name) => box.actions.find((entry) => entry.action === name);
+  if (action === "choose") {
+    const choice = choiceAt(index);
+    if (typeof text === "string" && choice.text !== text) throw new Error(`choice ${index} of tab ${tab} reads ${JSON.stringify(choice.text)}`);
+    await moveTo(choice);
+    await typeInto(call, target, terminal, "\r");
+  } else if (action === "amend") {
+    const value = lineOf(text);
+    const choice = choiceAt(index);
+    if (!choice.amend) throw new Error(`choice ${index} of tab ${tab} takes no text`);
+    if (kind === "codex") {
+      await moveTo(choice);
+      await typeInto(call, target, terminal, "\r");
+      // codex declines the call and gives the person the composer: the text is the next prompt.
+      if (!(await until((now, rows) => !same(now) && inputLine(rows, "codex") !== null))) {
+        throw new Error(`the question of tab ${tab} is still shown after amend`);
+      }
+      if (target.session !== undefined) await call("core.session.submit", { session: target.session, text: value });
+      else await terminal.command(`${terminal.plugin}.submit`, { text: value }, target.surface);
+      return { tab, action, done: true, screen: { title: box.title, question: box.question } };
+    }
+    await moveTo(choice);
+    if (!(box.input?.kind === "text" && box.input.index === choice.index)) await typeInto(call, target, terminal, "\t");
+    await fieldAt(choice.index);
+    const now = await read();
+    if (now.input.text !== "") throw new Error(`the text field of tab ${tab} reads ${JSON.stringify(now.input.text)}, not the text`);
+    await typeText(choice.index, value);
+    await typeInto(call, target, terminal, "\r");
+  } else if (action === "text") {
+    const value = lineOf(text);
+    const field = box.input?.kind === "text" && !box.choices[box.input.index].amend
+      ? box.choices[box.input.index]
+      : box.choices.find((choice) => choice.text.replace(/^\d+[.)]\s+/u, "") === TEXT_PLACEHOLDER);
+    if (kind !== "claude" || field === undefined) throw new Error(`the question of tab ${tab} offers no text`);
+    if (index !== undefined && index !== field.index) throw new Error(`choice ${index} of tab ${tab} takes no text`);
+    await moveTo(field);
+    await fieldAt(field.index);
+    const now = await read();
+    if (now.input.text !== "" && now.input.text !== value) throw new Error(`the text field of tab ${tab} reads ${JSON.stringify(now.input.text)}, not the text`);
+    if (now.input.text === "") await typeText(field.index, value);
+    await typeInto(call, target, terminal, "\r");
+  } else if (action === "cancel") {
+    const cancel = offers("cancel");
+    if (cancel === undefined) throw new Error(`the question of tab ${tab} offers no cancel`);
+    await typeInto(call, target, terminal, keyBytes(cancel.key));
+  } else {
+    const named = box.actions.find((entry) => entry.action === "key" && entry.key === key);
+    if (named === undefined) throw new Error(`the question of tab ${tab} offers no key ${key}`);
+    await typeInto(call, target, terminal, keyBytes(named.key));
+    return { tab, action, done: true, screen: { title: box.title, question: box.question } };
+  }
+  if (!(await until((now) => !same(now)))) throw new Error(`the question of tab ${tab} is still shown after ${action}`);
+  return { tab, action, done: true, screen: { title: box.title, question: box.question } };
 }

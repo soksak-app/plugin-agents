@@ -377,7 +377,12 @@ export function createReader() {
       case "user": {
         if (record.isMeta === true) return events;
         const content = record.message?.content;
-        if (Array.isArray(content) && content.some((block) => block?.type === "tool_result")) return [...events, ...toolResults(record, calls)];
+        if (Array.isArray(content) && content.some((block) => block?.type === "tool_result")) {
+          // The text that the person wrote in the field of an approval, such as `Yes, then list the files` of a permission question, is a
+          // text block of the record of the result, after the result: it is a line of the person.
+          const said = textOf(content);
+          return [...events, ...toolResults(record, calls), ...(said === "" ? [] : userText(record, said))];
+        }
         const text = textOf(content);
         const images = Array.isArray(content) ? content.filter((block) => block?.type === "image").length : 0;
         if (text === "" && images === 0) return events;

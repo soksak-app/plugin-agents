@@ -54,7 +54,7 @@ const core = async (name) => { throw new Error(`a terminal tab reads no ${name}`
 
 test("agents.session.choices reads the lists of claude and codex from the rows of a terminal tab", async () => {
   const claude = await sessionChoices(core, grid, { tab: "claude" }, await terminalOf("claude-question"));
-  assert.deepEqual(claude.map((choice) => choice.text), ["1. Apple", "2. Banana", "3. Type something."]);
+  assert.deepEqual(claude.map((choice) => choice.text), ["1. Apple", "2. Banana", "3. Type something.", "4. Chat about this"]);
   const codex = await terminalOf("codex-approval");
   const choices = await sessionChoices(core, grid, { tab: "codex" }, codex);
   assert.deepEqual(choices.map((choice) => choice.text.slice(0, 6)), ["1. Yes", "2. Yes", "3. No,"]);
