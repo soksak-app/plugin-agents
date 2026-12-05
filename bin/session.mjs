@@ -248,13 +248,20 @@ function watchRoot(root, since) {
   // A home that is made later, such as the first home of an account in a folder of homes, is seen when the root changes.
   if (homes[0] !== root && existsSync(root)) watch(root, (event, name) => { if (name !== null) note(join(root, name.toString())); });
   // A change made after since and before the watchers above reported their first event is found here, so a caller that passes the time of
-  // its last read misses no change. The watchers of the system start to report a moment after they are made, so the check runs again then.
+  // its last read misses no change. The watchers of the system start to report a moment after they are made, later still on a loaded
+  // machine, and report nothing of a change made before they started, so the check runs every 250 ms while the watch lasts: a change that
+  // no watcher reports is found by its time, and an entry that is gone by its absence, and a home made later by the next check.
+  let entries = null;
   const check = () => {
-    const before = changedSince(homes.flatMap(watched), since);
+    const paths = homesOf(root).flatMap(watched);
+    const now = paths.filter((path) => /\/sessions\/[0-9]+\.json$/.test(path));
+    const gone = entries === null ? [] : entries.filter((path) => !now.includes(path));
+    entries = now;
+    const before = [...changedSince(paths, since), ...gone];
     if (before.length > 0) report(before);
   };
   check();
-  setTimeout(check, 250);
+  setInterval(check, 250);
 }
 
 // The relayed input of a session: the complete hook records of hooks.jsonl from the offset, below the limit of a program run, then the

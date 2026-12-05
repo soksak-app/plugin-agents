@@ -1,6 +1,7 @@
 # 기능
 
 항목 상태는 `[ ]` 대기, `[~]` 진행, `[o]` 완료, `[!]` 보류, `[-]` 종료다.
+- [o] A125 — P0, A102 다음: `session watch`는 실행하는 동안 250 ms마다 파일 시각을 `since`와 비교한다. 그래서 시스템의 감시가 알리지 않은 `since` 이후의 변경을 보고하고, 사라진 항목을 보고하며, 홈을 담은 폴더에 나중에 생긴 홈을 따라간다([프로그램](spec/sessions.ko.md#프로그램)). 그 검사는 호출한 쪽이 마지막으로 읽은 시각을 `since`로 넘긴다. 입력: 부하가 걸린 기계처럼 각 watch의 시작을 600 ms 늦춘 실행과, 아무것도 알리지 않는 `node:fs` 감시(`test/mock/silent-watch.mjs`)로 돌린 `test/session-program.test.mjs`, 그리고 나란히 두 번 돌린 전체 `pnpm test`. 기대: 시작 600 ms 뒤의 세션 파일 추가, 항목 삭제, 나중에 생긴 홈이 각각 보고된다. 검사가 감시 시작 전에 만들든 뒤에 만들든 그 변경이 보고된다. Red: 프로그램은 시작할 때와 250 ms 뒤에만 시각을 비교했으므로 그 뒤의 변경은 감시를 통해서만 닿았다. 알리지 않는 감시에서는 추가를 지나 계속 실행되다 5초에 종료됐고, 다른 실행과 나란히 돌린 전체 `pnpm test`는 `the row waits for the person while the question of the recording is open`에서 한 번 `no watch reported the change create home:sessions/81594.json`으로, 곧 어느 watch 실행도 알리지 않은 변경으로 실패했다. `watch` 검사는 시작 1초 뒤를 `since`로 넘기고 변경은 시작 300 ms나 400 ms 뒤에, 곧 `since`보다 이르게 만들었으므로, 시작을 늦추면 세 검사가 8초에 시간 초과했다. 사람이 아직 만들지 않은 홈 폴더처럼 없는 root의 watch는 두 번째 비교 뒤 아무것도 출력하지 않고 끝났으므로 tracker가 250 ms마다 다시 실행했다. 이제는 변경까지 실행한다. test host는 view의 모든 실행이 끝난 뒤에만 변경을 전달하므로, 서비스 검사의 창(`test/service-window.mjs`)은 변경을 전달하는 동안 실행 중인 watch를 끝낸다. 확인: 늦춘 실행과 `test/session-program.test.mjs`가 통과하고, 전체 `pnpm test`가 단독 실행과 두 개씩 나란히 돌린 두 차례에서 338개 중 338개 통과한다.
 - [o] A124 — P0, A122와 A123 다음: A122와 A123을 0.0.19로 릴리즈한다. 결과: 릴리즈 실행이 v0.0.19를 게시했고 registry가 그 버전을 나열한다(registry G190).
   - [o] A124-1 — 버전 0.0.19를 선언해 릴리즈 실행이 A122와 A123을 게시하게 한다.
   - [o] A124-2 — 후보를 푸시하고 릴리즈 실행이 성공으로 끝나는지 확인한 뒤 registry에 버전을 올린다.

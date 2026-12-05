@@ -58,6 +58,9 @@ test("read starts again from the start of a file that is shorter than the offset
   assert.equal(out[1].restarted, true);
 });
 
+// The time of the last read of a caller: every file that the test made before is older, and every change after it is newer, so the watch
+// reports the change whether it is made before or after its watchers start.
+const lastRead = () => String(Date.now() + 1);
 const watchRun = (...args) => new Promise((resolve, reject) => execFile(process.execPath, [PROGRAM, "watch", ...args], (error, stdout) => (error ? reject(error) : resolve(JSON.parse(stdout)))));
 
 test("watch exits at once for a change after since, and else at the next append to a session file of a running process", async () => {
@@ -66,7 +69,7 @@ test("watch exits at once for a change after since, and else at the next append 
   writeFileSync(file, "x\n");
   const early = await watchRun(folder, "0");
   assert.ok(early.changed.includes(file));
-  const exited = watchRun(folder, String(Date.now() + 1000));
+  const exited = watchRun(folder, lastRead());
   setTimeout(() => appendFileSync(file, "y\n"), 300);
   assert.ok((await exited).changed.some((path) => path.endsWith("s1.jsonl")));
 });
@@ -76,7 +79,7 @@ test("watch of a folder of homes follows each home inside it", async () => {
   const account = home();
   const inside = join(root, "a1");
   execFileSync("mv", [account, inside]);
-  const exited = watchRun(root, String(Date.now() + 1000));
+  const exited = watchRun(root, lastRead());
   setTimeout(() => writeFileSync(join(inside, "sessions", "4242.json"), JSON.stringify({ pid: 4242, sessionId: "s2", cwd: "/work/app" })), 300);
   assert.ok((await exited).changed.some((path) => path.endsWith("4242.json")));
 });
@@ -85,15 +88,47 @@ test("watch of a folder of homes follows each home inside it", async () => {
 test("watch keeps watching while an entry of a process is made and not written yet, and reports the relayed input of its session", async () => {
   const folder = home();
   writeFileSync(join(folder, "sessions", "4343.json"), "");
-  const exited = watchRun(folder, String(Date.now() + 1000));
+  const exited = watchRun(folder, lastRead());
   setTimeout(() => {
     mkdirSync(join(folder, "soksak-sessions", "s1"), { recursive: true });
     appendFileSync(join(folder, "soksak-sessions", "s1", "hooks.jsonl"), "{}\n");
   }, 400);
   assert.ok((await exited).changed.some((path) => path.endsWith("soksak-sessions") || path.endsWith("hooks.jsonl")));
-  const later = watchRun(folder, String(Date.now() + 1000));
+  const later = watchRun(folder, lastRead());
   setTimeout(() => appendFileSync(join(folder, "soksak-sessions", "s1", "hooks.jsonl"), "{}\n"), 400);
   assert.ok((await later).changed.some((path) => path.endsWith("s1/hooks.jsonl")));
+});
+
+// A watcher of a loaded machine starts late and reports nothing of a change made before it started; the watch still reports the change.
+const SILENT = fileURLToPath(new URL("./mock/silent-watch.mjs", import.meta.url));
+const silentRun = (...args) => new Promise((resolve, reject) => {
+  // A watch that misses the change would run on; it is ended after 5 s, which fails the check.
+  const child = execFile(process.execPath, ["--import", SILENT, PROGRAM, "watch", ...args], (error, stdout) => {
+    clearTimeout(timer);
+    if (error) reject(error);
+    else resolve(JSON.parse(stdout));
+  });
+  const timer = setTimeout(() => child.kill(), 5000);
+});
+
+test("watch whose watchers report nothing reports an append, a gone entry and a new home by the times of its files", async () => {
+  const folder = home();
+  const file = join(folder, "projects", "-work-app", "s1.jsonl");
+  writeFileSync(file, "x\n");
+  const appended = silentRun(folder, lastRead());
+  setTimeout(() => appendFileSync(file, "y\n"), 600);
+  assert.deepEqual((await appended).changed, [file]);
+  const gone = silentRun(folder, lastRead());
+  setTimeout(() => rmSync(join(folder, "sessions", "4242.json")), 600);
+  assert.deepEqual((await gone).changed, [join(folder, "sessions", "4242.json")]);
+  const root = mkdtempSync(join(tmpdir(), "agents-homes-"));
+  const made = silentRun(root, lastRead());
+  setTimeout(() => {
+    const account = home();
+    execFileSync("mv", [account, join(root, "a1")]);
+    writeFileSync(join(root, "a1", "sessions", "4242.json"), JSON.stringify({ pid: 4242, sessionId: "s2", cwd: "/work/app" }));
+  }, 600);
+  assert.ok((await made).changed.includes(join(root, "a1", "sessions", "4242.json")));
 });
 
 test("the programs refuse arguments of another form", () => {

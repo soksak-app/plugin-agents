@@ -1,6 +1,7 @@
 // The window of the service of agents (docs/spec/service.md): the page ui/service.js runs in the test host of @soksak/plugin-api with the
 // start values of a service, as each window runs it whatever its layout. The program session is the real bin/session.mjs on a mock home, and
-// person-home prints that home. A run of session watch is the real program too; it ends when the window closes.
+// person-home prints that home. A run of session watch is the real program too; the window ends it while it delivers a change and when it
+// closes.
 import { execFile, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +24,18 @@ const reply = (code, stdout, stderr = "") => ({ code, stdout, stderr, truncated:
 export async function openAgentsView({ start, page, extra = {} }) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "agents-service-")));
   const watches = new Set();
+  const ended = new Set();
+  // The test host delivers a change or an event of the window only after every run of the view has ended, and a watch runs until a change
+  // of the homes, so while the window delivers one it ends each watch, and the watches that the tracker starts again, until it is delivered.
+  const endingWatches = async (work) => {
+    let done = false;
+    const delivered = work.finally(() => { done = true; });
+    while (!done) {
+      for (const child of watches) if (!ended.has(child)) { ended.add(child); child.kill(); }
+      await Promise.race([delivered.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 20))]);
+    }
+    return delivered;
+  };
   const session = async (args) => {
     if (args[0] === "watch" || args[0] === "codex-watch") {
       // A watch runs until a change of the homes; the window ends it when it closes.
@@ -30,7 +43,8 @@ export async function openAgentsView({ start, page, extra = {} }) {
       watches.add(child);
       let stdout = "";
       child.stdout.on("data", (chunk) => { stdout += chunk; });
-      return new Promise((resolve) => child.on("close", (code) => { watches.delete(child); resolve(reply(code ?? 1, stdout)); }));
+      // A watch that the window ended exits as a watch that ends: the tracker reads its tabs again and watches anew.
+      return new Promise((resolve) => child.on("close", (code) => { watches.delete(child); resolve(reply(ended.delete(child) ? 0 : code ?? 1, stdout)); }));
     }
     try {
       const { stdout } = await runFile(process.execPath, [SESSION, ...args], { maxBuffer: 1 << 21 });
@@ -60,6 +74,12 @@ export async function openAgentsView({ start, page, extra = {} }) {
   // The page module is the module script of the page.
   const script = /<script type="module" src="([^"]+)"><\/script>/u.exec(html)[1];
   const loaded = await view.load(new URL(script, new URL(page, ROOT)));
+  for (const step of Object.keys(view.change ?? {})) {
+    const deliver = view.change[step];
+    view.change[step] = (...args) => endingWatches(deliver(...args));
+  }
+  const push = view.push;
+  view.push = (...args) => endingWatches(push(...args));
   return {
     view,
     page: loaded,
@@ -73,6 +93,8 @@ export async function openAgentsView({ start, page, extra = {} }) {
         await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, 20))]);
       }
       await view.close();
+      // A watch that the tracker started after the runs settled ends with the window too, as the host ends the programs of a closed view.
+      for (const child of watches) child.kill();
       rmSync(home, { recursive: true, force: true });
     },
   };

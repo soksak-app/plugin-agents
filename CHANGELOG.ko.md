@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A125: `session watch`는 실행하는 동안 250 ms마다 파일 시각을 `since`와 비교한다. 그래서 부하가 걸린 기계에서 늦게 시작한 감시 전에 생긴 변경처럼 시스템의 감시가 알리지 않은 변경도 watch를 끝내고, 사라진 항목도 watch를 끝낸다.
 - A124: 버전 0.0.19를 릴리즈한다.
 - A123: `agents.session.view {viewer, tab}`은 다른 plugin의 view가 터미널 탭의 세션을 보여 준다고 선언한다. 그 view가 카드에서 보이는 탭인 동안 세션은 알림을 주지 않고 미확인이 되지 않으며, 선언은 view나 탭이 `core.grid`를 떠나면 끝난다.
 - A122: 턴의 중단은 턴을 끝내는 `data {reason, message}`의 system 이벤트 `interrupt`다. claude 레코드 `[Request interrupted by user]`는 더는 사람의 프롬프트가 아니고, codex 레코드 `turn_aborted`는 더는 안내가 아니다.
