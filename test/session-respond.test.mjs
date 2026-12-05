@@ -8,10 +8,12 @@
 // - codex-approval-asked, codex-approval-declined: Codex 0.174.0 asked to approve `mkdir -p /tmp/approval-check-x/a .`
 //   (scenarios/codex-approval-decline.json); `3. No, and tell Codex what to do differently (esc)` canceled the request and gave the
 //   composer back, with no field of its own.
+// - claude-trust: a new Claude Code 2.1.337 asks whether the person trusts its folder before it writes a session file
+//   (scenarios/claude-trust.json, which states no answer, so the recording stopped there).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { keyActions, respondSession, screenChoices, waitOf, waitScreen } from "../ui/sessions/commands.js";
+import { keyActions, respondSession, screenChoices, sessionMetaOnScreen, waitOf, waitScreen } from "../ui/sessions/commands.js";
 
 const screen = (name) => JSON.parse(readFileSync(new URL(`./mock/screens/${name}.json`, import.meta.url), "utf8"));
 const grid = (app) => ({ cards: [{ id: "c", tabs: [{ tab: "t", params: { session: "o1" }, program: { app, state: "blocked" } }] }], groups: [] });
@@ -152,4 +154,21 @@ test("respond refuses another question, a choice without text, an action that th
   const unchanged = at("claude-permission");
   await assert.rejects(respondSession(unchanged.call, claude, { tab: "t", action: "amend", index: 0, text: "x" }, null, { pause }), /choice 0 of tab t drew no text field/u);
   assert.deepEqual(unchanged.typed, ["\t"], "no text is typed into a field that is not drawn");
+});
+
+test("before the session file is read, meta answers with read false and the trust question of a new claude as its wait", async () => {
+  const tracker = { row: (tab) => (tab === "t" ? { tab: "t", kind: "claude", session: null, title: null, state: "waiting" } : null), stateOf: () => null };
+  const call = async (name) => {
+    if (name === "core.session.read") return { rows: screen("claude-trust") };
+    throw new Error(`unexpected ${name}`);
+  };
+  const meta = await sessionMetaOnScreen(call, grid("claude-code"), tracker, { tab: "t" });
+  assert.equal(meta.read, false);
+  assert.deepEqual([meta.kind, meta.session, meta.state, meta.model, meta.cwd], ["claude", null, "waiting", null, null]);
+  assert.deepEqual(meta.files, []);
+  assert.equal(meta.wait.kind, "other");
+  assert.equal(meta.wait.title, "Accessing workspace:");
+  assert.deepEqual(meta.wait.choices.map((choice) => [choice.text, choice.current]), [["No, exit", true], ["Yes, I trust this folder", false]]);
+  assert.deepEqual(meta.wait.actions.map((entry) => entry.action), ["choose", "cancel"]);
+  await assert.rejects(sessionMetaOnScreen(call, grid("claude-code"), tracker, { tab: "x" }), /tab x runs no agent of a known kind/u);
 });

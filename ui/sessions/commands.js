@@ -4,6 +4,7 @@
 // shows, and for another tab of the terminal plugin of the setting terminalPlugin the declared commands of that plugin on the surface of the
 // tab. terminal is {plugin, command(name, params, surface), session(surface)}: the plugin of the setting, the run of its command on a
 // surface, and the value of its status <plugin>.session on a surface; null while no terminal plugin is set.
+import { emptyState } from "./model.js";
 
 const LINE_BREAK = /[\r\n]/;
 const PAGE = 300;
@@ -31,11 +32,19 @@ export function readSession(tracker, { tab, from = 0, count = PAGE }) {
   return { tab, kind: row.kind, session: row.session, title: row.title, generation: state.generation, total: state.items.length, from, next: from + items.length, items, tools };
 }
 
-/** The meta values of the session of the tab: the values of its panel and status line. */
+/**
+ * The meta values of the session of the tab: the values of its panel and status line. Before the session file of the tab is read, such as
+ * while a new claude asks whether the person trusts its folder, read is false and the values are those of a session without records: the
+ * kind, the row and the wait that the screen shows still tell what the session waits for (sessionMetaOnScreen).
+ */
 export function sessionMeta(tracker, { tab }) {
-  const { state, row } = followed(tracker, tab);
+  const row = tracker.row(tab);
+  if (row === null) throw new Error(`tab ${tab} runs no agent of a known kind`);
+  const read = tracker.stateOf(tab);
+  const state = read ?? emptyState(row.kind, row.session);
   return {
     tab,
+    read: read !== null,
     kind: row.kind,
     session: row.session,
     home: row.home,
