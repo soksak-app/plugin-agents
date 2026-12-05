@@ -186,6 +186,11 @@ async function screenRows(call, target, terminal) {
   return { rows: reply.text, width: Number.isInteger(state.cols) ? state.cols : undefined };
 }
 
+/** The rows of the screen of the session of the tab of grid, as screenRows reads them. Returns {rows, width}. */
+export async function tabScreenRows(call, grid, tab, terminal = null) {
+  return screenRows(call, writeTarget(grid, tab, terminal), terminal);
+}
+
 async function readChoices(call, target, terminal) {
   const { rows, width } = await screenRows(call, target, terminal);
   return screenChoices(rows, { width });

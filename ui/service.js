@@ -14,7 +14,9 @@ import { sessionStatus as listStatus } from "./sessions/rows.js";
 import { createSessionTracker } from "./sessions/tracker.js";
 import { createResumeActions } from "./sessions/resume-actions.js";
 import { createStatusValues } from "./sessions/status-values.js";
-import { answerSession, clearSession, interruptSession, readSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMeta, submitSession } from "./sessions/commands.js";
+import { createScreenReads } from "./sessions/screen-reads.js";
+import { screenNotices } from "./sessions/screen-notices.js";
+import { answerSession, clearSession, interruptSession, readSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMeta, submitSession, tabScreenRows } from "./sessions/commands.js";
 import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, terminalPlugin } from "./definition-commands.js";
 import { relayAction } from "./sessions/relay.js";
 import { pastSessions } from "./sessions/history.js";
@@ -301,6 +303,16 @@ await Promise.all([
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
 ]);
 
+// The notices that an agent CLI shows only on its screen, read at each change of the state of its program (docs/spec/sessions.md#screen-notices).
+const screenReads = createScreenReads({
+  read: async (tab) => (await tabScreenRows(callCore, grid, tab, await terminalWrites())).rows,
+  take: (tab, kind, rows) => tracker.screenNoticed(tab, screenNotices(kind, rows), new Date().toISOString()),
+  report: (error) => reportError(WHERE, `screen notices: ${error?.message ?? error}`),
+});
+const programsOf = (value) => new Map((value?.cards ?? []).flatMap((card) => (card.tabs ?? []).map((entry) => [entry.tab, entry])));
+// A tab of an owned session is read only when the service started that session: core.session.read serves the owner of a session alone.
+const screenReadable = (entry) => entry !== undefined && (typeof entry.params?.session !== "string" || launches.has(entry.params.session));
+
 await resumeActions.start().catch((error) => reportError(WHERE, `resume action: ${error?.message ?? error}`));
 bridge.runtime.status.watch("core.grid", (value) => {
   grid = value;
@@ -308,6 +320,9 @@ bridge.runtime.status.watch("core.grid", (value) => {
   resumeActions.sync(value, sessions);
   try {
     tracker.sync(value);
+    const programs = programsOf(value);
+    screenReads.sync(tracker.rows().filter((row) => screenReadable(programs.get(row.tab)))
+      .map((row) => ({ tab: row.tab, kind: row.kind, program: programs.get(row.tab).program ?? null })));
   } catch (error) {
     reportError(WHERE, `the sessions could not follow core.grid: ${error?.message ?? error}`);
   }

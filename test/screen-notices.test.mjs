@@ -1,0 +1,60 @@
+// Checks the notices that an agent CLI shows only on its screen (docs/spec/sessions.md#screen-notices), on the rows of real screens that
+// record/record.mjs recorded and record/screen.mjs cut and cleaned: Codex 0.174.0 started with a model that the account refuses, whose
+// startup warning and warning count are on no record of its rollout, and Claude Code started with a model that does not exist, whose
+// startup warning is in no record of its session file. The status line of the person under the input of claude is not a notice.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { screenNotices } from "../ui/sessions/screen-notices.js";
+
+const screen = (name) => JSON.parse(readFileSync(new URL(`./mock/screens/${name}.json`, import.meta.url), "utf8"));
+
+test("codex: the startup warning above the input and the warning count under it are notices", () => {
+  assert.deepEqual(screenNotices("codex", screen("codex-warnings")), [
+    { key: "warning:Your ChatGPT model list doesn't include `gpt-4.1`. Check the spelling or use /model to choose another model.",
+      text: "Your ChatGPT model list doesn't include `gpt-4.1`. Check the spelling or use /model to choose another model.", data: { count: null } },
+    { key: "count:3", text: "3 warnings · f2 to view", data: { count: 3 } },
+  ]);
+});
+
+test("claude: the startup warning is a notice, and the status line of the person under the input is not", () => {
+  assert.deepEqual(screenNotices("claude", screen("claude-warnings")), [
+    { key: "warning:Model \"claude-nonexistent-9\" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs",
+      text: "Model \"claude-nonexistent-9\" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs", data: { count: null } },
+  ]);
+});
+
+test("a warning that wraps onto the rows under it is one notice with the rows joined", () => {
+  const rows = ["⚠ Model \"x\" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see", "  https://code.example/model-config", "", "───", "❯ ", "───", "  ⚠ the status line of the person"];
+  assert.deepEqual(screenNotices("claude", rows).map((notice) => notice.text),
+    ["Model \"x\" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see https://code.example/model-config"]);
+});
+
+test("a screen without an input row gives no notice, because the transcript cannot be told from the footer", () => {
+  assert.deepEqual(screenNotices("claude", ["⚠ something"]), []);
+  assert.deepEqual(screenNotices("gemini", screen("claude-warnings")), []);
+});
+
+// The tracker holds the notices of the screen of a tab as warnings of its session, each once, with the time the screen first showed it
+// (test/mock/timelines/codex-error.jsonl).
+import { parseTimeline } from "./mock/replay.mjs";
+import { createMockWindow } from "./mock/window.mjs";
+
+test("a notice of the screen becomes one warning of the session, which the screen drawn again does not repeat", async () => {
+  const timeline = parseTimeline(readFileSync(new URL("./mock/timelines/codex-error.jsonl", import.meta.url), "utf8"));
+  const window = createMockWindow(timeline, { app: "codex" });
+  try {
+    const notices = screenNotices("codex", screen("codex-warnings"));
+    const prompt = await window.toPrompt();
+    window.tracker.screenNoticed("tab", notices, "2026-12-05T05:56:47.000Z");
+    await window.submit(prompt);
+    window.tracker.screenNoticed("tab", notices, "2026-12-05T05:56:52.000Z");
+    const warnings = window.read({ count: 1000 }).items.filter((item) => item.kind === "system" && item.subtype === "warning");
+    assert.deepEqual(warnings.map((item) => [item.text, item.data, item.time]), [
+      [notices[0].text, { count: null }, "2026-12-05T05:56:47.000Z"],
+      [notices[1].text, { count: 3 }, "2026-12-05T05:56:47.000Z"],
+    ], "each notice once, with the time the screen first showed it");
+  } finally {
+    window.close();
+  }
+});

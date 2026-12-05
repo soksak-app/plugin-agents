@@ -40,6 +40,8 @@ export function emptyState(agent, session) {
     recap: null,
     status: null,
     wait: null,
+    // The keys of the notices of the screen that the session holds as warnings (docs/spec/sessions.md#screen-notices).
+    noticed: {},
     lastTime: null,
     unknown: {},
   };

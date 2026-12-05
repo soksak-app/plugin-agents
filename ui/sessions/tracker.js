@@ -145,6 +145,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
           // the title of the agent.
           if (typeof found.title === "string" && found.title !== "" && entry.state.titles.agent !== found.title) apply(entry.state, { type: "title", source: "agent", text: found.title });
           await readMore(entry);
+          applyScreen(entry);
           await readRelay(entry);
           endUnansweredTurn(entry);
           entry.error = null;
@@ -173,7 +174,7 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
         const shown = tab.active === true;
         let entry = tabs.get(tab.tab);
         if (entry === undefined || entry.pid !== program.pid || entry.app !== program.app) {
-          entry = { tab: tab.tab, pid: program.pid, app: program.app, located: null, file: null, offset: 0, relayOffset: 0, relayStatus: null, relayTurn: null, interrupted: null, reader: null, state: null, program, unread: false, shown, busy: false, again: false, error: null };
+          entry = { tab: tab.tab, pid: program.pid, app: program.app, located: null, file: null, offset: 0, relayOffset: 0, relayStatus: null, relayTurn: null, interrupted: null, reader: null, state: null, program, unread: false, shown, busy: false, again: false, error: null, screen: new Map() };
           tabs.set(tab.tab, entry);
           refresh(entry);
           continue;
@@ -255,6 +256,34 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
   }
 
   /** The model state of the session of the tab, or null before its first read. */
+  // Applies the notices that the screen of the tab showed to its session as warnings, each once in its session
+  // (docs/spec/sessions.md#screen-notices). A notice seen before the session was found, such as the startup warning of codex, which writes
+  // its rollout at the first prompt, waits for the session.
+  function applyScreen(entry) {
+    const state = entry.state;
+    if (state === null) return;
+    for (const [key, notice] of entry.screen) {
+      if (state.noticed[key] === true) continue;
+      state.noticed[key] = true;
+      apply(state, { type: "system", subtype: "warning", time: notice.time, text: notice.text, data: notice.data });
+    }
+  }
+
+  /** Takes the notices that the screen of the tab shows at time: [{key, text, data}] of screenNotices. */
+  function screenNoticed(tab, notices, time) {
+    const entry = tabs.get(tab);
+    if (entry === undefined) return;
+    let added = false;
+    for (const notice of notices) {
+      if (entry.screen.has(notice.key)) continue;
+      entry.screen.set(notice.key, { text: notice.text, data: notice.data, time });
+      added = true;
+    }
+    if (!added) return;
+    applyScreen(entry);
+    changed();
+  }
+
   function stateOf(tab) {
     return tabs.get(tab)?.state ?? null;
   }
@@ -313,5 +342,5 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     while (running.size > 0) await Promise.all([...running]);
   }
 
-  return { sync, reread, seen, row, rows, stateOf, settled, close };
+  return { sync, reread, seen, row, rows, stateOf, screenNoticed, settled, close };
 }
