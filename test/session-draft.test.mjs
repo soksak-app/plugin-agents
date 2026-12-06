@@ -99,29 +99,48 @@ test("the rows of agents.session.list give the input line of their tab", () => {
   assert.deepEqual([sessionStatus([row])[0].input, sessionStatus([row])[0].wait], [null, null]);
 });
 
-test("the input lines are read after a change of the screen, and a change of the line is told once", async () => {
+test("the input lines are read at each change of the screen, one read at a time, and a change of the line is told once", async () => {
   const watchers = new Map();
   let value = { text: "" };
   let told = 0;
   let reads = 0;
+  // A read waits on its gate while one is set, as a read of the screen that takes a while.
+  let gate = null;
   const lines = createInputLines({
     watch: (tab, fn) => { watchers.set(tab, fn); return () => watchers.delete(tab); },
-    read: async () => { reads += 1; return value; },
+    read: async () => { reads += 1; if (gate !== null) await gate.promise; return value; },
     changed: () => { told += 1; },
     report: (error) => { throw error; },
-    quiet: 0,
   });
+  // Settles the reads that are not held, with no timer.
+  const settle = async () => { for (let turn = 0; turn < 20; turn += 1) await Promise.resolve(); };
   lines.sync([{ tab: "t", kind: "claude" }]);
-  await new Promise((done) => setTimeout(done, 5));
+  await settle();
   assert.deepEqual([lines.get("t"), told, reads], [{ text: "" }, 1, 1]);
-  value = { text: "typed in the terminal" };
+  // A change reads the screen at once, without waiting for the screen to be quiet.
+  value = { text: "t" };
+  watchers.get("t")();
+  await settle();
+  assert.deepEqual([lines.get("t"), told, reads], [{ text: "t" }, 2, 2], "a change is read at once");
+  // Changes during a read give one read after it, which reads the last screen.
+  gate = Promise.withResolvers();
+  value = { text: "ty" };
+  watchers.get("t")();
+  await settle();
+  value = { text: "typ" };
   watchers.get("t")();
   watchers.get("t")();
-  await new Promise((done) => setTimeout(done, 5));
-  assert.deepEqual([lines.get("t"), told, reads], [{ text: "typed in the terminal" }, 2, 2], "two changes in a row read the screen once");
+  await settle();
+  assert.equal(reads, 3, "one read at a time");
+  const held = gate;
+  gate = null;
+  held.resolve();
+  await settle();
+  assert.deepEqual([lines.get("t"), reads], [{ text: "typ" }, 4], "the changes during a read are read once after it");
+  const toldBefore = told;
   watchers.get("t")();
-  await new Promise((done) => setTimeout(done, 5));
-  assert.equal(told, 2, "a read that finds the same line tells nothing");
+  await settle();
+  assert.equal(told, toldBefore, "a read that finds the same line tells nothing");
   lines.sync([]);
   assert.equal(watchers.size, 0);
 });
