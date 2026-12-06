@@ -365,6 +365,29 @@ test("the field of the sign-in box reads the whole address that it wraps onto it
   assert.match(box.input.text, /^http:\/\/localhost:\d+\/callback\?state=[\w-]+&code=code-[0-9a-f]{24}$/u);
 });
 
+// claude-mcp-signin-field, -spun, -pasted, -signed: one sign-in of Claude Code 2.1.337 (scenarios/claude-mcp-signin-paste.json), whose
+// recorder typed the address of the callback into the field and Enter: the spinner in front of the waiting row turns while the box waits,
+// the field wraps the address onto a second row, and Enter signs claude in.
+test("the sign-in box stays the same question while its spinner turns and its field fills", () => {
+  const box = waitScreen(screen("claude-mcp-signin-field"), "claude", { width: 120 });
+  assert.equal(sameQuestion(box, waitScreen(screen("claude-mcp-signin-field-spun"), "claude", { width: 120 })), true);
+  assert.equal(sameQuestion(box, waitScreen(screen("claude-mcp-signin-field-pasted"), "claude", { width: 120 })), true);
+  // Another sign-in, with another address of its authorization page, is another question.
+  assert.equal(sameQuestion(box, waitScreen(screen("claude-mcp-signin"), "claude", { width: 120 })), false);
+});
+
+test("respond text types the address of the callback into the field of the sign-in box and signs in with Enter", async () => {
+  const pasted = waitScreen(screen("claude-mcp-signin-field-pasted"), "claude", { width: 120 }).input.text;
+  const terminal = recorded("claude-mcp-signin-field", {
+    [`claude-mcp-signin-field ${pasted}`]: "claude-mcp-signin-field-pasted",
+    "claude-mcp-signin-field-pasted \r": "claude-mcp-signin-field-signed",
+  });
+  const answer = await respondSession(terminal.call, grid("claude-code"), { tab: "t", action: "text", text: pasted }, null, terminal.options);
+  assert.deepEqual(terminal.typed, [pasted, "\r"]);
+  assert.deepEqual(answer, { tab: "t", action: "text", done: true, screen: { title: "Authenticate with signin", question: "Waiting for you to sign in with your browser…" } });
+  assert.equal(terminal.at(), "claude-mcp-signin-field-signed");
+});
+
 // claude-url-waiting: after an accepted address claude waits for the server to complete it, with the buttons `❯ Reopen URL    Skip
 // confirmation` on one row (scenarios/claude-url-waiting.json).
 test("the buttons of the box that waits for the completion of an address are its choices, and Esc cancels a box", async () => {

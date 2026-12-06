@@ -963,6 +963,8 @@ function linksOf(rows, width) {
 // The sign-in of an MCP server through claude: `Authenticate with <server>`, a row that waits for the browser, the address of the sign-in
 // page, and a field `> ` for the address of the page that the browser reached, when that page shows a connection error.
 const SIGN_IN_TITLE = /^Authenticate with \S/u;
+// The row of the field `> ` of the sign-in box, empty or with the start of its text.
+const FIELD_ROW = /^\s*>(?:\s|$)/u;
 
 /**
  * The sign-in box of an MCP server that claude shows, or null for another box: {title, question, input}, question being the row that
@@ -975,7 +977,7 @@ function claudeSignIn(body, width) {
   const waiting = rows.find((row) => /Waiting for you to sign in/u.test(row));
   // The field wraps a long address onto the rows below it, up to the blank row above its keys.
   const all = body.map((row) => row.replace(/\s+$/u, ""));
-  const field = all.findIndex((row) => /^\s*>(?:\s|$)/u.test(row));
+  const field = all.findIndex((row) => FIELD_ROW.test(row));
   let text = field < 0 ? "" : all[field].replace(/^\s*>\s?/u, "");
   for (let at = field + 1; field >= 0 && at < all.length && all[at].trim() !== "" && !KEYS_ROW.test(all[at]); at += 1) text += all[at].trim();
   return {
@@ -1260,9 +1262,13 @@ export function sameQuestion(box, now) {
   const headOf = (value) => {
     if (value.form !== null) return "";
     const plain = (row) => row.replace(/^[❯›>]\s+/u, "").replace(/\s{2,}/gu, " ");
+    // A field outside the choices, such as the field of the sign-in box, ends the head too: its rows change while it is filled.
+    const field = value.input?.kind === "text" && value.input.index === null;
     // The head ends at the first choice, which a row of buttons holds too, as its cursor moves along the row.
-    const first = value.lines.findIndex((row) => NUMBERED_ROW.test(row) || FORM_BUTTONS.test(row) || MENU_ITEM.test(row) || rowButtons(row) !== null || value.choices.some((choice) => plain(row) === choice.text));
-    return JSON.stringify(first < 0 ? value.lines : value.lines.slice(0, first));
+    const first = value.lines.findIndex((row) => NUMBERED_ROW.test(row) || FORM_BUTTONS.test(row) || MENU_ITEM.test(row) || rowButtons(row) !== null || value.choices.some((choice) => plain(row) === choice.text) || (field && FIELD_ROW.test(row)));
+    // The row of the question reads as the question, without the spinner that the CLI turns in front of it while it waits.
+    const asked = (row) => (value.question !== null && row.endsWith(value.question) ? value.question : row);
+    return JSON.stringify((first < 0 ? value.lines : value.lines.slice(0, first)).map(asked));
   };
   return now !== null && now !== undefined && now.title === box.title && now.question === box.question && headOf(now) === headOf(box);
 }
