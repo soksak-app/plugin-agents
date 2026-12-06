@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A187: 버전이 0.0.22이므로 릴리즈 실행이 core 0.0.76(A158)용으로 0.0.21 이후의 작업을 게시한다. 끝난 탭의 재개와 그 액션 `재개`(A133~A141), 세션의 질문, 폼, 주소, MCP 로그인에 대한 답(A147~A153, A155, A177, A178, A183), 입력 줄의 공유 초안(A154), 화면의 경고와 알림(A140, A146), 화면이 바뀔 때마다의 화면과 입력 줄 읽기(A158, A160, A162, A172~A176), 에이전트가 제출한 줄을 받았는지(A159, A168, A171), 각 쓰기 명령의 진행(A182), 넷 안에 두고 누가 쥐는지 알리는 프로그램 실행(A179~A181), claude 홈의 링크된 스킬 복사(A157), codex 턴 오류(A132)다.
 - A165: main push는 검사만 실행한다. 사람이 `gh workflow run release.yml -R soksak-app/plugin-agents --ref main`으로 release를 시작한다.
 - A158: plugin은 owned session의 화면 변경을 `runtime.session.watch`(F1873)로 알리는 core 0.0.76을 요구한다.
 - A163: 기록은 끝나거나 멈출 때 프로젝트 폴더와 `~/.claude.json`, `~/.claude/projects`, `/tmp/claude-<uid>`, `~/.codex/config.toml`의 그 항목을 지우고, 검사는 자기 임시 폴더를 지운다.

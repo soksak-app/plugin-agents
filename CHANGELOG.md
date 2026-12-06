@@ -2,6 +2,7 @@
 
 [한국어](CHANGELOG.ko.md)
 
+- A187: The version is 0.0.22, so the release run publishes the work since 0.0.21, for core 0.0.76 (A158): the resume of an ended tab and its action `재개` (A133 to A141), the answers of the questions, forms, addresses and MCP sign-ins of a session (A147 to A153, A155, A177, A178, A183), the shared draft of the input line (A154), the warnings and notices of the screen (A140, A146), the reads of the screen and the input line at its changes (A158, A160, A162, A172 to A176), whether the agent took a submitted line (A159, A168, A171), the progress of each write command (A182), the program runs kept within four with their holders (A179 to A181), the copy of the linked skills of a claude home (A157) and the codex turn error (A132).
 - A165: A push to main runs only the checks; a person starts a release with `gh workflow run release.yml -R soksak-app/plugin-agents --ref main`.
 - A158: The plugin requires core 0.0.76, whose `runtime.session.watch` (F1873) tells the changes of the screen of an owned session.
 - A163: A recording removes its project folder and its entries in `~/.claude.json`, `~/.claude/projects`, `/tmp/claude-<uid>` and `~/.codex/config.toml` when it ends or stops, and the checks remove their temporary folders.
