@@ -18,7 +18,7 @@ installation of the same versions leaves. No local registry index and no `file:`
 | VT sidecar | the release build of the sidecar | `<config dir>/sidecars/soksak-sidecar-vt-alacritty/<version>/<platform>/` |
 | core (mygo) | the application bundle | the bundle that the instance starts |
 
-`<config dir>/plugins/installed.json` holds the record that the installer writes (core `docs/spec/installation.md#installation-layout`):
+`<config dir>/plugins/installed.json` holds the record that the installer writes (core [installation layout](https://github.com/soksak-app/core/blob/main/docs/spec/installation.md#installation-layout)):
 `agents: {version, path: "plugins/agents/<version>", enabled: true, sidecars: {}}`, beside the records of terminal and its sidecar. An
 instance has no `plugins/registry.json`, so its start reads no index and updates no plugin. The session watch of the service,
 `node plugins/agents/<version>/bin/session.mjs watch <home of the agent>`, runs from the installed folder as a child of the application.

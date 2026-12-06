@@ -17,7 +17,7 @@ agents는 릴리즈하기 전에 로컬 빌드로 개발하고 일회용 앱 인
 | VT sidecar | sidecar의 release 빌드 | `<설정 폴더>/sidecars/soksak-sidecar-vt-alacritty/<버전>/<플랫폼>/` |
 | core (mygo) | 앱 번들 | 인스턴스가 시작하는 번들 |
 
-`<설정 폴더>/plugins/installed.json`에는 설치기가 쓰는 기록이 있다(core `docs/spec/installation.md#installation-layout`):
+`<설정 폴더>/plugins/installed.json`에는 설치기가 쓰는 기록이 있다(core [installation layout](https://github.com/soksak-app/core/blob/main/docs/spec/installation.md#installation-layout)):
 terminal과 그 sidecar의 기록 옆에 `agents: {version, path: "plugins/agents/<버전>", enabled: true, sidecars: {}}`다. 인스턴스에는
 `plugins/registry.json`이 없어서, 시작할 때 index를 읽지 않고 플러그인을 업데이트하지 않는다. service의 session watch
 `node plugins/agents/<버전>/bin/session.mjs watch <에이전트의 홈>`은 설치 폴더에서 앱의 자식 프로세스로 돈다.
