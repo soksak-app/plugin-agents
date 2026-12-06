@@ -1,0 +1,75 @@
+{
+  "agent": {
+    "program": "~/.local/bin/claude",
+    "home": ".claude",
+    "tasks": "claude-{uid}/{project}",
+    "ignored": "^(telemetry|cache|plugins|statsig|debug|daemon|chrome|ide|backups|stats-cache\\.json|daemon\\.log|tmp-[^/]*\\.log|skills/synced)(/|$)",
+    "answers": [
+      {
+        "pattern": "Yes, I trust this folder[\\s\\S]*Enter to confirm",
+        "keys": "\u001b[B\r"
+      },
+      {
+        "pattern": "touch probe-file\\.txt[\\s\\S]*Do you want to proceed\\?[\\s\\S]*1\\. Yes[\\s\\S]*Esc to cancel",
+        "keys": "\r"
+      }
+    ],
+    "relay": true
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--model",
+        "haiku"
+      ],
+      "ms": 8000
+    },
+    {
+      "type": "text",
+      "text": "Run the shell command: touch probe-file.txt"
+    },
+    {
+      "type": "idle"
+    },
+    {
+      "type": "sleep",
+      "ms": 8000
+    },
+    {
+      "type": "keys",
+      "keys": "hi"
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    },
+    {
+      "type": "keys",
+      "keys": "/add-dir "
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}

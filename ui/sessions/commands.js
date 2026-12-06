@@ -120,14 +120,14 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
   const target = writeTarget(grid, tab, terminal);
   const kind = tabKind(grid, tab);
   if (prompts === undefined || prompts === null) throw new Error(`the window reads no prompts of the session of tab ${tab}, so it cannot tell whether the agent took the line`);
-  const line = (rows, width) => {
+  const line = ({ rows, width, cells }) => {
     if (waitScreen(rows, kind, { width }) !== null) throw new Error(`tab ${tab} shows a question; answer it before the line`);
-    const value = inputValue(rows, kind, { width });
+    const value = inputValue(rows, kind, { width, cells });
     if (value === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
     return value.text;
   };
   const before = await screenRows(call, target, terminal);
-  if (line(before.rows, before.width) !== "") await clearSession(call, grid, { tab }, terminal, { follow });
+  if (line(before) !== "") await clearSession(call, grid, { tab }, terminal, { follow });
   // The prompts that the session gave so far: a later one of the same text is the line.
   const same = (value) => typeof value === "string" && sameDraft(value, text);
   const counts = () => {
@@ -146,9 +146,9 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
     // Enter follows the draw of the line, so the CLI takes it on the line that it drew; claude may draw a long paste as a mark.
     // The screen that Enter is typed on: a box after Enter is one that the line led to only when the screen changed from it.
     let typed = null;
-    await screen.until(({ rows, width }) => {
-      const now = line(rows, width);
-      typed = rows;
+    await screen.until((current) => {
+      const now = line(current);
+      typed = current.rows;
       return sameDraft(now, text) || PASTED.test(now) ? true : undefined;
     });
     // Only a report that arrives after Enter is a state after it: the screen and the program state are two statuses, so a draw that
@@ -156,10 +156,10 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
     const entered = screen.reports();
     await typeInto(call, target, terminal, "\r");
     const command = text.trimStart().startsWith("/");
-    return await screen.until(({ rows, width }, program) => {
+    return await screen.until(({ rows, width, cells }, program) => {
       if (taken()) return { tab, taken: true };
       const box = waitScreen(rows, kind, { width });
-      const value = box === null ? inputValue(rows, kind, { width }) : null;
+      const value = box === null ? inputValue(rows, kind, { width, cells }) : null;
       if (value === null) {
         // A box or another screen shows in place of the input line. The CLI took a command line that opened it, such as the panel of
         // /status or /config; after another line it decides once a report after Enter tells that the program does not work on it.
@@ -269,13 +269,14 @@ const SCREEN_ROWS = 200;
 /**
  * The rows of the screen of the session of the target: the rows of core.session.read, or for a terminal tab the rows that the terminal keeps
  * for the screen that it shows now, below the history of that screen, which <plugin>.screen.rows reads without input to the program and
- * wherever the person scrolled the viewport. Returns {rows, width}.
+ * wherever the person scrolled the viewport. Returns {rows, width, cells}: cells is the list of the cells of each row that
+ * <plugin>.screen.rows gives with the text, or undefined for a read that gives text alone, as core.session.read and core.tab.read do.
  */
 async function screenRows(call, target, terminal) {
   if (target.session !== undefined) {
     const reply = await call("core.session.read", { session: target.session });
     if (!Array.isArray(reply?.rows) || reply.rows.some((row) => typeof row !== "string")) throw new Error(`core.session.read rows of ${target.session} are not a list of texts`);
-    return { rows: reply.rows, width: undefined };
+    return { rows: reply.rows, width: undefined, cells: undefined };
   }
   // The view of the tab registers its statuses and commands a moment after it mounts; the read waits for them (terminal.available). A tab
   // that its card does not show since the window loaded has no view: its program runs in the background session of the tab, whose screen
@@ -290,7 +291,7 @@ async function screenRows(call, target, terminal) {
       throw new Error(`${refused.message}, and ${error?.message ?? error}`);
     }
     if (!Array.isArray(reply?.rows) || reply.rows.some((row) => typeof row !== "string")) throw new Error(`core.tab.read rows of tab ${target.surface} are not a list of texts`);
-    return { rows: reply.rows, width: undefined };
+    return { rows: reply.rows, width: undefined, cells: undefined };
   }
   const state = await terminal.session(target.surface);
   if (!Number.isInteger(state?.rows) || state.rows < 1) throw new Error(`${terminal.plugin}.session of tab ${target.surface} has no rows`);
@@ -299,10 +300,12 @@ async function screenRows(call, target, terminal) {
   if (!Number.isInteger(kept?.history) || !Number.isInteger(kept?.dropped)) throw new Error(`${terminal.plugin}.session of tab ${target.surface} has no history of its screen`);
   const reply = await terminal.command(`${terminal.plugin}.screen.rows`, { screen: alternate ? "alternate" : "primary", from: kept.dropped + kept.history, count: Math.min(state.rows, SCREEN_ROWS) }, target.surface);
   if (!Array.isArray(reply?.text) || reply.text.some((row) => typeof row !== "string")) throw new Error(`${terminal.plugin}.screen.rows of tab ${target.surface} gave no text rows`);
-  return { rows: reply.text, width: Number.isInteger(state.cols) ? state.cols : undefined };
+  // The cells of the rows keep the style that the text loses, such as the dim text that a CLI draws on its empty input line.
+  const cells = Array.isArray(reply.rows) && reply.rows.length === reply.text.length && reply.rows.every(Array.isArray) ? reply.rows : undefined;
+  return { rows: reply.text, width: Number.isInteger(state.cols) ? state.cols : undefined, cells };
 }
 
-/** The rows of the screen of the session of the tab of grid, as screenRows reads them. Returns {rows, width}. */
+/** The rows of the screen of the session of the tab of grid, as screenRows reads them. Returns {rows, width, cells}. */
 export async function tabScreenRows(call, grid, tab, terminal = null) {
   return screenRows(call, writeTarget(grid, tab, terminal), terminal);
 }
@@ -437,9 +440,11 @@ const PROMPT = { claude: /^❯(?:\s|$)/u, codex: /^›(?:\s|$)/u };
  * between the last two rules of the screen, from a row that starts with ❯; codex draws its composer at the row nearest the bottom that
  * starts with ›, above the rows of its status, because the prompts of its history start with the same mark. The rows below the first row
  * that start with two spaces belong to the line; text joins the rows of the line without their marks and indents with a space, and rows is
- * the number of rows of the line. A placeholder that a CLI draws on an empty line, such as `Try "…"`, reads as its text.
+ * the number of rows of the line. With cells, the cells of each row as screenRows gives them, text holds only what the person typed: claude
+ * and codex draw the text that they offer on an empty line dim, a placeholder such as `Try "…"` or `Ask Codex to do anything` and a
+ * suggested next prompt that Tab accepts, and a dim cell reads as a blank. Without cells such a text reads as its text.
  */
-export function inputLine(rows, kind) {
+export function inputLine(rows, kind, { cells } = {}) {
   const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
   let first;
   let end;
@@ -456,8 +461,17 @@ export function inputLine(rows, kind) {
   } else {
     return null;
   }
-  const parts = trimmed.slice(first, end).map((row, index) => (index === 0 ? row.replace(PROMPT[kind], "") : row).trim());
+  const typed = Array.isArray(cells) && cells.length === rows.length ? trimmed.map((row, index) => (index >= first && index < end ? typedText(cells[index]) : row)) : trimmed;
+  const parts = typed.slice(first, end).map((row, index) => (index === 0 ? row.replace(PROMPT[kind], "") : row).trim());
   return { text: parts.filter((part) => part !== "").join(" "), rows: end - first };
+}
+
+/**
+ * The text of a row of cells as the person typed it: the text of the row by the rule of the rows of the terminal, each cell of a width other
+ * than 0 its character and a cell without one a space, in which a dim cell reads as a space.
+ */
+function typedText(cells) {
+  return cells.filter((cell) => cell?.width !== 0).map((cell) => (cell?.dim === true || typeof cell?.ch !== "string" || cell.ch === "" ? " " : cell.ch)).join("").replace(/\s+$/u, "");
 }
 
 // The key that erases the input line of claude and codex, as the person presses Ctrl+U: claude erases one row of the line with each press,
@@ -499,12 +513,12 @@ export function inputLines(rows, kind, { width } = {}) {
 export async function clearSession(call, grid, { tab }, terminal = null, { follow } = {}) {
   const target = writeTarget(grid, tab, terminal);
   const kind = tabKind(grid, tab);
-  const lineOf = ({ rows, width }) => {
+  const lineOf = ({ rows, width, cells }) => {
     // A question box is a list with its row of keys; the rows of an input line of several lines, indented under its prompt mark, are not.
     if (waitScreen(rows, kind, { width }) !== null) throw new Error(`the session of tab ${tab} shows a list, not its input line`);
-    const line = inputLine(rows, kind);
+    const line = inputLine(rows, kind, { cells });
     if (line === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
-    return { rows: line.rows, text: INPUT_PLACEHOLDER[kind].test(line.text) ? "" : line.text, lines: inputLines(rows, kind, { width }) };
+    return { rows: line.rows, text: typedValue(line, kind), lines: inputLines(rows, kind, { width }) };
   };
   const start = lineOf(await screenRows(call, target, terminal));
   if (start.text === "") return { cleared: false, text: "" };
@@ -1038,7 +1052,7 @@ export async function sessionMetaOnScreen(call, grid, tracker, { tab }, terminal
     return { ...meta, wait: waitOf(meta.wait, null), input: null, screenError: error?.message ?? String(error) };
   }
   const options = { width: screen.width };
-  return { ...meta, wait: waitOf(meta.wait, waitScreen(screen.rows, meta.kind, options)), input: inputValue(screen.rows, meta.kind, options), screenError: null };
+  return { ...meta, wait: waitOf(meta.wait, waitScreen(screen.rows, meta.kind, options)), input: inputValue(screen.rows, meta.kind, { ...options, cells: screen.cells }), screenError: null };
 }
 
 const ACTIONS = ["choose", "amend", "text", "form", "cancel", "key"];
@@ -1313,7 +1327,8 @@ async function respondTo({ call, target, terminal, kind, read, box, screen }, { 
 }
 
 // The placeholder that each CLI draws on an empty input line: claude a suggestion `Try "…"`, or `Press up to edit queued messages` while it
-// holds a queued prompt, and codex `Ask Codex to do anything`.
+// holds a queued prompt, and codex `Ask Codex to do anything`. Both draw it dim, which a read of cells sees; a read of text alone knows
+// the placeholder by this text, and a suggested next prompt of claude, which has no fixed text, reads as typed text there.
 const INPUT_PLACEHOLDER = { claude: /^(?:Try ".*"|Press up to edit queued messages)$/u, codex: /^Ask Codex to do anything$/u };
 // Pasted text between the marks of bracketed paste, which claude and codex take as one paste that keeps its line breaks.
 const PASTE_START = "\u001b[200~";
@@ -1325,13 +1340,18 @@ const sameDraft = (a, b) => a.replace(/\s+/gu, " ").trim() === b.replace(/\s+/gu
 /**
  * The text of the input line of the agent CLI of kind on the screen rows (docs/spec/sessions.md#commands): {text}, or null while the
  * screen shows a question box or no input line of the kind. The rows of the line are joined with a space, as inputLine joins them, so a
- * line break of the draft reads as a space; the placeholder of an empty line reads as "".
+ * line break of the draft reads as a space; the dim text of an empty line, with cells, and the placeholder of an empty line read as "".
  */
-export function inputValue(rows, kind, { width } = {}) {
+export function inputValue(rows, kind, { width, cells } = {}) {
   if (waitScreen(rows, kind, { width }) !== null) return null;
-  const line = inputLine(rows, kind);
+  const line = inputLine(rows, kind, { cells });
   if (line === null) return null;
-  return { text: INPUT_PLACEHOLDER[kind]?.test(line.text) ? "" : line.text };
+  return { text: typedValue(line, kind) };
+}
+
+/** The typed text of the input line line of inputLine: its text, unless that is the placeholder of an empty line. */
+function typedValue(line, kind) {
+  return INPUT_PLACEHOLDER[kind]?.test(line.text) ? "" : line.text;
 }
 
 /**
@@ -1346,9 +1366,9 @@ export async function draftSession(call, grid, { tab, text, expect }, terminal =
   const target = writeTarget(grid, tab, terminal);
   const kind = tabKind(grid, tab);
   const read = async () => {
-    const { rows, width } = await screenRows(call, target, terminal);
+    const { rows, width, cells } = await screenRows(call, target, terminal);
     if (waitScreen(rows, kind, { width }) !== null) throw new Error(`tab ${tab} shows a question; answer it before the draft`);
-    const value = inputValue(rows, kind, { width });
+    const value = inputValue(rows, kind, { width, cells });
     if (value === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
     return value;
   };
@@ -1364,9 +1384,9 @@ export async function draftSession(call, grid, { tab, text, expect }, terminal =
   try {
     await typeInto(call, target, terminal, `${PASTE_START}${wanted}${PASTE_END}`);
     // The line is read when the CLI draws it; a paste that claude shows as a mark in place of its text is refused.
-    return await screen.until(({ rows, width }) => {
+    return await screen.until(({ rows, width, cells }) => {
       if (waitScreen(rows, kind, { width }) !== null) throw new Error(`tab ${tab} shows a question; answer it before the draft`);
-      const value = inputValue(rows, kind, { width });
+      const value = inputValue(rows, kind, { width, cells });
       if (value === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
       if (PASTED.test(value.text)) throw new Error(`the input line of tab ${tab} reads ${JSON.stringify(value.text)}, not the draft`);
       return sameDraft(value.text, wanted) ? { tab, text: value.text } : undefined;
@@ -1378,10 +1398,11 @@ export async function draftSession(call, grid, { tab, text, expect }, terminal =
 
 /**
  * The values of the screen of a tab that the rows of agents.session.list give: input, the input line (inputValue), and wait, the identity
- * of the question box that the screen shows, {kind, title, question}, or null, so any change of the box changes the row.
+ * of the question box that the screen shows, {kind, title, question}, or null, so any change of the box changes the row. cells are the
+ * cells of the rows, as screenRows gives them.
  */
-export function screenValues(rows, kind, { width } = {}) {
+export function screenValues(rows, kind, { width, cells } = {}) {
   const box = waitScreen(rows, kind, { width });
   const told = box === null ? null : waitOf(null, box);
-  return { input: inputValue(rows, kind, { width }), wait: told === null ? null : { kind: told.kind, title: told.title, question: told.question } };
+  return { input: inputValue(rows, kind, { width, cells }), wait: told === null ? null : { kind: told.kind, title: told.title, question: told.question } };
 }

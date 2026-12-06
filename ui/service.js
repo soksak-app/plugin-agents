@@ -117,8 +117,8 @@ const inputLines = createInputLines({
     });
   },
   read: async (tab, kind) => {
-    const { rows, width } = await tabScreenRows(callCore, grid, tab, await terminalWrites());
-    return screenValues(rows, kind, { width });
+    const { rows, width, cells } = await tabScreenRows(callCore, grid, tab, await terminalWrites());
+    return screenValues(rows, kind, { width, cells });
   },
   changed: () => publishList(),
   report: (error) => reportError(WHERE, `input line: ${error?.message ?? error}`),
