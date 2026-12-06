@@ -206,3 +206,23 @@ test("a prompt line after which the screen shows a box in place of the input lin
   assert.deepEqual(outcome, { error: `tab t shows "${PANEL.title}" in place of the input line of claude after the line, and claude is idle; read the screen of the tab` });
   assert.equal(terminal.following, 0);
 });
+
+// The question that claude 2.1.337 asks while it works on a line, recorded in a local instance: the Write tool asks to create a file.
+const WRITE_LINE = "Create the file note.txt in this folder with the text hello, using the Write tool.";
+
+test("a prompt line after which a question box is drawn while the program reports blocked is taken, with the question named in the answer", async () => {
+  const terminal = recorded("claude-input-empty", { [`claude-input-empty ${JSON.stringify(paste(WRITE_LINE))}`]: "claude-permission-write-typed" });
+  let outcome = null;
+  const submitted = submitSession(terminal.call, grid(), { tab: "t", text: WRITE_LINE }, null, terminal.options).then(
+    (value) => { outcome = { value }; }, (error) => { outcome = { error: error.message }; });
+  await turns();
+  assert.deepEqual(terminal.typed, [paste(WRITE_LINE), "\r"]);
+  // A report of blocked while the screen is still the one before Enter decides nothing: no box came after Enter.
+  terminal.program("blocked");
+  await turns();
+  assert.equal(outcome, null, "the screen before Enter is no box after it");
+  terminal.screen("claude-permission-write");
+  await submitted;
+  assert.deepEqual(outcome, { value: { tab: "t", taken: true, screen: { title: "Create file", question: "Do you want to create note.txt?" } } });
+  assert.equal(terminal.following, 0);
+});

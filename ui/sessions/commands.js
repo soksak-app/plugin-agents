@@ -108,7 +108,9 @@ export function writeTarget(grid, tab, terminal) {
  * line still holds the line: a report of the program state after Enter is idle, such as the end of the turn of a program that worked at
  * Enter, and a read of the screen after that report still shows the line. The state known before Enter decides nothing, because the
  * screen and the program state arrive as two statuses in either order. After a line that is not a command, a change that shows a question
- * or another screen in place of the input line decides nothing until a report after Enter is idle, and then refuses the command. It waits on events only: the changes of the screen and of the program state of
+ * or another screen in place of the input line decides nothing until a report after Enter is idle, and then refuses the command; a question
+ * box that the screen shows after Enter, changed from the screen that Enter was typed on, while a report after Enter is blocked, is a question
+ * about the work of the line, which is then taken with the box named. It waits on events only: the changes of the screen and of the program state of
  * the tab, and the prompts that the tracker reads (prompts: {read(tab), watch(fn)}); the end of the tab or its agent ends the wait. follow
  * is the follow of the screens of the window (followScreen).
  */
@@ -142,8 +144,11 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
   try {
     await typeInto(call, target, terminal, `${PASTE_START}${text}${PASTE_END}`);
     // Enter follows the draw of the line, so the CLI takes it on the line that it drew; claude may draw a long paste as a mark.
+    // The screen that Enter is typed on: a box after Enter is one that the line led to only when the screen changed from it.
+    let typed = null;
     await screen.until(({ rows, width }) => {
       const now = line(rows, width);
+      typed = rows;
       return sameDraft(now, text) || PASTED.test(now) ? true : undefined;
     });
     // Only a report that arrives after Enter is a state after it: the screen and the program state are two statuses, so a draw that
@@ -160,6 +165,10 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
         // /status or /config; after another line it decides once a report after Enter tells that the program does not work on it.
         const shown = box === null ? { title: screenTitle(rows), question: null } : { title: box.title, question: box.question };
         if (command) return { tab, taken: true, screen: shown };
+        // A question that the program asks while it reports blocked after Enter, such as a permission question of a tool, is asked about
+        // the work of the line, because a screen with a question before the line refuses the command: the line is taken.
+        const changed = rows.length !== typed.length || rows.some((row, index) => row !== typed[index]);
+        if (box !== null && changed && program.reports > entered && program.state === "blocked") return { tab, taken: true, screen: shown };
         if (program.reports > entered && program.state === "idle") {
           throw new Error(`tab ${tab} shows ${JSON.stringify(shown.title)} in place of the input line of ${kind} after the line, and ${kind} is idle; read the screen of the tab`);
         }
