@@ -8,14 +8,14 @@
 export const KEYS_LINE = /(enter|Enter) (to )?(confirm|continue|select|view)|(esc|Esc) (to )?(skip|cancel|close|go back)/u;
 
 /**
- * The answer to the screen text plain: {keys} for an answer of the scenario whose pattern the screen matches, {stop} for a drawn question
+ * The answer to the screen text plain: {keys, writes} for an answer of the scenario whose pattern the screen matches, {stop} for a drawn question
  * that no answer knows, or null when the screen shows no drawn question.
  */
 export function answerOf(plain, answers, programState) {
   if (!KEYS_LINE.test(plain)) return null;
   for (const answer of answers ?? []) {
     // An answer with wait leaves the question to a later step of the scenario, such as a visit of the address that it shows.
-    if (new RegExp(answer.pattern, "u").test(plain)) return answer.wait === true ? { wait: true, pattern: answer.pattern } : { keys: answer.keys, pattern: answer.pattern };
+    if (new RegExp(answer.pattern, "u").test(plain)) return answer.wait === true ? { wait: true, pattern: answer.pattern } : { keys: answer.keys, writes: answer.writes, pattern: answer.pattern };
   }
   // A program that reports working draws no question of its own; the line of keys then belongs to its output.
   if (programState === "working") return null;

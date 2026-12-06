@@ -1214,7 +1214,7 @@ async function fillClaudeForm({ read, until, sameUntil, type, tab }, box, values
 
 /**
  * Answers the form of an MCP server that codex shows one field at a time, as the person does: for each field that codex shows it takes the
- * value of its label, moves to the option of a choice field or types into an empty text field, and types Enter, which takes the answer and
+ * value of its label, moves to the option of a choice field or pastes into an empty text field, and types Enter, which takes the answer and
  * shows the next field, or on the last field sends the form; decline types f6, as the row of keys names it. A field without a value is
  * refused, because codex sends the form only from its last field.
  */
@@ -1240,7 +1240,9 @@ async function fillCodexForm({ read, until, sameUntil, same, type, tab }, box, v
     } else {
       if (typeof values[field.label] !== "string") throw new Error(`field ${field.label} of tab ${tab} takes a text`);
       if (field.value !== "" && field.value !== wanted) throw new Error(`field ${field.label} of tab ${tab} reads ${JSON.stringify(field.value)}, not ${JSON.stringify(wanted)}`);
-      if (field.value === "") await type(wanted);
+      // The text is pasted between the marks of bracketed paste: codex takes no Enter right after characters that arrive together, which
+      // leaves the field as it is and draws nothing (scenarios/codex-form-typed.json), and takes the Enter after a paste.
+      if (field.value === "") await type(`\u001b[200~${wanted}\u001b[201~`);
       await sameUntil((next) => next.form?.fields[0]?.value === wanted, `before field ${field.label} read ${JSON.stringify(wanted)}`);
     }
     const at = now.form.position.field;

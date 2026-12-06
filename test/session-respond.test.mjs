@@ -273,15 +273,32 @@ test("form fills the fields of claude as the person does and accepts", async () 
 });
 
 test("form answers each field that codex shows and sends the form from its last field; decline types f6", async () => {
+  // scenarios/codex-form-pasted.json: a text pasted between the marks of bracketed paste, and Enter typed once codex drew it, answers the
+  // field. scenarios/codex-form-typed.json: the same text typed as one write, and Enter typed once codex drew it, leaves the field as it is
+  // (codex-form-name-entered, three recordings of three); a text typed key by key answers it as well (scenarios/codex-elicitation.json).
+  const PASTED = "\u001b[200~ada\u001b[201~";
   const terminal = recorded("codex-form-gift", {
     "codex-form-gift \r": "codex-form-name",
-    "codex-form-name ada": "codex-form-name-typed",
+    [`codex-form-name ${PASTED}`]: "codex-form-name-typed",
+    // The text typed as one write: codex draws it as the recording drew it, and an Enter after it moves to no screen.
+    "codex-form-name ada": "codex-form-name-entered",
     "codex-form-name-typed \r": "codex-form-size",
     [`codex-form-size ${DOWN}`]: "codex-form-large",
     "codex-form-large \r": "codex-approval-declined",
   });
-  await respondSession(terminal.call, grid("codex"), { tab: "t", action: "form", values: { "Gift wrap": true, Name: "ada", Size: "large" }, submit: "accept" }, null, terminal.options);
-  assert.deepEqual(terminal.typed, ["\r", "ada", "\r", DOWN, "\r"]);
+  const run = respondSession(terminal.call, grid("codex"), { tab: "t", action: "form", values: { "Gift wrap": true, Name: "ada", Size: "large" }, submit: "accept" }, null, terminal.options);
+  while (terminal.typed.length < 2) await new Promise((resolve) => setImmediate(resolve));
+  // Typed as one write, the text would leave the Enter after it without an answer and the command waiting for a draw that never comes.
+  if (terminal.typed[1] !== PASTED) {
+    terminal.events.end("the field took no answer");
+    await Promise.allSettled([run]);
+    assert.fail(`form typed ${JSON.stringify(terminal.typed[1])} into the field of codex, not a paste`);
+  }
+  await run;
+  assert.deepEqual(terminal.typed, ["\r", PASTED, "\r", DOWN, "\r"]);
+  // The screen that the Enter after the typed text left is the field with its text, as before the Enter.
+  const after = (name) => waitScreen(screen(name), "codex", { width: 120 });
+  assert.deepEqual(after("codex-form-name-entered").form, after("codex-form-name-typed").form);
   const declined = recorded("codex-form-gift", { [`codex-form-gift ${F6}`]: "codex-approval-declined" });
   await respondSession(declined.call, grid("codex"), { tab: "t", action: "form", values: {}, submit: "decline" }, null, declined.options);
   assert.deepEqual(declined.typed, [F6]);

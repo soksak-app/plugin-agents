@@ -271,13 +271,30 @@ async function answerQuestions() {
   if (answer === null) return;
   if (answer.stop !== undefined) stop(answer.stop, drawn());
   if (answer.wait === true) return;
-  const { keys, pattern } = answer;
+  const { pattern } = answer;
+  const keys = answer.writes === undefined ? answer.keys : answer.writes.join("");
   if (programState === "blocked") programState = "answered";
   // The question takes keys only after it has drawn itself and finished its terminal queries.
   await sleep(2500);
-  // Each key is typed apart, as a person types it; keys that arrive together are read as one sequence.
-  for (const key of keys.match(/\u001b(?:\[[A-D]|O[P-S])|./gsu)) {
-    child.stdin.write(key);
+  if (answer.writes === undefined) {
+    // Each key is typed apart, as a person types it; keys that arrive together are read as one sequence.
+    for (const key of keys.match(/\u001b(?:\[[A-D]|O[P-S])|./gsu)) {
+      child.stdin.write(key);
+      await sleep(1500);
+    }
+  } else {
+    // Each write is typed as one sequence, and the next one as soon as the screen drew a change after it, as a program that types into
+    // the terminal and reads the screen back does.
+    for (const [index, write] of answer.writes.entries()) {
+      const before = drawn();
+      child.stdin.write(write);
+      if (index === answer.writes.length - 1) break;
+      for (;;) {
+        await sleep(5);
+        await drawing;
+        if (drawn() !== before) break;
+      }
+    }
     await sleep(1500);
   }
   write({ op: "answer", keys });
