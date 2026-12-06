@@ -508,21 +508,32 @@ function lineRows(rows, kind, { cells } = {}) {
 function linePattern(rows, kind, { width, cells } = {}) {
   const line = lineRows(rows, kind, { cells });
   if (line === null) return null;
-  const columns = width ?? Math.max(0, ...rows.map((row) => row.length));
   const escape = (value) => flatText(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  let pattern = "";
+  return lineJoints(line, rows, width).map(({ part, joint }) => (joint === null ? "" : joint === "line" ? " " : " ?") + escape(part)).join("");
+}
+
+/**
+ * The parts of the input line line of lineRows that hold text, each {part, joint}: joint is null for the first, "line" where the row above
+ * ends a line, because it would hold the first word of this row in the columns of width (by default the length of the longest row), and
+ * "wrap" where the CLI wrapped the line onto this row; "word" for a wrap inside a word, where the row above ends with a character after
+ * which the CLI breaks a word, such as the `/` of a path or the `-` of a name, or fills the columns.
+ */
+function lineJoints(line, rows, width) {
+  const columns = width ?? Math.max(0, ...rows.map((row) => row.length));
+  const joints = [];
   let last = null;
   line.parts.forEach((part, index) => {
     if (part === "") return;
+    let joint = null;
     if (last !== null) {
       const above = line.trimmed[line.first + last];
-      // The row above ends a line when it would hold the first word of this row; else the CLI wrapped the line here.
-      pattern += last === index - 1 && above.length + 1 + part.split(/\s/u)[0].length > columns ? " ?" : " ";
+      if (last !== index - 1 || above.length + 1 + part.split(/\s/u)[0].length <= columns) joint = "line";
+      else joint = /[^\s][/-]$/u.test(above) || above.length >= columns ? "word" : "wrap";
     }
-    pattern += escape(part);
+    joints.push({ part, joint });
     last = index;
   });
-  return pattern;
+  return joints;
 }
 
 // A text with its line breaks and runs of white space as one space, without white space at its ends.
@@ -1414,9 +1425,10 @@ const sameDraft = (a, b) => a.replace(/\s+/gu, " ").trim() === b.replace(/\s+/gu
  */
 export function inputValue(rows, kind, { width, cells } = {}) {
   if (waitScreen(rows, kind, { width }) !== null) return null;
-  const line = inputLine(rows, kind, { cells });
+  const line = lineRows(rows, kind, { cells });
   if (line === null) return null;
-  return { text: typedValue(line, kind) };
+  const text = lineJoints(line, rows, width).map(({ part, joint }) => (joint === null || joint === "word" ? "" : " ") + part).join("");
+  return { text: typedValue({ text }, kind) };
 }
 
 /** The typed text of the input line line of inputLine: its text, unless that is the placeholder of an empty line. */

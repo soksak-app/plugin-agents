@@ -39,9 +39,13 @@ const cellRows = () => {
     });
   });
 };
-// The log is played in small steps, so a screen that the program shows only briefly is seen too.
-for (let at = 0; at < bytes.length; at += 64) {
-  await write(bytes.subarray(at, at + 64));
+// The log is played in small steps, so a screen that the program shows only briefly is seen too. A step ends at the start of a character:
+// the terminal reads each write as whole characters, so a character whose bytes two writes split, such as the prompt mark `›` of codex,
+// would be lost.
+for (let at = 0, next; at < bytes.length; at = next) {
+  next = Math.min(at + 64, bytes.length);
+  while (next < bytes.length && (bytes[next] & 0xc0) === 0x80) next += 1;
+  await write(bytes.subarray(at, next));
   const screen = rows();
   const text = screen.join("\n");
   if (new RegExp(shown, "u").test(text) && !ANSWERED.test(text)) {

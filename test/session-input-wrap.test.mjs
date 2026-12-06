@@ -1,11 +1,13 @@
 // Checks that submit and draft see a pasted line that the CLI wrapped inside a word (docs/spec/sessions.md#commands): codex wraps a long
 // path at a row boundary inside the path, so the rows of its composer joined with a space read `…/projects/ stack/…`, which is not the
 // line. The cells of test/mock/cells/codex-input-wrapped.json are the composer of scenarios/codex-input-wrap.json after its paste, cut with
-// record/screen.mjs --cells, and codex-input-placeholder.json its empty composer (session-input-dim.test.mjs).
+// record/screen.mjs --cells, and codex-input-placeholder.json its empty composer (session-input-dim.test.mjs). claude-input-wrapped-words.json
+// and codex-input-wrapped-words.json are the input lines of scenarios/claude-input-wrap.json and codex-input-wrap-words.json after the
+// paste of a line of words, which both CLIs wrap at a space.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { draftSession, inputHolds, inputValue, submitSession } from "../ui/sessions/commands.js";
+import { draftSession, inputHolds, inputValue, screenValues, submitSession } from "../ui/sessions/commands.js";
 import { screenEvents } from "./mock/screen-events.mjs";
 import { rowText, screenRowsReply } from "./mock/terminal-rows.mjs";
 
@@ -39,12 +41,14 @@ function recorded(events) {
   return { io, typed };
 }
 
-test("the input line draws a line that codex wrapped inside a path, and its rows joined with a space are not that line", () => {
+test("the input line draws and reads a line that codex wrapped inside a path, without a space at the wrap", () => {
   const cells = cellsOf("codex-input-wrapped");
   const rows = textOf(cells);
   assert.equal(rows[34], "› Run exactly this shell command and nothing else, asking me for the permission it needs: mkdir -p /opt/mock/projects/");
   assert.equal(rows[35], "  stack/projects/mock.approval-check-1/a . Then reply ok.");
-  assert.equal(inputValue(rows, "codex", { width: 120, cells }).text, LINE.replace("projects/stack", "projects/ stack"));
+  assert.equal(inputValue(rows, "codex", { width: 120, cells }).text, LINE);
+  // The row of agents.session.list reads the line in the same way.
+  assert.equal(screenValues(rows, "codex", { width: 120, cells }).input.text, LINE);
   assert.equal(inputHolds(rows, "codex", LINE, { width: 120, cells }), true);
   assert.equal(inputHolds(rows, "codex", LINE.replace("projects/stack", "projects/ stack"), { width: 120, cells }), true);
   assert.equal(inputHolds(rows, "codex", LINE.replace("mock.approval", "mock-approval"), { width: 120, cells }), false);
@@ -67,4 +71,16 @@ test("submit types Enter once codex draws the wrapped line, and draft reads it a
   const drafted = recorded(events);
   const value = await draftSession(async () => { throw new Error("no core call"); }, grid, { tab: "t", text: LINE }, drafted.io, { follow: events.follow });
   assert.deepEqual([drafted.typed, value.tab], [[paste(LINE)], "t"]);
+});
+
+test("a line that claude and codex wrapped at a space reads with one space at the wrap", () => {
+  const WORDS = "Reply with the single word done and nothing else after you read this long sentence that wraps across the rows of the input line here";
+  for (const [kind, name] of [["claude", "claude-input-wrapped-words"], ["codex", "codex-input-wrapped-words"]]) {
+    const cells = cellsOf(name);
+    const rows = textOf(cells);
+    assert.ok(rows.some((row) => /^.\sReply with .* rows of the$/u.test(row)), `${name} draws the line on two rows`);
+    assert.equal(inputValue(rows, kind, { width: 120, cells }).text, WORDS, name);
+    assert.equal(screenValues(rows, kind, { width: 120, cells }).input.text, WORDS, name);
+    assert.equal(inputHolds(rows, kind, WORDS, { width: 120, cells }), true, name);
+  }
 });
