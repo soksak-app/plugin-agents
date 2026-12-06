@@ -296,7 +296,7 @@ const SCREEN_ROWS = 200;
  * The rows of the screen of the session of the target: the rows of core.session.read, or for a terminal tab the rows that the terminal keeps
  * for the screen that it shows now, below the history of that screen, which <plugin>.screen.rows reads without input to the program and
  * wherever the person scrolled the viewport. Returns {rows, width, cells}: cells is the list of the cells of each row that
- * <plugin>.screen.rows, and core.session.read and core.tab.read of a core with F1898, give with the text, or undefined for a read that
+ * <plugin>.screen.rows, and core.session.read and core.tab.read of a core with F1926, give with the text, or undefined for a read that
  * gives text alone.
  */
 async function screenRows(call, target, terminal) {
