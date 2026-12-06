@@ -296,13 +296,14 @@ const SCREEN_ROWS = 200;
  * The rows of the screen of the session of the target: the rows of core.session.read, or for a terminal tab the rows that the terminal keeps
  * for the screen that it shows now, below the history of that screen, which <plugin>.screen.rows reads without input to the program and
  * wherever the person scrolled the viewport. Returns {rows, width, cells}: cells is the list of the cells of each row that
- * <plugin>.screen.rows gives with the text, or undefined for a read that gives text alone, as core.session.read and core.tab.read do.
+ * <plugin>.screen.rows, and core.session.read and core.tab.read of a core with F1898, give with the text, or undefined for a read that
+ * gives text alone.
  */
 async function screenRows(call, target, terminal) {
   if (target.session !== undefined) {
     const reply = await call("core.session.read", { session: target.session });
     if (!Array.isArray(reply?.rows) || reply.rows.some((row) => typeof row !== "string")) throw new Error(`core.session.read rows of ${target.session} are not a list of texts`);
-    return { rows: reply.rows, width: undefined, cells: undefined };
+    return { rows: reply.rows, width: undefined, cells: rowCells(reply.cells, reply.rows) };
   }
   // The view of the tab registers its statuses and commands a moment after it mounts; the read waits for them (terminal.available). A tab
   // that its card does not show since the window loaded has no view: its program runs in the background session of the tab, whose screen
@@ -317,7 +318,7 @@ async function screenRows(call, target, terminal) {
       throw new Error(`${refused.message}, and ${error?.message ?? error}`);
     }
     if (!Array.isArray(reply?.rows) || reply.rows.some((row) => typeof row !== "string")) throw new Error(`core.tab.read rows of tab ${target.surface} are not a list of texts`);
-    return { rows: reply.rows, width: undefined, cells: undefined };
+    return { rows: reply.rows, width: undefined, cells: rowCells(reply.cells, reply.rows) };
   }
   const state = await terminal.session(target.surface);
   if (!Number.isInteger(state?.rows) || state.rows < 1) throw new Error(`${terminal.plugin}.session of tab ${target.surface} has no rows`);
@@ -326,10 +327,12 @@ async function screenRows(call, target, terminal) {
   if (!Number.isInteger(kept?.history) || !Number.isInteger(kept?.dropped)) throw new Error(`${terminal.plugin}.session of tab ${target.surface} has no history of its screen`);
   const reply = await terminal.command(`${terminal.plugin}.screen.rows`, { screen: alternate ? "alternate" : "primary", from: kept.dropped + kept.history, count: Math.min(state.rows, SCREEN_ROWS) }, target.surface);
   if (!Array.isArray(reply?.text) || reply.text.some((row) => typeof row !== "string")) throw new Error(`${terminal.plugin}.screen.rows of tab ${target.surface} gave no text rows`);
-  // The cells of the rows keep the style that the text loses, such as the dim text that a CLI draws on its empty input line.
-  const cells = Array.isArray(reply.rows) && reply.rows.length === reply.text.length && reply.rows.every(Array.isArray) ? reply.rows : undefined;
-  return { rows: reply.text, width: Number.isInteger(state.cols) ? state.cols : undefined, cells };
+  return { rows: reply.text, width: Number.isInteger(state.cols) ? state.cols : undefined, cells: rowCells(reply.rows, reply.text) };
 }
+
+// The cells of the text rows rows, a list of a list of cells for each row, or undefined for a read that gives none or a list that does not
+// match the rows. The cells keep the style that the text loses, such as the dim text that a CLI draws on its empty input line.
+const rowCells = (cells, rows) => (Array.isArray(cells) && cells.length === rows.length && cells.every(Array.isArray) ? cells : undefined);
 
 /** The rows of the screen of the session of the tab of grid, as screenRows reads them. Returns {rows, width, cells}. */
 export async function tabScreenRows(call, grid, tab, terminal = null) {
