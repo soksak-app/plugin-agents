@@ -25,6 +25,7 @@ import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, term
 import { relayAction } from "./sessions/relay.js";
 import { pastSessions } from "./sessions/history.js";
 import { createSessionNotices } from "./sessions/notices.js";
+import { createProgramSlots } from "./program-slots.js";
 import { parseGroups } from "./groups.js";
 import { parseDefinitions, removeDefinition } from "./definition-records.js";
 import { removeMember, setLeader } from "./roles.js";
@@ -56,7 +57,10 @@ const projectRoot = () => {
 
 const exposure = createExpose(exposurePort(bridge, WHERE, reportError), () => start.declarations);
 const callCore = (name, params) => bridge.calls.request(name, params);
-const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings, program: bridge.runtime.program, dataFolder: start.dataFolder };
+// Every program run of the service waits for a place within the four open runs that core allows the surface: after a reload of the window
+// the service reads every agent tab at once, while the watches of the sessions stay open (docs/spec/service.md#programs).
+const runProgram = createProgramSlots((name, args, options) => bridge.runtime.program.run(name, args, options));
+const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings, program: { ...bridge.runtime.program, run: runProgram }, dataFolder: start.dataFolder };
 
 // The values of the watched core statuses, each replaced when its watch delivers a new one.
 let grid = null;
@@ -73,16 +77,22 @@ function sessionSize() {
 }
 
 // The homes of each agent kind: the home of the person, then the homes of the accounts of the kind (docs/spec/sessions.md#homes).
+// The reads that start together share one run of person-home; a failed run is run again by the next read.
 let personHome = null;
+async function readPersonHome() {
+  const result = await runProgram("person-home", ["HOME"]);
+  if (result.code !== 0) throw new Error(`person-home exited with ${result.code}: ${result.stderr.trim()}`);
+  return result.stdout.trim();
+}
 async function homes(kind) {
-  if (personHome === null) {
-    const result = await bridge.runtime.program.run("person-home", ["HOME"]);
-    if (result.code !== 0) throw new Error(`person-home exited with ${result.code}: ${result.stderr.trim()}`);
-    personHome = result.stdout.trim();
-  }
+  if (personHome === null) personHome = readPersonHome().catch((error) => {
+    personHome = null;
+    throw error;
+  });
+  const person = await personHome;
   const accounts = parseAccounts((await bridge.runtime.data.get("accounts")) ?? []);
   const folder = parseAccountFolder((await bridge.runtime.data.get("account-folder")) ?? null) ?? accountFolderOf(start.dataFolder);
-  const own = kind === "claude" ? [`${personHome}/.claude`] : kind === "codex" ? [`${personHome}/.codex`] : [];
+  const own = kind === "claude" ? [`${person}/.claude`] : kind === "codex" ? [`${person}/.codex`] : [];
   return [...own, ...accounts.filter((account) => account.kind === kind).map((account) => `${folder}/${account.id}`)];
 }
 
@@ -95,7 +105,7 @@ async function watchRoots(kind) {
 
 // The run of the program session, whose stdout is the answer; a failed run is refused with its stderr, and signal cancels the run.
 async function runSession(args, { signal } = {}) {
-  const result = await bridge.runtime.program.run("session", args, { signal });
+  const result = await runProgram("session", args, { signal });
   if (result.code !== 0) throw new Error(`session ${args[0]} exited with ${result.code}: ${result.stderr.trim()}`);
   if (result.truncated?.stdout) throw new Error(`session ${args[0]}: the output passed the limit of a program run`);
   return result.stdout;
@@ -239,7 +249,7 @@ async function seenSession({ tab }) {
 // The command agents.session.relay {action, confirm}: reads, installs or removes the relay in the claude home of the person
 // (docs/spec/sessions.md#relay); install and remove need confirm true.
 async function relaySession(params) {
-  return relayAction((name, args) => bridge.runtime.program.run(name, args), (await homes("claude"))[0], params);
+  return relayAction((name, args) => runProgram(name, args), (await homes("claude"))[0], params);
 }
 
 // The commands of the stored groups and definitions (docs/spec/definitions.md), whose rules are in definition-commands.js and roles.js.
@@ -273,7 +283,7 @@ const publishStarted = () => { for (const listener of startedListeners) listener
 
 // Runs the declared program home-prepare for the home of an account before a member starts (docs/spec/definitions.md#home-preparation).
 async function prepareHome(kind, home, folder) {
-  const reply = await bridge.runtime.program.run("home-prepare", [kind, home, folder]);
+  const reply = await runProgram("home-prepare", [kind, home, folder]);
   if (reply.code !== 0) throw new Error(`home-prepare exited with ${reply.code}: ${reply.stderr.trim()}`);
 }
 

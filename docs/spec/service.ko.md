@@ -29,4 +29,4 @@ plugin은 `plugin.json`에 서비스 `ui/service.html`을 선언한다([plugins]
 
 ## 프로그램
 
-서비스는 `plugin.json`의 `programs`가 선언한 프로그램 `person-home`, `session`, `relay-install`, `home-prepare`를 실행한다. core는 `programs` 선언을 서비스를 포함한 plugin의 모든 view surface에 주므로 서비스에 따로 선언할 것은 없다.
+서비스는 `plugin.json`의 `programs`가 선언한 프로그램 `person-home`, `session`, `relay-install`, `home-prepare`를 실행한다. core는 `programs` 선언을 서비스를 포함한 plugin의 모든 view surface에 주므로 서비스에 따로 선언할 것은 없다. core는 surface의 다섯 번째 열린 실행을 `program run: 4 runs are open on surface <surface>`로 거부하고, 세션의 watch는 변경이 있을 때까지 열려 있으므로, 서비스의 모든 실행은 열린 실행 네 개 안의 자리를 기다렸다가 열린 실행이 끝나면 호출 순서대로 시작한다(`ui/program-slots.js`). 기다리는 동안 signal이 중단된 실행은 대기열에서 빠진다. 창의 다시 불러오기 뒤 서비스가 시작해 모든 agent 탭을 읽을 때처럼 함께 시작한 읽기는 `person-home` 실행 하나를 함께 쓴다.

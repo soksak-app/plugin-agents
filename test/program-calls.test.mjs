@@ -63,12 +63,13 @@ function refusal(name, args) {
   return null;
 }
 
-// The runs of the pages: a run of a declared name with an array literal; a wrapper (name, args) => program.run(name, args) whose calls
-// name the program; and the runner of the program session, runSession, whose calls in the session modules pass the array as run([...]).
+// The runs of the pages: a run of a declared name with an array literal; a wrapper (name, args) => program.run(name, args), or the one of
+// the program slots of the service that passes its options too, whose calls, run(...) or runProgram(...), name the program; and the runner
+// of the program session, runSession, whose calls in the session modules pass the array as run([...]).
 const DIRECT = /program\.run\(\s*"([a-z][a-z0-9-]*)"\s*,\s*\[/gu;
-const WRAPPER = /\(name, args\) => bridge\.runtime\.program\.run\(name, args\)/gu;
+const WRAPPER = /\(name, args(?:, options)?\) => bridge\.runtime\.program\.run\(name, args(?:, options)?\)/gu;
 const SESSION_RUNNER = /program\.run\(\s*"session"\s*,\s*args\s*,/gu;
-const WRAPPED = /(?<![.\w])run\(\s*"([a-z][a-z0-9-]*)"\s*,\s*\[/gu;
+const WRAPPED = /(?<![.\w])(?:run|runProgram)\(\s*"([a-z][a-z0-9-]*)"\s*,\s*\[/gu;
 const SESSION_CALL = /(?<![.\w])run\(\s*\[/gu;
 
 // The text inside the array literal whose opening bracket ends the match.
