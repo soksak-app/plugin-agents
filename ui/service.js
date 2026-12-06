@@ -25,7 +25,7 @@ import { changeDefinitionRecord, createGroupRecord, defineDefinitionRecord, term
 import { relayAction } from "./sessions/relay.js";
 import { pastSessions } from "./sessions/history.js";
 import { createSessionNotices } from "./sessions/notices.js";
-import { createProgramSlots } from "./program-slots.js";
+import { createServiceRuns } from "./program-slots.js";
 import { parseGroups } from "./groups.js";
 import { parseDefinitions, removeDefinition } from "./definition-records.js";
 import { removeMember, setLeader } from "./roles.js";
@@ -57,9 +57,10 @@ const projectRoot = () => {
 
 const exposure = createExpose(exposurePort(bridge, WHERE, reportError), () => start.declarations);
 const callCore = (name, params) => bridge.calls.request(name, params);
-// Every program run of the service waits for a place within the four open runs that core allows the surface: after a reload of the window
-// the service reads every agent tab at once, while the watches of the sessions stay open (docs/spec/service.md#programs).
-const runProgram = createProgramSlots((name, args, options) => bridge.runtime.program.run(name, args, options));
+// The program runs of the service stay within the four open runs that core allows the surface: one watch of the sessions for each kind,
+// and the other runs, such as the reads of every agent tab after a reload of the window, in the places that the watches leave
+// (docs/spec/service.md#programs).
+const runProgram = createServiceRuns((name, args, options) => bridge.runtime.program.run(name, args, options));
 const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings, program: { ...bridge.runtime.program, run: runProgram }, dataFolder: start.dataFolder };
 
 // The values of the watched core statuses, each replaced when its watch delivers a new one.

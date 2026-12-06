@@ -330,42 +330,61 @@ export function createSessionTracker({ run, homes, roots = homes, changed, notif
     };
   }
 
-  // The watch of each root while the tracker follows a tab of its kind: a run of session watch that exits at a change after the earliest
-  // start of the last reads, then a read of every followed tab. A watch whose kind no followed tab has any more is cancelled.
+  // The watch of each kind while the tracker follows a tab of the kind: a run of session watch over every root of the kind, which exits at a
+  // change after the earliest start of the last reads, then a read of every followed tab. One run watches all roots of a kind, so the runs
+  // that stay open until a change are at most one per kind (docs/spec/service.md#programs). A watch whose kind no followed tab has any more is
+  // cancelled; a watch whose roots changed, such as after a new account, ends its round and watches the new roots at once.
   const watches = new Map();
   let closed = false;
 
   async function follow(kind) {
     const mode = Object.values(ADAPTERS).find((adapter) => adapter.kind === kind).watch;
-    for (const root of await roots(kind)) {
-      if (closed) return;
-      // The homes of the accounts of every kind share one folder, so a watch is kept by its kind and its root.
-      const key = `${kind}:${root}`;
-      // A watch that was cancelled, such as when the last tab of its kind left a moment before a new one came, is replaced at once.
-      if (watches.has(key) && !watches.get(key).control.signal.aborted) continue;
-      const control = new AbortController();
-      const watch = { kind, control };
-      watches.set(key, watch);
-      (async () => {
-        try {
-          while (!control.signal.aborted) {
-            const entries = [...tabs.values()].filter((entry) => ADAPTERS[entry.app].kind === kind);
-            if (entries.length === 0) break;
-            const since = Math.min(...entries.map((entry) => entry.readAt ?? 0));
-            await run([mode, root, String(since)], { signal: control.signal });
-            for (const entry of tabs.values()) if (ADAPTERS[entry.app].kind === kind) refresh(entry);
-            await settled();
-          }
-        } catch (error) {
-          if (!control.signal.aborted) {
-            for (const entry of tabs.values()) if (ADAPTERS[entry.app].kind === kind) entry.error = `watch ${root}: ${error?.message ?? error}`;
-            changed();
-          }
-        } finally {
-          if (watches.get(key) === watch) watches.delete(key);
-        }
-      })();
+    const folders = [...new Set(await roots(kind))];
+    if (closed || folders.length === 0) return;
+    const list = folders.join("\n");
+    const current = watches.get(kind);
+    // A watch that was cancelled, such as when the last tab of its kind left a moment before a new one came, is replaced at once.
+    if (current !== undefined && !current.control.signal.aborted) {
+      if (current.roots !== list) {
+        current.roots = list;
+        current.round?.abort();
+      }
+      return;
     }
+    const control = new AbortController();
+    const watch = { kind, control, roots: list, round: null };
+    watches.set(kind, watch);
+    (async () => {
+      try {
+        while (!control.signal.aborted) {
+          const entries = [...tabs.values()].filter((entry) => ADAPTERS[entry.app].kind === kind);
+          if (entries.length === 0) break;
+          const since = Math.min(...entries.map((entry) => entry.readAt ?? 0));
+          // Each round runs under its own signal, which the cancel of the watch and a change of the roots end.
+          const round = new AbortController();
+          const end = () => round.abort();
+          watch.round = round;
+          control.signal.addEventListener("abort", end, { once: true });
+          try {
+            await run([mode, watch.roots, String(since)], { signal: round.signal });
+          } catch (error) {
+            if (control.signal.aborted || !round.signal.aborted) throw error;
+          } finally {
+            control.signal.removeEventListener("abort", end);
+            watch.round = null;
+          }
+          for (const entry of tabs.values()) if (ADAPTERS[entry.app].kind === kind) refresh(entry);
+          await settled();
+        }
+      } catch (error) {
+        if (!control.signal.aborted) {
+          for (const entry of tabs.values()) if (ADAPTERS[entry.app].kind === kind) entry.error = `watch ${watch.roots.replaceAll("\n", ", ")}: ${error?.message ?? error}`;
+          changed();
+        }
+      } finally {
+        if (watches.get(kind) === watch) watches.delete(kind);
+      }
+    })();
   }
 
   function unfollow() {

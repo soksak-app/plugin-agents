@@ -2,16 +2,16 @@
 // The session programs of the plugin (docs/spec/sessions.md#programs), which the pages run because a page reads no file:
 //   session.mjs locate <pid> <home>     the session of the agent process pid in a claude home: its registry entry and session file
 //   session.mjs read <file> <offset>    the records of a session file from a byte offset, trimmed, then one line {"next", "size"}
-//   session.mjs watch <root> <since>    exits when a session of a running process in the home root, or in each home inside root, changed
+//   session.mjs watch <roots> <since>   exits when a session of a running process in a home root, or in each home inside a root, changed
 //                                       after the time since (milliseconds), or else at the next change of its entries, session files or
-//                                       relayed input
+//                                       relayed input; <roots> is one absolute folder or several, each on a line of its own
 //   session.mjs relay <folder> <offset> the relayed input of a session, <home>/soksak-sessions/<session> (relay.mjs): the hook records from
 //                                       a byte offset of hooks.jsonl, then one line {"next", "size", "restarted", "status"}
 //   session.mjs codex-history <home> <before> the past threads of a Codex home, as history lists the sessions of a claude home
 //   session.mjs history <home> <before> the past sessions of a home, newest first, whose session file changed before the time before
 //                                       (milliseconds, 0 for now): a page of HISTORY_PAGE entries, then one line {"next", "total"}
 //   session.mjs codex-locate <pid> <home>   the thread of the codex process pid in a codex home: the thread whose lock the process holds
-//   session.mjs codex-watch <root> <since>  as watch, for the threads of the running codex processes in the home root or in each home inside
+//   session.mjs codex-watch <roots> <since> as watch, for the threads of the running codex processes in the home roots or in each home inside
 // The output of a program run keeps 1048576 bytes, so read stops at a complete line before 900000 bytes and names the next offset.
 import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, statSync, watch } from "node:fs";
@@ -224,8 +224,9 @@ const WATCHED = {
   "soksak-sessions": (relative) => /\/(hooks\.jsonl|status\.json)$/.test(relative),
 };
 
-function watchRoot(root, since) {
-  const homes = homesOf(root);
+// The watch of the session files of the homes of roots. One run watches every root of a kind, so the runs that stay open until a change are
+// one per kind (docs/spec/service.md#programs).
+function watchRoots(roots, since) {
   const report = (changed) => {
     process.stdout.write(`${JSON.stringify({ changed, time: Date.now() })}\n`);
     process.exit(0);
@@ -237,6 +238,27 @@ function watchRoot(root, since) {
     // The writes of one step of the agent come together; they are reported as one change.
     if (timer === null) timer = setTimeout(() => report([...changed]), 30);
   };
+  for (const root of roots) watchFolders(root, note);
+  // A change made after since and before the watchers reported their first event is found here, so a caller that passes the time of
+  // its last read misses no change. The watchers of the system start to report a moment after they are made, later still on a loaded
+  // machine, and report nothing of a change made before they started, so the check runs every 250 ms while the watch lasts: a change that
+  // no watcher reports is found by its time, and an entry that is gone by its absence, and a home made later by the next check.
+  let entries = null;
+  const check = () => {
+    const paths = roots.flatMap(homesOf).flatMap(watched);
+    const now = paths.filter((path) => /\/sessions\/[0-9]+\.json$/.test(path));
+    const gone = entries === null ? [] : entries.filter((path) => !now.includes(path));
+    entries = now;
+    const before = [...changedSince(paths, since), ...gone];
+    if (before.length > 0) report(before);
+  };
+  check();
+  setInterval(check, 250);
+}
+
+// The system watchers of the homes of a root, which note each changed path that tells a change of a session.
+function watchFolders(root, note) {
+  const homes = homesOf(root);
   for (const home of homes) {
     const missing = [];
     for (const [folder, told] of Object.entries(WATCHED)) {
@@ -255,21 +277,6 @@ function watchRoot(root, since) {
   }
   // A home that is made later, such as the first home of an account in a folder of homes, is seen when the root changes.
   if (homes[0] !== root && existsSync(root)) watch(root, (event, name) => { if (name !== null) note(join(root, name.toString())); });
-  // A change made after since and before the watchers above reported their first event is found here, so a caller that passes the time of
-  // its last read misses no change. The watchers of the system start to report a moment after they are made, later still on a loaded
-  // machine, and report nothing of a change made before they started, so the check runs every 250 ms while the watch lasts: a change that
-  // no watcher reports is found by its time, and an entry that is gone by its absence, and a home made later by the next check.
-  let entries = null;
-  const check = () => {
-    const paths = homesOf(root).flatMap(watched);
-    const now = paths.filter((path) => /\/sessions\/[0-9]+\.json$/.test(path));
-    const gone = entries === null ? [] : entries.filter((path) => !now.includes(path));
-    entries = now;
-    const before = [...changedSince(paths, since), ...gone];
-    if (before.length > 0) report(before);
-  };
-  check();
-  setInterval(check, 250);
 }
 
 // The relayed input of a session: the complete hook records of hooks.jsonl from the offset, below the limit of a program run, then the
@@ -620,15 +627,15 @@ function codexHomesOf(root) {
     .map((entry) => join(root, entry.name));
 }
 
-// The watch of the codex threads of a root: the folder of the locks, whose time changes when a thread starts or its process ends, the locks
+// The watch of the codex threads of the roots of a kind: the folder of the locks, whose time changes when a thread starts or its process ends, the locks
 // of the running threads, the rollout of each and the names of the threads. A process that keeps its rollout open while it appends is not
 // reported at each write by the file events of every system, so the watch reads the times of these few files every 100 ms; it exits at a
 // change after since, or when a lock that it saw is gone.
-function codexWatch(root, since) {
+function codexWatch(roots, since) {
   const rollouts = new Map();
   const paths = () => {
     const found = [];
-    for (const home of codexHomesOf(root)) {
+    for (const home of roots.flatMap(codexHomesOf)) {
       found.push(join(home, "session_index.jsonl"));
       const folder = join(home, "thread-writer-locks");
       found.push(folder);
@@ -657,6 +664,9 @@ function codexWatch(root, since) {
   setInterval(check, 100);
 }
 
+// Whether text names one absolute folder or several, each on a line of its own.
+const folders = (text) => typeof text === "string" && text.split("\n").every((line) => line.startsWith("/") && line.length > 1);
+
 const [mode, first, second] = process.argv.slice(2);
 if (mode === "locate") {
   if (!/^[1-9][0-9]*$/.test(first ?? "")) fail("locate needs a process id");
@@ -673,9 +683,9 @@ if (mode === "locate") {
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("read needs a byte offset");
   read(first, Number(second));
 } else if (mode === "watch") {
-  if (typeof first !== "string" || !first.startsWith("/")) fail("watch needs an absolute folder");
+  if (!folders(first)) fail("watch needs absolute folders, one on each line");
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("watch needs a time in milliseconds");
-  watchRoot(first, Number(second));
+  watchRoots(first.split("\n"), Number(second));
 } else if (mode === "relay") {
   if (typeof first !== "string" || !/^\/.+\/soksak-sessions\/[A-Za-z0-9-]{1,128}$/.test(first)) fail("relay needs the absolute folder <home>/soksak-sessions/<session>");
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("relay needs a byte offset");
@@ -693,9 +703,9 @@ if (mode === "locate") {
   if (typeof second !== "string" || !second.startsWith("/")) fail("codex-locate needs an absolute home folder");
   process.stdout.write(`${JSON.stringify(codexLocate(first, second))}\n`);
 } else if (mode === "codex-watch") {
-  if (typeof first !== "string" || !first.startsWith("/")) fail("codex-watch needs an absolute folder");
+  if (!folders(first)) fail("codex-watch needs absolute folders, one on each line");
   if (!/^(0|[1-9][0-9]*)$/.test(second ?? "")) fail("codex-watch needs a time in milliseconds");
-  codexWatch(first, Number(second));
+  codexWatch(first.split("\n"), Number(second));
 } else {
   fail("the mode is locate, read, watch, relay, history, codex-locate, codex-watch or codex-history");
 }
