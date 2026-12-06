@@ -15,7 +15,7 @@ export function answerOf(plain, answers, programState) {
   if (!KEYS_LINE.test(plain)) return null;
   for (const answer of answers ?? []) {
     // An answer with wait leaves the question to a later step of the scenario, such as a visit of the address that it shows.
-    if (new RegExp(answer.pattern, "u").test(plain)) return answer.wait === true ? { wait: true, pattern: answer.pattern } : { keys: answer.keys, writes: answer.writes, pattern: answer.pattern };
+    if (new RegExp(answer.pattern, "u").test(plain)) return answer.wait === true ? { wait: true, pattern: answer.pattern } : { keys: answer.keys, ...(answer.writes === undefined ? {} : { writes: answer.writes }), pattern: answer.pattern };
   }
   // A program that reports working draws no question of its own; the line of keys then belongs to its output.
   if (programState === "working") return null;

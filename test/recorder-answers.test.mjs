@@ -53,3 +53,8 @@ test("an answer with wait leaves the question to a later step, such as the visit
   assert.deepEqual(answerOf(SIGN_IN, [{ pattern: "Authenticate with signin", wait: true }], "blocked"), { wait: true, pattern: "Authenticate with signin" });
   assert.deepEqual(answerOf(SIGN_IN, [], "blocked"), { stop: "unknown question" });
 });
+
+test("an answer with writes gives its writes, each typed as one sequence (scenarios/codex-form-typed.json)", () => {
+  const FIELD = "Field 2/3 (1 required unanswered) Name › Type your answer enter to submit answer | ⌃p / ⌃n change field | f6 to decline | esc to cancel";
+  assert.deepEqual(answerOf(FIELD, [{ pattern: "Field 2/3[\\s\\S]*enter to submit answer", writes: ["ada", "\r"] }], "blocked"), { keys: undefined, writes: ["ada", "\r"], pattern: "Field 2/3[\\s\\S]*enter to submit answer" });
+});
