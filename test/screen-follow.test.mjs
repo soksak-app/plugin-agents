@@ -102,3 +102,36 @@ test("clear waits on runtime.session.watch for an owned session, and a core with
   await assert.rejects(clearSession(call, grid, { tab: "owned" }, null, { follow: old.follow.follow }), /tells no change of the screen of the owned session of tab owned \(runtime\.session\.watch\)/u);
   assert.deepEqual(keys, []);
 });
+
+test("a follow of a terminal tab ends when the terminal reports a sidecar error of its surface", () => {
+  const window = host();
+  const told = [];
+  const stop = window.follow.follow({ surface: "shell", tab: "shell" }, { change: () => told.push("change"), end: (reason) => told.push(reason) });
+  window.status("terminal.session", "shell", { exited: false, sidecarError: null });
+  window.status("terminal.session", "shell", { exited: false, sidecarError: "invalidParams: message of surface shell has no root" });
+  assert.deepEqual(told, ["the terminal of tab shell reports the sidecar error invalidParams: message of surface shell has no root; reload the tab"]);
+  stop();
+});
+
+test("a write command ends with the sidecar error of its tab instead of waiting for a screen that the sidecar no longer tells", async () => {
+  const window = host();
+  const keys = [];
+  const terminal = {
+    plugin: "terminal",
+    session: async () => ({ rows: 24, cols: 80, scrollback: { history: 0, dropped: 0 }, alternate: { active: false, history: 0, dropped: 0 } }),
+    command: async (name, params) => {
+      if (name === "terminal.screen.rows") return { text: screen("claude-input-restored") };
+      keys.push(params.bytes);
+      // The sidecar refused the answer to its frame: it tells no change of the screen any more, and the terminal reports the refusal.
+      queueMicrotask(() => window.status("terminal.session", "shell", { exited: false, sidecarError: "invalidParams: message of surface shell has no root" }));
+      return null;
+    },
+  };
+  const outcome = await Promise.race([
+    clearSession(async () => { throw new Error("no core call"); }, grid, { tab: "shell" }, terminal, { follow: window.follow.follow }).then(
+      (value) => ({ value }), (error) => ({ error: error.message })),
+    new Promise((resolve) => setTimeout(() => resolve({ waiting: true }), 1000)),
+  ]);
+  assert.deepEqual(outcome, { error: "the terminal of tab shell reports the sidecar error invalidParams: message of surface shell has no root; reload the tab" });
+  assert.equal(keys.length, 1);
+});

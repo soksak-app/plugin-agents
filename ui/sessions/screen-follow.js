@@ -6,9 +6,9 @@
  * surface and returns its stop with ready, and watchSession(session, fn) is runtime.session.watch of core, which tells each change of the
  * screen of an owned session, or null when the core of the window has none. Returns {follow(target, {change, end}), grid(value),
  * sessions(value)}: follow tells change() after each change of the screen of target, program(state) after each change of the program state
- * of the tab (idle, working or blocked), and end(reason) when its tab closes, its program is no longer the agent that it ran, or its
- * session ends; grid and sessions take each new value of core.grid and core.sessions. follow is
- * refused for an owned session while the core of the window has no runtime.session.watch, because then no event tells a change of its
+ * of the tab (idle, working or blocked), and end(reason) when its tab closes, its program is no longer the agent that it ran, its
+ * session ends, or the terminal of the tab reports a sidecar error of its surface; grid and sessions take each new value of core.grid and
+ * core.sessions. follow is refused for an owned session while the core of the window has no runtime.session.watch, because then no event tells a change of its
  * screen, so a command that types keys into it is refused before its first key.
  */
 export function createScreenFollow({ grid, watchStatus, watchSession }) {
@@ -44,7 +44,14 @@ export function createScreenFollow({ grid, watchStatus, watchSession }) {
         const plugin = entryOf(grid(), tab)?.plugin;
         const screen = watchStatus(`${plugin}.screen`, target.surface, () => change());
         screen.ready?.catch(refused(`${plugin}.screen`));
-        const session = watchStatus(`${plugin}.session`, target.surface, (value) => { if (value?.exited === true) end(`the session of tab ${tab} ended`); });
+        // A sidecar error of the surface (terminal.session.sidecarError) means that the sidecar refused a message of the host: it draws no
+        // frame of the surface and tells no change of its screen any more, so a wait on the screen would never end.
+        const session = watchStatus(`${plugin}.session`, target.surface, (value) => {
+          if (value?.exited === true) end(`the session of tab ${tab} ended`);
+          else if (typeof value?.sidecarError === "string" && value.sidecarError !== "") {
+            end(`the terminal of tab ${tab} reports the sidecar error ${value.sidecarError}; reload the tab`);
+          }
+        });
         session.ready?.catch(refused(`${plugin}.session`));
         // The program state of the surface is a status apart from its screen, so it can arrive before or after a draw that the program made
         // after its report; a wait that needs both reads the screen again after the report.
