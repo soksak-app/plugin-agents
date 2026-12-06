@@ -17,6 +17,7 @@ import { createResumeActions } from "./sessions/resume-actions.js";
 import { createStatusValues } from "./sessions/status-values.js";
 import { createScreenReads } from "./sessions/screen-reads.js";
 import { createScreenFollow } from "./sessions/screen-follow.js";
+import { createProgress } from "./sessions/progress.js";
 import { createSurfaceRegistrations, followRegistered } from "./sessions/surface-registrations.js";
 import { screenEffort, screenNotices } from "./sessions/screen-notices.js";
 import { answerSession, clearSession, interruptSession, draftSession, readSession, screenValues, respondSession, resumeSession, resumeSessionInTab, sessionChoices, sessionMetaOnScreen, sessionWarnings, submitSession, tabScreenRows } from "./sessions/commands.js";
@@ -213,6 +214,8 @@ const screenFollow = createScreenFollow({
   watchSession: typeof bridge.runtime.session?.watch === "function" ? (session, fn) => bridge.runtime.session.watch(session, fn) : null,
 });
 const followScreens = (target, handlers) => screenFollow.follow(target, handlers);
+// The progress of the write commands, which agents.command.progress shows while they run (docs/spec/sessions.md#command-progress).
+const progress = createProgress({ report: (error) => reportError(WHERE, `agents.command.progress: ${error?.message ?? error}`) });
 
 // The command agents.running.select {tab}: selects the tab in the window.
 async function select({ tab }) {
@@ -330,14 +333,14 @@ const commands = {
   "agents.session.seen": seenSession,
   "agents.session.read": async (params) => readSession(tracker, params),
   "agents.session.meta": async (params) => sessionMetaOnScreen(callCore, grid, tracker, params, await terminalWrites()),
-  "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites(), { follow: followScreens, prompts: sessionPrompts }),
+  "agents.session.submit": async (params) => submitSession(callCore, grid, params, await terminalWrites(), { follow: followScreens, prompts: sessionPrompts , progress }),
   "agents.session.choices": async (params) => sessionChoices(callCore, grid, params, await terminalWrites()),
   "agents.session.answer": async (params) => answerSession(callCore, grid, params, await terminalWrites()),
-  "agents.session.respond": async (params) => respondSession(callCore, grid, params, await terminalWrites(), { follow: followScreens }),
-  "agents.session.draft": async (params) => draftSession(callCore, grid, params, await terminalWrites(), { follow: followScreens }),
+  "agents.session.respond": async (params) => respondSession(callCore, grid, params, await terminalWrites(), { follow: followScreens , progress }),
+  "agents.session.draft": async (params) => draftSession(callCore, grid, params, await terminalWrites(), { follow: followScreens , progress }),
   "agents.session.interrupt": async (params) => interruptSession(callCore, grid, params, await terminalWrites()),
-  "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites(), { follow: followScreens }),
-  "agents.session.warnings": async (params) => sessionWarnings(callCore, grid, params, await terminalWrites(), { follow: followScreens }),
+  "agents.session.clear": async (params) => clearSession(callCore, grid, params, await terminalWrites(), { follow: followScreens , progress }),
+  "agents.session.warnings": async (params) => sessionWarnings(callCore, grid, params, await terminalWrites(), { follow: followScreens , progress }),
   // A resumed session is owned by the terminal tab that runs it, so it outlives every restart of the service (docs/spec/service.md#owned-sessions).
   // With tab, the resume runs in that tab, whose agent ended, so the tab and the pages drawn over it follow the resumed session.
   "agents.session.resume": async (params) => (params?.tab === undefined
@@ -362,6 +365,7 @@ await Promise.all([
   exposure.status("agents.session.list", () => listStatus(tracker.rows(), inputLines), subscribe(listListeners)),
   exposure.status("agents.session.status", startedValue, subscribe(startedListeners)),
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
+  exposure.status("agents.command.progress", () => progress.value(), progress.watch),
 ]);
 
 // The notices that an agent CLI shows only on its screen, read at each change of the state of its program (docs/spec/sessions.md#screen-notices).

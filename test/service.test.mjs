@@ -16,7 +16,7 @@ const SERVED = [
   "agents.session.send", "agents.group.create", "agents.definition.define", "agents.definition.change", "agents.definition.remove",
   "agents.group.leader",
 ];
-const STATUSES = ["agents.session.list", "agents.session.status", "agents.groups"];
+const STATUSES = ["agents.session.list", "agents.session.status", "agents.groups", "agents.command.progress"];
 const DIALOG_OPENERS = ["agents.session.relay.open", "agents.group.open", "agents.definition.open"];
 
 // The commands that the page registered with runtime.command.register, which the workbench routes to it.
