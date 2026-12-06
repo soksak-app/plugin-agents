@@ -310,12 +310,15 @@ test("package.json declares the core range of the plugin, the files of its relea
 // section publishes with the maker groups it last read (A77, docs/spec/makers.md#status), and agents.session.status, the state of the
 // sessions that the section started (docs/spec/definitions.md#soul-sessions).
 // agents.session.list holds the rows of the sessions that the running section follows (docs/spec/sessions.md#rows).
-// agents.command.progress holds the progress of each write command (docs/spec/sessions.md#command-progress).
-test("plugin.json declares the statuses agents.groups, agents.session.status, agents.session.list and agents.command.progress, with their schemas", () => {
-  assert.deepEqual(manifest.exposes.status.map((entry) => entry.name), ["agents.groups", "agents.session.status", "agents.session.list", "agents.command.progress"]);
+// agents.command.progress holds the progress of each write command (docs/spec/sessions.md#command-progress), and agents.programs the
+// program runs of the service, open and waiting (docs/spec/service.md#programs).
+test("plugin.json declares the statuses agents.groups, agents.session.status, agents.session.list, agents.command.progress and agents.programs, with their schemas", () => {
+  assert.deepEqual(manifest.exposes.status.map((entry) => entry.name), ["agents.groups", "agents.session.status", "agents.session.list", "agents.command.progress", "agents.programs"]);
   assert.deepEqual(manifest.exposes.status[3].schema.items.required, ["id", "tab", "command", "kind", "state", "step", "waiting", "sent", "screen", "result", "error", "started", "ended"]);
   assert.deepEqual(manifest.exposes.status[3].schema.items.properties.command.enum, ["submit", "respond", "draft", "clear", "warnings"]);
   assert.deepEqual(manifest.exposes.status[3].schema.items.properties.state.enum, ["running", "done", "failed"]);
+  assert.deepEqual(manifest.exposes.status[4].schema.required, ["limit", "places", "open", "waiting", "cancelled"]);
+  assert.deepEqual(manifest.exposes.status[4].schema.properties.waiting.items.required, ["id", "program", "args", "purpose", "place", "state", "since"]);
   assert.deepEqual(manifest.exposes.status[2].schema.items.required, ["tab", "kind", "session", "title", "subtitle", "state", "cwd", "branch", "prs", "unread", "last", "error", "input", "wait", "titleFallback"]);
   assert.deepEqual(manifest.exposes.status[2].schema.items.properties.input, { type: ["object", "null"], properties: { text: { type: "string" } } });
   assert.deepEqual(manifest.exposes.status[2].schema.items.properties.state.enum, ["waiting", "working", "failed", "unread", "idle"]);

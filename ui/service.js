@@ -377,6 +377,8 @@ await Promise.all([
   exposure.status("agents.session.status", startedValue, subscribe(startedListeners)),
   exposure.status(GROUP_STATUS, groupStatus.read, groupStatus.subscribe),
   exposure.status("agents.command.progress", () => progress.value(), progress.watch),
+  // Who holds the places of the program runs and who waits for one (docs/spec/service.md#programs).
+  exposure.status("agents.programs", runProgram.state, runProgram.subscribe),
 ]);
 
 // The notices that an agent CLI shows only on its screen, read at each change of the state of its program (docs/spec/sessions.md#screen-notices).

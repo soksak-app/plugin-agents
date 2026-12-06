@@ -16,7 +16,7 @@ const SERVED = [
   "agents.session.send", "agents.group.create", "agents.definition.define", "agents.definition.change", "agents.definition.remove",
   "agents.group.leader",
 ];
-const STATUSES = ["agents.session.list", "agents.session.status", "agents.groups", "agents.command.progress"];
+const STATUSES = ["agents.session.list", "agents.session.status", "agents.groups", "agents.command.progress", "agents.programs"];
 const DIALOG_OPENERS = ["agents.session.relay.open", "agents.group.open", "agents.definition.open"];
 
 // The commands that the page registered with runtime.command.register, which the workbench routes to it.
@@ -44,6 +44,9 @@ test("plugin.json declares the service ui/service.html, and the service register
     assert.deepEqual(service.view.registered("element"), []);
     assert.deepEqual(await statusOf(service.view, "agents.session.list"), []);
     assert.deepEqual(await statusOf(service.view, "agents.session.status"), []);
+    // The program runs of the service: the limit and the places of core, and no run left open or waiting in a window without agent tabs.
+    const programs = await statusOf(service.view, "agents.programs");
+    assert.deepEqual({ limit: programs.limit, places: programs.places, waiting: programs.waiting }, { limit: 4, places: { watch: 2, short: 1, cancelled: 1 }, waiting: [] });
   } finally {
     await service.close();
   }

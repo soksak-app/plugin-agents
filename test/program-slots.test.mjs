@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { createProgramSlots, createServiceRuns, RUNS_PER_SURFACE, WATCH_RUNS } from "../ui/program-slots.js";
+import { createProgramSlots, createServiceRuns, RUNS_PER_SURFACE, SHORT_RUNS, WATCH_RUNS } from "../ui/program-slots.js";
 import { createSessionTracker } from "../ui/sessions/tracker.js";
 
 const SESSION = fileURLToPath(new URL("../bin/session.mjs", import.meta.url));
@@ -163,4 +163,41 @@ test("a run that waits for a place leaves the queue when its signal aborts, and 
   assert.equal(ends.length, 2);
   ends[1]();
   assert.equal(await third, "third");
+});
+
+test("the state of the runs of the service names who holds each place and who waits, and a cancelled open run stays named", async () => {
+  const ends = new Map();
+  const run = (name, args, { signal } = {}) => new Promise((resolve, reject) => {
+    ends.set(args[0] === "locate" ? `locate ${args[1]}` : args[0], () => resolve({ code: 0, stdout: "", stderr: "" }));
+    signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+  let clock = 0;
+  const runs = createServiceRuns(run, () => `t${(clock += 1)}`);
+  const states = [];
+  const stop = runs.subscribe((value) => states.push(value));
+  const watch = new AbortController();
+  runs("session", ["watch", "/home/.claude", "1"], { signal: watch.signal }).catch(() => {});
+  runs("session", ["codex-watch", "/home/.codex", "1"]);
+  runs("session", ["locate", "101"]);
+  runs("session", ["locate", "102"]);
+  runs("person-home", ["HOME"]);
+  const full = runs.state();
+  assert.deepEqual({ limit: full.limit, places: full.places }, { limit: RUNS_PER_SURFACE, places: { watch: WATCH_RUNS, short: SHORT_RUNS, cancelled: 1 } });
+  assert.deepEqual(full.open.map((item) => [item.program, item.args[0], item.place, item.state]), [["session", "watch", "watch", "open"], ["session", "codex-watch", "watch", "open"], ["session", "locate", "short", "open"]]);
+  assert.deepEqual(full.waiting.map((item) => [item.program, item.args.join(" "), item.state]), [["session", "locate 102", "waiting"], ["person-home", "HOME", "waiting"]]);
+  assert.equal(full.open[2].purpose, "find the claude session of a process");
+  assert.ok(full.waiting.every((item) => typeof item.since === "string"));
+  // The read that holds the short place answers: the first waiting run takes the place, and the status tells it.
+  ends.get("locate 101")();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(runs.state().open.map((item) => item.args.join(" ")), ["watch /home/.claude 1", "codex-watch /home/.codex 1", "locate 102"]);
+  assert.deepEqual(runs.state().waiting.map((item) => item.program), ["person-home"]);
+  // A watch cancelled while open leaves the open runs and stays named as cancelled, since core counts it until it has reaped it.
+  watch.abort(new Error("roots changed"));
+  await new Promise((resolve) => setImmediate(resolve));
+  const after = runs.state();
+  assert.deepEqual(after.open.map((item) => item.args[0]), ["codex-watch", "locate"]);
+  assert.deepEqual(after.cancelled.map((item) => [item.args[0], item.state, typeof item.openSince]), [["watch", "cancelled", "string"]]);
+  assert.deepEqual(states.at(-1), after);
+  stop();
 });
