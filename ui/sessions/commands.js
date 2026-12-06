@@ -103,11 +103,12 @@ export function writeTarget(grid, tab, terminal) {
  * that the person recalled with Up, as clear does, pastes the line with bracketed paste and waits until the input line draws it, and then
  * types Enter. It answers {tab, taken: true} when the session gives the line as a prompt after Enter: the relayed prompt of claude, a prompt
  * of the session file or the rollout, or a prompt that claude queued while it works; and for a command line, which starts with /, when the
- * input line no longer holds it. It answers {tab, taken: false, reason} when a change after Enter shows the program idle while the input
+ * input line no longer holds it, also when the CLI shows a box or another screen in place of the input line, such as the panel of /status,
+ * which {tab, taken: true, screen: {title, question}} names. It answers {tab, taken: false, reason} when a change after Enter shows the program idle while the input
  * line still holds the line: a report of the program state after Enter is idle, such as the end of the turn of a program that worked at
  * Enter, and a read of the screen after that report still shows the line. The state known before Enter decides nothing, because the
- * screen and the program state arrive as two statuses in either order. A change that shows a question in place of the input line decides
- * nothing. It waits on events only: the changes of the screen and of the program state of
+ * screen and the program state arrive as two statuses in either order. After a line that is not a command, a change that shows a question
+ * or another screen in place of the input line decides nothing until a report after Enter is idle, and then refuses the command. It waits on events only: the changes of the screen and of the program state of
  * the tab, and the prompts that the tracker reads (prompts: {read(tab), watch(fn)}); the end of the tab or its agent ends the wait. follow
  * is the follow of the screens of the window (followScreen).
  */
@@ -152,9 +153,18 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
     const command = text.trimStart().startsWith("/");
     return await screen.until(({ rows, width }, program) => {
       if (taken()) return { tab, taken: true };
-      if (waitScreen(rows, kind, { width }) !== null) return undefined;
-      const value = inputValue(rows, kind, { width });
-      if (value === null) return undefined;
+      const box = waitScreen(rows, kind, { width });
+      const value = box === null ? inputValue(rows, kind, { width }) : null;
+      if (value === null) {
+        // A box or another screen shows in place of the input line. The CLI took a command line that opened it, such as the panel of
+        // /status or /config; after another line it decides once a report after Enter tells that the program does not work on it.
+        const shown = box === null ? { title: screenTitle(rows), question: null } : { title: box.title, question: box.question };
+        if (command) return { tab, taken: true, screen: shown };
+        if (program.reports > entered && program.state === "idle") {
+          throw new Error(`tab ${tab} shows ${JSON.stringify(shown.title)} in place of the input line of ${kind} after the line, and ${kind} is idle; read the screen of the tab`);
+        }
+        return undefined;
+      }
       const holds = sameDraft(value.text, text) || PASTED.test(value.text);
       if (command && !holds) return { tab, taken: true };
       if (holds && program.reports > entered && program.state === "idle") return { tab, taken: false, reason: `${kind} stays idle and the input line of tab ${tab} still holds ${JSON.stringify(text)}` };
@@ -164,6 +174,13 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
     stopPrompts?.();
     screen.stop();
   }
+}
+
+/** The name of a screen without an input line: its first row with text below the last rule, or its first row with text. */
+function screenTitle(rows) {
+  const trimmed = rows.map((row) => row.trim());
+  const rule = trimmed.findLastIndex((row) => /^[─━▔▁-]{8,}$/u.test(row));
+  return trimmed.slice(rule + 1).find((row) => row !== "") ?? trimmed.find((row) => row !== "") ?? null;
 }
 
 /** Types the text into the session of the tab, as keys of the person: core.session.input, or the input command of the terminal plugin. */

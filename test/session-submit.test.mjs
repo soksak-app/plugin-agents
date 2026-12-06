@@ -172,3 +172,37 @@ test("the tracker reads the prompts of the recorded session: each relayed prompt
     window.close();
   }
 });
+
+// The panels that /status and /config of claude 2.1.337 draw in place of the input line, recorded in a local instance: a box with the row
+// of its tabs as its title and `Esc to close` or `Esc to go back` in its row of keys, and no input line.
+const PANEL = { title: "Settings  Status   Config   Usage   Stats", question: null };
+
+test("a command line that the CLI takes and that replaces the input line with a panel is taken, with the panel named in the answer", async () => {
+  for (const [command, panel] of [["/status", "claude-status-panel"], ["/config", "claude-config-panel"]]) {
+    const typed = `claude-${command.slice(1)}-typed`;
+    const terminal = recorded("claude-input-empty", { [`claude-input-empty ${JSON.stringify(paste(command))}`]: typed });
+    const submitted = submitSession(terminal.call, grid(), { tab: "t", text: command }, null, terminal.options);
+    await turns();
+    // claude draws the panel after Enter and reports no program state: the panel ends the wait.
+    terminal.screen(panel);
+    assert.deepEqual(await submitted, { tab: "t", taken: true, screen: PANEL }, command);
+    assert.deepEqual(terminal.typed, [paste(command), "\r"]);
+    assert.equal(terminal.following, 0);
+  }
+});
+
+test("a prompt line after which the screen shows a box in place of the input line ends with an error that names the box once the program is idle", async () => {
+  const terminal = recorded("claude-submit-erased", { [`claude-submit-erased ${JSON.stringify(paste(POEM))}`]: "claude-submit-typed" });
+  let outcome = null;
+  const submitted = submitSession(terminal.call, grid(), { tab: "t", text: POEM }, null, terminal.options).then(
+    (value) => { outcome = { value }; }, (error) => { outcome = { error: error.message }; });
+  await turns();
+  assert.deepEqual(terminal.typed, [paste(POEM), "\r"]);
+  terminal.screen("claude-status-panel");
+  await turns();
+  assert.equal(outcome, null, "a box while no report came after Enter decides nothing");
+  terminal.program("idle");
+  await submitted;
+  assert.deepEqual(outcome, { error: `tab t shows "${PANEL.title}" in place of the input line of claude after the line, and claude is idle; read the screen of the tab` });
+  assert.equal(terminal.following, 0);
+});
