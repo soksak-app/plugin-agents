@@ -1,5 +1,5 @@
 # agents plugin repository 의 test, check 와 pack(docs/features.md). pack 은 pnpm pack 으로 release 를 쓴다.
-.PHONY: install test check check-app pack check-push install-hooks
+.PHONY: install test check check-app pack check-range install-hooks
 
 # test 는 이 plugin 의 테스트만 실행한다. exposure port 테스트는 development dependency @soksak/plugin-api 의 createExpose 를 import 한다.
 # The installation stage (core docs/spec/plugins.md#repositories): it installs the locked dependencies; the tests, checks and packs consume them without installing.
@@ -31,12 +31,12 @@ pack: check
 	@test -n "$(OUT)" || { echo "make pack OUT=<folder>" >&2; exit 2; }
 	pnpm pack --pack-destination $(OUT)
 
-# The checks that a push needs: the commit messages and the checklist history of the pushed range, because a published commit
-# is kept; CI runs the tests and checks on the pushed commits.
-# RANGE holds the commits of the pushed refs; the pre-push hook sets it, and it defaults to origin/main..HEAD.
-check-push:
-	pnpm exec sok-check commits "$(or $(RANGE),origin/main..HEAD)"
-	pnpm exec sok-check docs --range "$(or $(RANGE),origin/main..HEAD)"
+# The commit messages and the checklist history of RANGE, because a published commit is kept. CI runs it on the commits since the
+# previous release tag (core docs/spec/installation.md#release-checks). Example: make check-range RANGE=origin/main..HEAD
+check-range:
+	@test -n "$(RANGE)" || { echo "make check-range RANGE=<revision range>" >&2; exit 2; }
+	pnpm exec sok-check commits "$(RANGE)"
+	pnpm exec sok-check docs --range "$(RANGE)"
 
 # Sets this repository to use .githooks, which checks commit messages and records at commit time.
 install-hooks:

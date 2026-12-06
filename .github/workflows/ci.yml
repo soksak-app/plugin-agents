@@ -2,12 +2,12 @@ name: ci
 # build-machine: skip build reason=the release workflow packs the plugin; a plugin has no build of its own
 # build-machine: skip smoke reason=a plugin runs only inside the application; the core window checks start it
 
-# A push to main and a pull request run the checks; release.yml calls this workflow when a person starts a release.
+# The checks run only on a clear intent: release.yml calls this workflow when a person starts a release, and a person can start it
+# by hand. A push or a pull request starts nothing. A run checks the commits since the previous release tag
+# (core docs/spec/installation.md#release-checks).
 on:
-  push:
-    branches: [main]
   workflow_call:
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The commit message check reads every commit of the pushed range.
+          # The range check reads the commits since the previous release tag, which git describe finds among the fetched tags.
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -27,6 +27,5 @@ jobs:
         run: make test
       - name: Check
         run: make check
-      - name: Pushed range
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000')
-        run: make check-push RANGE=${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+      - name: Commits since the previous release
+        run: make check-range RANGE="$(git describe --tags --abbrev=0)..HEAD"
