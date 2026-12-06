@@ -19,8 +19,10 @@ const same = (a, b) => a.kind === b.kind && a.session === b.session && a.cwd ===
 /**
  * Creates the resume actions. read() resolves to the stored records by tab, or null where the window keeps no project data; write(change)
  * stores change(stored) of the stored records; command(name, params, surface) runs a declared command on the surface of a tab;
- * watch(name, surface, fn) follows a status of the surface of a tab and returns its stop; resume(tab, record) resumes the session of the
- * record in the tab; report(error) reports a failure that no caller receives. Returns {start, remember, sync, dispose}.
+ * watch(name, surface, fn, {requires, lost}) follows a status of the surface of a tab from each registration of it by the view of the tab,
+ * together with the exposure entries requires, calls lost() each time the view stops holding them, as at a reload of its page, and returns
+ * its stop; resume(tab, record) resumes the session of the record in the tab; report(error) reports a failure that no caller receives.
+ * Returns {start, remember, sync, dispose}.
  */
 export function createResumeActions({ read, write, command, watch, resume, report }) {
   // The last session of each tab, by tab.
@@ -43,9 +45,9 @@ export function createResumeActions({ read, write, command, watch, resume, repor
     }).catch(report);
   };
 
-  // Sets or clears the action of the tab as its session ended or runs. The page of the tab serves its actions once it gave the first
-  // value of <plugin>.actions, which a page that starts again after the service does later; a set that the page refuses is set again at
-  // the next value.
+  // Sets or clears the action of the tab as its session ended or runs. The page of the tab serves its actions once it registered the
+  // commands of the action and gave the first value of <plugin>.actions after them, which a page that starts again after the service, or
+  // after a reload of its own, does later; a set that the page refuses is set again at the next value.
   const apply = (tab) => {
     const entry = followed.get(tab);
     if (entry === undefined || !entry.ready) return;
@@ -65,7 +67,12 @@ export function createResumeActions({ read, write, command, watch, resume, repor
   // The tab is followed before its action is set, so the presses of the first value came before this follow and are not handled.
   const pressed = (tab, value) => {
     const entry = followed.get(tab);
-    if (entry === undefined || !Array.isArray(value?.presses)) return;
+    if (entry === undefined) return;
+    if (value === null) {
+      ended(entry);
+      return;
+    }
+    if (!Array.isArray(value?.presses)) return;
     if (entry.handled === null) {
       entry.handled = Number.isInteger(value.sequence) ? value.sequence : 0;
       entry.ready = true;
@@ -80,16 +87,32 @@ export function createResumeActions({ read, write, command, watch, resume, repor
     }
   };
 
+  // The view of the tab ended, as at a reload of its page: its watches give null, which can come before core.surfaces lists the end of
+  // its registrations. The new view holds no action of the old one and numbers its presses anew, so the action waits for its
+  // registration and its first value again.
+  const ended = (entry) => {
+    entry.ready = false;
+    entry.shown = false;
+    entry.handled = null;
+  };
+
   const follow = (tab, plugin, owned) => {
     const entry = { plugin, owned, ended: false, shown: false, ready: false, handled: null, stops: [] };
     followed.set(tab, entry);
     if (!owned) {
       entry.stops.push(watch(`${plugin}.session`, tab, (value) => {
+        if (value === null) {
+          ended(entry);
+          return;
+        }
         entry.ended = value?.exited === true;
         apply(tab);
       }));
     }
-    entry.stops.push(watch(`${plugin}.actions`, tab, (value) => pressed(tab, value)));
+    entry.stops.push(watch(`${plugin}.actions`, tab, (value) => pressed(tab, value), {
+      requires: [`command ${plugin}.action.set`, `command ${plugin}.action.clear`],
+      lost: () => ended(entry),
+    }));
   };
 
   const unfollow = (tab) => {

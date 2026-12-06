@@ -161,11 +161,15 @@ const resumeActions = createResumeActions({
   read: async () => (root === null ? null : (await bridge.runtime.data.get(TAB_SESSIONS)) ?? {}),
   write: (change) => bridge.runtime.data.change(TAB_SESSIONS, change),
   command: (name, params, surface) => bridge.runtime.command(name, params, { surface }),
-  // The status is followed from each registration of it by the view of the tab, as the input lines follow the screen.
-  watch: (name, surface, fn) => followRegistered(registrations, surface, [`status ${name}`], () => {
+  // The status is followed from each registration of it and of the required entries by the view of the tab, as the input lines follow
+  // the screen; the following ends, and lost runs, when the view stops holding them.
+  watch: (name, surface, fn, { requires = [], lost } = {}) => followRegistered(registrations, surface, [`status ${name}`, ...requires], () => {
     const stop = statusValues.watch(name, surface, fn);
     stop.ready?.catch((error) => reportError(WHERE, `resume action: ${name} of ${surface}: ${error?.message ?? error}`));
-    return stop;
+    return () => {
+      stop();
+      lost?.();
+    };
   }),
   resume: (tab, record) => commands["agents.session.resume"]({ ...record, tab }),
   report: (error) => reportError(WHERE, `resume action: ${error?.message ?? error}`),
