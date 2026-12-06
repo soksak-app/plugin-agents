@@ -117,6 +117,23 @@ export function writeTarget(grid, tab, terminal) {
 export async function submitSession(call, grid, { tab, text }, terminal = null, { follow, prompts } = {}) {
   if (typeof text !== "string" || text === "") throw new Error("text must be a non-empty text");
   if (LINE_BREAK.test(text)) throw new Error("text must not contain CR or LF");
+  // A submit of the same line into the same tab while one runs is that submit: the line is pasted and entered once.
+  const key = `${tab}\u0000${flatText(text)}`;
+  const running = SUBMITS.get(key);
+  if (running !== undefined) return running;
+  const submit = submitLine(call, grid, { tab, text }, terminal, { follow, prompts });
+  SUBMITS.set(key, submit);
+  try {
+    return await submit;
+  } finally {
+    SUBMITS.delete(key);
+  }
+}
+
+// The submits that run, by tab and line.
+const SUBMITS = new Map();
+
+async function submitLine(call, grid, { tab, text }, terminal, { follow, prompts }) {
   const target = writeTarget(grid, tab, terminal);
   const kind = tabKind(grid, tab);
   if (prompts === undefined || prompts === null) throw new Error(`the window reads no prompts of the session of tab ${tab}, so it cannot tell whether the agent took the line`);
@@ -126,8 +143,12 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
     if (value === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
     return value.text;
   };
+  // Whether the input line draws the line, also where the CLI wrapped it inside a word.
+  const drawn = ({ rows, width, cells }, now) => inputHolds(rows, kind, text, { width, cells }) || PASTED.test(now);
   const before = await screenRows(call, target, terminal);
-  if (line(before) !== "") await clearSession(call, grid, { tab }, terminal, { follow });
+  // A line that the input line already holds, such as the paste of a submit that ended before its Enter, is entered without a paste.
+  const held = drawn(before, line(before));
+  if (!held && line(before) !== "") await clearSession(call, grid, { tab }, terminal, { follow });
   // The prompts that the session gave so far: a later one of the same text is the line.
   const same = (value) => typeof value === "string" && sameDraft(value, text);
   const counts = () => {
@@ -142,15 +163,20 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
   const screen = followScreen(call, target, terminal, follow, { program: programOf(grid, tab)?.state ?? null });
   const stopPrompts = prompts.watch(() => screen.changed());
   try {
-    await typeInto(call, target, terminal, `${PASTE_START}${text}${PASTE_END}`);
     // Enter follows the draw of the line, so the CLI takes it on the line that it drew; claude may draw a long paste as a mark.
     // The screen that Enter is typed on: a box after Enter is one that the line led to only when the screen changed from it.
-    let typed = null;
-    await screen.until((current) => {
-      const now = line(current);
-      typed = current.rows;
-      return sameDraft(now, text) || PASTED.test(now) ? true : undefined;
-    });
+    let typed = before.rows;
+    if (!held) {
+      await typeInto(call, target, terminal, `${PASTE_START}${text}${PASTE_END}`);
+      await screen.until((current) => {
+        const now = line(current);
+        typed = current.rows;
+        if (drawn(current, now)) return true;
+        // A line that is not a part of the line drawn so far cannot become the line.
+        if (!drawing(now, text)) throw new Error(`the input line of tab ${tab} reads ${JSON.stringify(now)} after the paste, not the line`);
+        return undefined;
+      });
+    }
     // Only a report that arrives after Enter is a state after it: the screen and the program state are two statuses, so a draw that
     // still shows the line can arrive before the report that the program works.
     const entered = screen.reports();
@@ -174,7 +200,7 @@ export async function submitSession(call, grid, { tab, text }, terminal = null, 
         }
         return undefined;
       }
-      const holds = sameDraft(value.text, text) || PASTED.test(value.text);
+      const holds = drawn({ rows, width, cells }, value.text);
       if (command && !holds) return { tab, taken: true };
       if (holds && program.reports > entered && program.state === "idle") return { tab, taken: false, reason: `${kind} stays idle and the input line of tab ${tab} still holds ${JSON.stringify(text)}` };
       return undefined;
@@ -445,6 +471,13 @@ const PROMPT = { claude: /^❯(?:\s|$)/u, codex: /^›(?:\s|$)/u };
  * suggested next prompt that Tab accepts, and a dim cell reads as a blank. Without cells such a text reads as its text.
  */
 export function inputLine(rows, kind, { cells } = {}) {
+  const line = lineRows(rows, kind, { cells });
+  return line === null ? null : { text: line.text, rows: line.rows };
+}
+
+// The input line of inputLine with the rows that it reads: first, the index of its first row, trimmed, the rows of the screen without the
+// blanks at their end, and parts, the text of each row of the line without its mark and indent.
+function lineRows(rows, kind, { cells } = {}) {
   const trimmed = rows.map((row) => row.replace(/\s+$/u, ""));
   let first;
   let end;
@@ -463,7 +496,42 @@ export function inputLine(rows, kind, { cells } = {}) {
   }
   const typed = Array.isArray(cells) && cells.length === rows.length ? trimmed.map((row, index) => (index >= first && index < end ? typedText(cells[index]) : row)) : trimmed;
   const parts = typed.slice(first, end).map((row, index) => (index === 0 ? row.replace(PROMPT[kind], "") : row).trim());
-  return { text: parts.filter((part) => part !== "").join(" "), rows: end - first };
+  return { text: parts.filter((part) => part !== "").join(" "), rows: end - first, first, trimmed, parts };
+}
+
+/**
+ * The pattern of the text of the input line of the agent CLI of kind on the screen rows, or null without an input line: a text that the line
+ * draws matches it, its line breaks and runs of white space read as one space. The rows of the line join as inputLines tells them apart:
+ * after a row that ends a line the text has a space, and where the CLI wrapped the line onto the next row, at the columns of width (by
+ * default the length of the longest row), it has one space or none, because the CLI wraps a long word, such as a path, inside the word.
+ */
+function linePattern(rows, kind, { width, cells } = {}) {
+  const line = lineRows(rows, kind, { cells });
+  if (line === null) return null;
+  const columns = width ?? Math.max(0, ...rows.map((row) => row.length));
+  const escape = (value) => flatText(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  let pattern = "";
+  let last = null;
+  line.parts.forEach((part, index) => {
+    if (part === "") return;
+    if (last !== null) {
+      const above = line.trimmed[line.first + last];
+      // The row above ends a line when it would hold the first word of this row; else the CLI wrapped the line here.
+      pattern += last === index - 1 && above.length + 1 + part.split(/\s/u)[0].length > columns ? " ?" : " ";
+    }
+    pattern += escape(part);
+    last = index;
+  });
+  return pattern;
+}
+
+// A text with its line breaks and runs of white space as one space, without white space at its ends.
+const flatText = (value) => value.replace(/\s+/gu, " ").trim();
+
+/** Whether the input line of the agent CLI of kind on the screen rows draws text (linePattern). */
+export function inputHolds(rows, kind, text, { width, cells } = {}) {
+  const pattern = linePattern(rows, kind, { width, cells });
+  return pattern !== null && new RegExp(`^${pattern}$`, "u").test(flatText(text));
 }
 
 /**
@@ -1335,6 +1403,8 @@ const PASTE_START = "\u001b[200~";
 const PASTE_END = "\u001b[201~";
 // The mark that claude draws in place of a long paste.
 const PASTED = /\[Pasted text #\d+/u;
+// Whether the input line reads a start of text, as while the CLI draws a paste: its characters other than white space start those of text.
+const drawing = (now, text) => text.replace(/\s+/gu, "").startsWith(now.replace(/\s+/gu, ""));
 const sameDraft = (a, b) => a.replace(/\s+/gu, " ").trim() === b.replace(/\s+/gu, " ").trim();
 
 /**
@@ -1389,7 +1459,9 @@ export async function draftSession(call, grid, { tab, text, expect }, terminal =
       const value = inputValue(rows, kind, { width, cells });
       if (value === null) throw new Error(`the session of tab ${tab} shows no input line of ${kind}`);
       if (PASTED.test(value.text)) throw new Error(`the input line of tab ${tab} reads ${JSON.stringify(value.text)}, not the draft`);
-      return sameDraft(value.text, wanted) ? { tab, text: value.text } : undefined;
+      if (inputHolds(rows, kind, wanted, { width, cells })) return { tab, text: value.text };
+      if (!drawing(value.text, wanted)) throw new Error(`the input line of tab ${tab} reads ${JSON.stringify(value.text)} after the paste, not the draft`);
+      return undefined;
     });
   } finally {
     screen.stop();

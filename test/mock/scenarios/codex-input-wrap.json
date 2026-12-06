@@ -1,0 +1,53 @@
+{
+  "agent": {
+    "program": "/opt/homebrew/bin/codex",
+    "home": ".codex",
+    "ignored": "^(log|cache|plugins|packages|vendor_imports|ambient-suggestions|pets|tui-luna-reserve|computer-use|node_repl|generated_images|visualizations|backups|skills)(/|$)",
+    "exit": "/quit",
+    "answers": [
+      {
+        "pattern": "Update available[\\s\\S]*2\\. Skip",
+        "keys": "2\r"
+      },
+      {
+        "pattern": "Continue without trusting[\\s\\S]*enter confirm",
+        "keys": "3\r"
+      },
+      {
+        "pattern": "Do you trust the contents of this directory[\\s\\S]*(Press enter|enter confirm)",
+        "keys": "1\r"
+      }
+    ],
+    "ready": "Ask Codex to do anything|›\\s*$"
+  },
+  "steps": [
+    {
+      "type": "start",
+      "args": [
+        "--no-daemon",
+        "-m",
+        "gpt-5.6-luna"
+      ],
+      "ms": 10000
+    },
+    {
+      "type": "keys",
+      "keys": "\u001b[200~Run exactly this shell command and nothing else, asking me for the permission it needs: mkdir -p /opt/mock/projects/stack/projects/mock.approval-check-1/a . Then reply ok.\u001b[201~"
+    },
+    {
+      "type": "sleep",
+      "ms": 3000
+    },
+    {
+      "type": "keys",
+      "keys": "\u0015"
+    },
+    {
+      "type": "sleep",
+      "ms": 2000
+    },
+    {
+      "type": "exit"
+    }
+  ]
+}
