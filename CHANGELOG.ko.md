@@ -2,6 +2,7 @@
 
 [English](CHANGELOG.md)
 
+- A165: main push는 검사만 실행한다. 사람이 `gh workflow run release.yml -R soksak-app/plugin-agents --ref main`으로 release를 시작한다.
 - A158: plugin은 owned session의 화면 변경을 `runtime.session.watch`(F1873)로 알리는 core 0.0.76을 요구한다.
 - A163: 기록은 끝나거나 멈출 때 프로젝트 폴더와 `~/.claude.json`, `~/.claude/projects`, `/tmp/claude-<uid>`, `~/.codex/config.toml`의 그 항목을 지우고, 검사는 자기 임시 폴더를 지운다.
 - A159: `submit`은 `{tab, taken}`을 답한다. Enter 뒤 세션이 그 줄의 프롬프트를 주면 받은 것이고, Enter 뒤 program state 보고가 idle이고 그 뒤의 화면 읽기에도 줄이 남아 있으면, 두 status의 순서와 상관없이 이유와 함께 받지 않은 것이다. 사건으로만 기다린다.
