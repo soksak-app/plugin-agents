@@ -2,7 +2,7 @@
 // default while no stored group is named default, and empty otherwise. Enter or the add button runs agents.group.add, which stores the
 // group and then closes the dialog with its identifier. A refusal shows its text in the dialog and is written to the application log.
 import { createExpose } from "@soksak/plugin-api";
-import { createViewBridge } from "@soksak/plugin-api/view";
+import { createViewBridge, createViewReporter } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
 import { parseGroups } from "./groups.js";
 import { defaultGroupName } from "./dialog-rules.js";
@@ -19,7 +19,8 @@ const losses = [];
 let reportError = (where, text) => losses.push([where, text]);
 const bridge = createViewBridge({
   handler: window.webkit.messageHandlers["sok-view"],
-  report: (event) => { if (event.kind !== "open-calls") reportError("view calls", JSON.stringify(event)); },
+  // The reports of the calls are classed by core: the counts and the ends that a cancel or a closed surface caused are console records.
+  report: createViewReporter({ reportError: (error) => reportError("view calls", error.message), console: window.console }),
 });
 reportError = (where, text) => bridge.runtime.error(where, text);
 for (const [where, text] of losses.splice(0)) reportError(where, text);

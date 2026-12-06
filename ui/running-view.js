@@ -4,7 +4,7 @@
 // The section serves nothing that another page needs: a press on a row runs a command of the service, and only the command that opens
 // the relay dialog stays here, because a service presents nothing. The tree rules are those of running.js.
 import { createExpose } from "@soksak/plugin-api";
-import { createViewBridge } from "@soksak/plugin-api/view";
+import { createViewBridge, createViewReporter } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
 import { runningTree } from "./running.js";
 import { iconProgram, runningNodes } from "./tree-paths.js";
@@ -27,7 +27,8 @@ const losses = [];
 let reportError = (where, text) => losses.push([where, text]);
 const bridge = createViewBridge({
   handler: window.webkit.messageHandlers["sok-view"],
-  report: (event) => { if (event.kind !== "open-calls") reportError("view calls", JSON.stringify(event)); },
+  // The reports of the calls are classed by core: the counts and the ends that a cancel or a closed surface caused are console records.
+  report: createViewReporter({ reportError: (error) => reportError("view calls", error.message), console: window.console }),
 });
 reportError = (where, text) => bridge.runtime.error(where, text);
 for (const [where, text] of losses.splice(0)) reportError(where, text);

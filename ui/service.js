@@ -4,7 +4,7 @@
 // and the definitions, starts the soul sessions, which it owns, and lists the connected maker groups. The sections draw from its statuses
 // and run its commands; the commands that open a dialog stay with the sections, because a service presents nothing.
 import { createExpose } from "@soksak/plugin-api";
-import { createViewBridge } from "@soksak/plugin-api/view";
+import { createViewBridge, createViewReporter } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
 import { createMakerListing } from "./maker-listing.js";
 import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
@@ -38,7 +38,8 @@ const losses = [];
 let reportError = (where, text) => losses.push([where, text]);
 const bridge = createViewBridge({
   handler: window.webkit.messageHandlers["sok-view"],
-  report: (event) => { if (event.kind !== "open-calls") reportError("view calls", JSON.stringify(event)); },
+  // The reports of the calls are classed by core: the counts and the ends that a cancel or a closed surface caused are console records.
+  report: createViewReporter({ reportError: (error) => reportError("view calls", error.message), console: window.console }),
 });
 reportError = (where, text) => bridge.runtime.error(where, text);
 for (const [where, text] of losses.splice(0)) reportError(where, text);
