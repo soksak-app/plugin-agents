@@ -7,7 +7,7 @@ import test from "node:test";
 import { endSoulSession, launchDefinition, resumeSoulSession, sendSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
 import { INTERFACES, programInput } from "../ui/accounts.js";
 
-const ACCOUNT_FOLDER = "/config/plugin-data/agents/accounts";
+const ACCOUNT_FOLDER = "/data/soksak/accounts/agents";
 const ACCOUNTS = [{ id: "claude-main", kind: "claude" }];
 const SIZE = { width: 320, height: 640, scale: 2 };
 const ISOLATION = ["--setting-sources", "project,local", "--settings", '{"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}'];

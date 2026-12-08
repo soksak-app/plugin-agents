@@ -16,8 +16,7 @@ const group = (overrides = {}) => ({
   ...overrides,
 });
 
-const DATA = "/config/plugin-data/agents";
-const ACCOUNT_FOLDER = `${DATA}/accounts`;
+const ACCOUNT_FOLDER = "/data/soksak/accounts/agents";
 const CLAUDE = { id: "claude", kind: "claude" };
 const EMPTY = { groups: {}, definitions: {}, accounts: [CLAUDE] };
 const listed = (overrides = {}) => listGroup({ group: group(), stored: EMPTY, folder: "/config/plugins/moai/0.0.6", personHome: null, accountFolder: ACCOUNT_FOLDER, plugin: "terminal", root: "/work/project", ...overrides });

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { accountFolderOf, homeOf } from "../ui/accounts.js";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const exists = (path) => existsSync(new URL(`../${path}`, import.meta.url));
@@ -331,13 +332,14 @@ test("plugin.json declares the statuses agents.groups, agents.session.status, ag
 
 // The programs of the account homes (docs/spec/definitions.md#account-homes): the person home and the three programs of the accounts, and
 // home-prepare, which a member start runs for the home of its account (docs/spec/definitions.md#home-preparation).
-// Each program takes the kind and the home of the account, and each argument is a pattern that keeps the home in the accounts folder.
+// Each program takes the kind and the home of the account, and each argument is a pattern that keeps the home in the folder of the homes
+// of the plugin in the shared root of core, <shared root>/agents (core docs/spec/plugins.md#account-homes).
 // The program session reads the session files of the homes (docs/spec/sessions.md#programs): its mode, then a process id or the path of a
 // session file, then a home folder or a byte offset. The program relay-install takes its action and the claude home of the person only
 // (docs/spec/sessions.md#relay).
 test("plugin.json declares the programs person-home, account-status, account-login, account-logout, home-prepare, session and relay-install, whose account arguments stay in the account homes", () => {
   const kind = { pattern: "(claude|codex)" };
-  const home = { pattern: "/.+/accounts/[a-z][a-z0-9-]{0,39}" };
+  const home = { pattern: "/.+/accounts/agents/[a-z0-9_-]{1,40}" };
   const folder = { pattern: "/.+" };
   assert.deepEqual(manifest.programs, {
     "person-home": { program: "/usr/bin/printenv", args: ["HOME"] },
@@ -351,15 +353,41 @@ test("plugin.json declares the programs person-home, account-status, account-log
   const [action, claudeHome] = manifest.programs["relay-install"].args.map((arg) => new RegExp(`^(?:${arg.pattern})$`));
   for (const accepted of ["install", "remove", "state"]) assert.ok(action.test(accepted), `relay-install refuses ${accepted}`);
   assert.ok(claudeHome.test("/Users/p/.claude"), "relay-install refuses the claude home of the person");
-  assert.ok(!claudeHome.test("/Users/p/Library/Application Support/soksak/plugin-data/agents/accounts/account-1"), "relay-install accepts an account home");
+  assert.ok(!claudeHome.test("/Users/p/Library/Application Support/soksak/accounts/agents/account-1"), "relay-install accepts an account home");
   for (const name of ["account-status", "account-login", "account-logout", "home-prepare"]) {
     const program = manifest.programs[name].program.slice("plugin:".length);
     assert.ok(exists(program), `${program} does not exist`);
     const [kindArg, homeArg] = manifest.programs[name].args.map((arg) => new RegExp(`^(?:${arg.pattern})$`));
     for (const accepted of ["claude", "codex"]) assert.ok(kindArg.test(accepted), `${name} refuses ${accepted}`);
     assert.ok(!kindArg.test("gemini"), `${name} accepts gemini`);
-    assert.ok(homeArg.test("/Users/p/Library/Application Support/soksak/plugin-data/agents/accounts/account-1"), `${name} refuses an account home`);
-    assert.ok(!homeArg.test("/Users/p/Library/Application Support/soksak/plugin-data/agents/homes/account-1"), `${name} accepts a home outside accounts`);
+    assert.ok(homeArg.test("/Users/p/Library/Application Support/soksak/accounts/agents/account-1"), `${name} refuses an account home`);
+    assert.ok(!homeArg.test("/Users/p/Library/Application Support/soksak/accounts/terminal/account-1"), `${name} accepts a home of another plugin`);
+    assert.ok(!homeArg.test("/Users/p/Library/Application Support/soksak/plugin-data/agents/accounts/account-1"), `${name} accepts a home of the earlier layout`);
+  }
+});
+
+// The home that the page passes to an account program is the home that core names: <accountsFolder>/<id>, with accountsFolder the
+// start value <shared root>/agents and id an identifier of core (^[a-z0-9_-]{1,40}$, core docs/spec/plugins.md#account-homes). The
+// host refuses a run whose argument the declared pattern does not match, so each home that core names on each system, and with
+// SOKSAK_ACCOUNTS_DIR, must match the home pattern of every account program, and an identifier that core refuses must not.
+test("the home pattern of every account program accepts each home that core names for an account of agents", () => {
+  const roots = [
+    "/Users/p/Library/Application Support/soksak/accounts",
+    "/home/p/.local/share/soksak/accounts",
+    "/run/user data/soksak/accounts",
+  ];
+  const accepted = ["a", "9", "_", "-", "work_2-b", "shared-claude", "a".repeat(40)];
+  const refused = ["", "Account", "a.b", "a/b", "../x", "a".repeat(41)];
+  for (const name of ["account-status", "account-login", "account-logout", "home-prepare"]) {
+    const homeArg = new RegExp(`^(?:${manifest.programs[name].args[1].pattern})$`);
+    for (const root of roots) {
+      const folder = accountFolderOf({ accountsFolder: `${root}/agents` });
+      for (const id of accepted) {
+        const home = homeOf({ id, kind: "claude" }, folder).folder;
+        assert.ok(homeArg.test(home), `${name} refuses the home ${home} that core names`);
+      }
+      for (const id of refused) assert.ok(!homeArg.test(`${folder}/${id}`), `${name} accepts the identifier ${JSON.stringify(id)} that core refuses`);
+    }
   }
 });
 

@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { KINDS, accountAddOf, accountFolderOf, homeOf, parseAccountFolder, parseAccounts } from "../ui/accounts.js";
 
-const DATA = "/config/plugin-data/agents";
-const ACCOUNTS_FOLDER = `${DATA}/accounts`;
+// The folder of the homes of the plugin in the shared root of core, the start value accountsFolder (core docs/spec/plugins.md#account-homes).
+const ACCOUNTS_FOLDER = "/Users/p/Library/Application Support/soksak/accounts/agents";
 const CLAUDE = { id: "claude-main", kind: "claude" };
 const CODEX = { id: "codex-main", kind: "codex" };
 
@@ -17,9 +17,10 @@ test("KINDS names the configuration variable and the label of claude and codex",
   });
 });
 
-test("accountFolderOf gives the accounts folder under the data folder of the plugin and refuses a relative data folder", () => {
-  assert.equal(accountFolderOf(DATA), ACCOUNTS_FOLDER);
-  assert.throws(() => accountFolderOf("relative"), /the data folder of the plugin must be an absolute path/);
+test("accountFolderOf gives the start value accountsFolder of the view and refuses a start without it or with a relative folder", () => {
+  assert.equal(accountFolderOf({ dataFolder: "/config/plugin-data/agents", accountsFolder: ACCOUNTS_FOLDER }), ACCOUNTS_FOLDER);
+  assert.throws(() => accountFolderOf({ dataFolder: "/config/plugin-data/agents" }), /^Error: the start value accountsFolder is undefined, not an absolute folder; core 0\.0\.78 gives it$/);
+  assert.throws(() => accountFolderOf({ accountsFolder: "accounts/agents" }), /^Error: the start value accountsFolder is "accounts\/agents", not an absolute folder; core 0\.0\.78 gives it$/);
 });
 
 test("parseAccountFolder accepts null and an absolute folder and refuses another value, naming the key", () => {

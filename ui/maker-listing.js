@@ -2,7 +2,7 @@
 // project runs whatever its layout, creates one driver with its view bridge (docs/spec/service.md). The rules of the records are those of
 // makers-import.js and makers.js; the driver only reads the stored values, writes the planned ones and defines the roles.
 import { parseGroups } from "./groups.js";
-import { accountAddOf, accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
+import { accountAddOf, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { parseDefinitions } from "./definition-records.js";
 import { terminalPlugin } from "./definition-commands.js";
 import { listGroup, storedChanges } from "./makers-import.js";
@@ -21,8 +21,8 @@ export function withProjectListing(root, task) {
 }
 
 // A listing driver of one page. bridge is the view bridge of the page, reportError writes an error to the application log, dataFolder is the
-// data folder of the plugin and root is the project root of the window.
-export function createMakerListing({ bridge, reportError, dataFolder, root, groupStatus }) {
+// data folder of the plugin, accountsFolder the folder of the homes of its accounts (accountFolderOf) and root is the project root of the window.
+export function createMakerListing({ bridge, reportError, dataFolder, accountsFolder, root, groupStatus }) {
   // The rules of the commands that the listing calls take the same values as the commands of the page.
   const api = { data: bridge.runtime.data, calls: bridge.calls, settings: bridge.runtime.settings, program: bridge.runtime.program, dataFolder };
   // The connected maker groups of agents.makers, read on load and on each change of core.contributions.
@@ -105,7 +105,7 @@ export function createMakerListing({ bridge, reportError, dataFolder, root, grou
     // before any listing reads it (docs/spec/definitions.md#keys); a refusal is reported.
     async start() {
       try {
-        const folder = accountFolderOf(dataFolder);
+        const folder = accountsFolder;
         if (parseAccountFolder((await bridge.runtime.data.get(ACCOUNT_FOLDER)) ?? null) !== folder) await bridge.runtime.data.change(ACCOUNT_FOLDER, () => folder);
       } catch (error) {
         reportError(WHERE, `account-folder could not be stored: ${error?.message ?? error}`);

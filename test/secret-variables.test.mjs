@@ -52,7 +52,7 @@ test("a definition stores the secret reference and resolves it without a value i
   const launch = launchOf(moai, moai.agents[0], { maker: "/m", home: "/h", account: "claude", personHome: null, contributor: CONTRIBUTOR });
   const definitions = defineDefinition({}, ACCOUNTS, { id: "reviewer", name: "Reviewer", account: "claude", plugin: "terminal", cwd: "/work/project", maker: "moai", launch });
   assert.deepEqual(definitions.reviewer.launch.secrets, { MOAI_KEY: { plugin: CONTRIBUTOR, key: "api-key" } });
-  const resolved = resolveDefinition(definitions, [CLAUDE], "/config/plugin-data/agents/accounts", "reviewer");
+  const resolved = resolveDefinition(definitions, [CLAUDE], "/data/soksak/accounts/agents", "reviewer");
   assert.deepEqual(resolved.secrets, [{ name: "MOAI_KEY", plugin: CONTRIBUTOR, key: "api-key" }]);
   assert.ok(!resolved.args.some((arg) => arg.startsWith("MOAI_KEY=")), JSON.stringify(resolved.args));
 });

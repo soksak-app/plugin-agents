@@ -9,7 +9,7 @@ import { exposurePort } from "./exposure-port.js";
 import { createMakerListing } from "./maker-listing.js";
 import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { showSession } from "./sessions.js";
-import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
+import { accountFolderOf, parseAccounts } from "./accounts.js";
 import { sessionStatus as listStatus } from "./sessions/rows.js";
 import { createInputLines } from "./sessions/input-lines.js";
 import { createSessionTracker } from "./sessions/tracker.js";
@@ -92,7 +92,7 @@ async function homes(kind) {
   });
   const person = await personHome;
   const accounts = parseAccounts((await bridge.runtime.data.get("accounts")) ?? []);
-  const folder = parseAccountFolder((await bridge.runtime.data.get("account-folder")) ?? null) ?? accountFolderOf(start.dataFolder);
+  const folder = accountFolderOf(start);
   const own = kind === "claude" ? [`${person}/.claude`] : kind === "codex" ? [`${person}/.codex`] : [];
   return [...own, ...accounts.filter((account) => account.kind === kind).map((account) => `${folder}/${account.id}`)];
 }
@@ -100,7 +100,7 @@ async function homes(kind) {
 // The folders that session watch follows for a kind: the home of the person and the folder of the account homes.
 async function watchRoots(kind) {
   const all = await homes(kind);
-  const folder = parseAccountFolder((await bridge.runtime.data.get("account-folder")) ?? null) ?? accountFolderOf(start.dataFolder);
+  const folder = accountFolderOf(start);
   return [...new Set(all.map((home) => (home.startsWith(`${folder}/`) ? folder : home)))];
 }
 
@@ -428,5 +428,5 @@ bridge.runtime.status.watch("core.plugin-categories", (value) => { terminals = A
 if (root !== null) {
   bridge.runtime.data.on(() => { readGroups(); });
   await readGroups();
-  await createMakerListing({ bridge, reportError, dataFolder: start.dataFolder, root, groupStatus }).start();
+  await createMakerListing({ bridge, reportError, dataFolder: start.dataFolder, accountsFolder: accountFolderOf(start), root, groupStatus }).start();
 }
