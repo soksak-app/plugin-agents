@@ -40,7 +40,7 @@ test("a resume in the owned session of a tab submits the line to that session", 
   const calls = [];
   const call = async (name, params) => { calls.push([name, params]); return null; };
   assert.deepEqual(await resumeSessionInTab(call, grid(), { ...claude, tab: "o" }, terminal()), { card: "c", tab: "o" });
-  assert.deepEqual(calls, [["core.session.submit", { session: "o1", text: "cd /work/app && claude --resume 0b1c2d3e-aaaa-4bbb-8ccc-1234567890ab" }]]);
+  assert.deepEqual(calls, [["core.session.send", { session: "o1", text: "cd /work/app && claude --resume 0b1c2d3e-aaaa-4bbb-8ccc-1234567890ab" }]]);
 });
 
 test("a resume in a tab refuses a tab whose agent runs, whose program works or waits, or whose shell runs a command", async () => {
@@ -104,7 +104,7 @@ test("a resume in the tab of an owned session that runs types the resume line in
   const owned = ownedSessions({ open: true });
   const calls = [];
   await resumeSessionInTab(async (name, params) => { calls.push([name, params]); }, grid(), { ...claude, tab: "o" }, terminal(), owned);
-  assert.deepEqual(calls, [["core.session.submit", { session: "o1", text: `cd /work/app && claude --resume ${claude.session}` }]]);
+  assert.deepEqual(calls, [["core.session.send", { session: "o1", text: `cd /work/app && claude --resume ${claude.session}` }]]);
 });
 
 test("a refused restart of the tab of an owned session ends the new session and is the refusal of the resume", async () => {

@@ -1,11 +1,12 @@
 // The soul sessions of the definitions section (A74, docs/spec/definitions.md#soul-sessions): agents.session.start opens the owned
-// session of a definition, or of the leader of a group, and submits the message as its first input; agents.session.status reads the
+// session of a definition, or of the leader of a group, with the input of its CLI, and sends the message as its first input; agents.session.status reads the
 // state of each session that the page started. The target is resolved with the rules of groups.js and definition-records.js, and the
 // session is opened with the owned session commands of core (core docs/spec/plugins.md#owned-sessions). The call function is the view's
 // core command call.
 
 import { parseGroups } from "./groups.js";
 import { resolveDefinition } from "./definition-records.js";
+import { programInput } from "./accounts.js";
 
 const LINE_BREAK = /[\r\n]/;
 const positive = (value) => Number.isFinite(value) && value > 0;
@@ -50,8 +51,9 @@ function launchOptions({ acceptAll, agent, resume, isolation, directory }) {
 }
 
 /**
- * Resolves the session of a definition the way a start opens it: {plugin, params, cwd}, with params {program, args, role, directory}, where
- * directory is the working folder of the definition. data holds the stored groups, definitions, accounts and accountFolder, the terminal
+ * Resolves the session of a definition the way a start opens it: {plugin, params, cwd, input}, with params {program, args, role, directory},
+ * where directory is the working folder of the definition, and input the input of the CLI of the account in the table of CLI interfaces,
+ * absent for a CLI without an entry. data holds the stored groups, definitions, accounts and accountFolder, the terminal
  * plugins of core.plugin-categories and the project of the page. Refuses what resolveSoulTarget refuses, a project other than the page's,
  * and a plugin that is not a terminal plugin.
  */
@@ -75,7 +77,15 @@ async function resolveLaunch(data, { group, definition, project, acceptAll, agen
   // session opens (docs/spec/definitions.md#home-preparation).
   await data.prepare(account.kind, `${data.accountFolder}/${account.id}`, folder);
   const args = launchArguments(target.args, account.kind, options);
-  return { plugin: target.plugin, params: { program: target.program, args, role: target.role, directory: folder }, cwd: folder, secrets: target.secrets };
+  // The program of the session is env, which starts the CLI of the account kind; the input is that of the CLI (A189).
+  const input = programInput(account.kind);
+  return {
+    plugin: target.plugin,
+    params: { program: target.program, args, role: target.role, directory: folder },
+    cwd: folder,
+    ...(input === undefined ? {} : { input }),
+    secrets: target.secrets,
+  };
 }
 
 /**
@@ -94,12 +104,12 @@ export function resolveSoulTarget(groupsValue, group, definition) {
 }
 
 /**
- * Starts the session of the target and sends the message to it. data holds the stored groups, definitions, accounts and accountFolder,
+ * Starts the session of the target, with the input of its CLI, and sends the message to it. data holds the stored groups, definitions, accounts and accountFolder,
  * the terminal plugins of core.plugin-categories, the project of the page and the size of the page. Returns {session}.
  *
  * The session opens deferred with the secret variables of the launch as env (docs/spec/definitions.md#secrets): each value is read with
  * core.settings.secret.read, held in memory until the open request, and sent in no other request or error text. Then the session starts,
- * and the message is submitted. A start or a message that core refuses after the session opened ends that session, and the command fails
+ * and the message is sent with core.session.send. A start or a message that core refuses after the session opened ends that session, and the command fails
  * with the refusal text.
  */
 export async function startSoulSession(call, { group, definition, project, message, acceptAll, agent, resume }, data) {
@@ -116,6 +126,7 @@ export async function startSoulSession(call, { group, definition, project, messa
     size: { width, height, scale },
     env,
     deferred: true,
+    ...(launch.input === undefined ? {} : { input: launch.input }),
   });
   const session = reply?.session;
   if (typeof session !== "string" || session === "") throw new Error("core.session.open reply has no session");
@@ -126,7 +137,7 @@ export async function startSoulSession(call, { group, definition, project, messa
   }
   if (message === undefined) return { session };
   try {
-    await call("core.session.submit", { session, text: message });
+    await call("core.session.send", { session, text: message });
   } catch (error) {
     await endRefused(call, session, "got no message", error);
   }
@@ -194,13 +205,13 @@ export async function endSoulSession(call, { session }, started) {
 }
 
 /**
- * Submits a text to a session that the page started, with core.session.submit (A85). A session that the page did not start is refused,
- * and so is a text that is not a text or that holds CR or LF, which core.session.submit refuses only after a call; nothing is submitted then.
+ * Sends a text to a session that the page started, with core.session.send (A85). A session that the page did not start is refused,
+ * and so is a text that is not a text or that holds CR or LF, which core.session.send refuses only after a call; nothing is sent then.
  */
 export async function sendSoulSession(call, { session, text }, started) {
   if (!started.includes(session)) throw new Error(`session ${session} was not started by agents`);
   if (typeof text !== "string") throw new Error("text must be a text");
   if (LINE_BREAK.test(text)) throw new Error("text must not contain CR or LF");
-  await call("core.session.submit", { session, text });
+  await call("core.session.send", { session, text });
   return null;
 }

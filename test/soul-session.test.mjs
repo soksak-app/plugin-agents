@@ -5,12 +5,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { endSoulSession, launchDefinition, resumeSoulSession, sendSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
+import { INTERFACES, programInput } from "../ui/accounts.js";
 
 const ACCOUNT_FOLDER = "/config/plugin-data/agents/accounts";
 const ACCOUNTS = [{ id: "claude-main", kind: "claude" }];
 const SIZE = { width: 320, height: 640, scale: 2 };
 const ISOLATION = ["--setting-sources", "project,local", "--settings", '{"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}'];
 const HOME_VARIABLE = `CLAUDE_CONFIG_DIR=${ACCOUNT_FOLDER}/claude-main`;
+// The input of each CLI in the table of CLI interfaces (A189, docs/spec/definitions.md#cli-interfaces).
+const CLAUDE_INPUT = { steer: "\r", sendNow: "\u0018\u0013" };
+const CODEX_INPUT = { steer: "\r", sendNow: "\r" };
 const DEFINITIONS = {
   reviewer: { name: "Reviewer", account: "claude-main", plugin: "terminal", role: "reviewer", cwd: "/work/project" },
   planner: { name: "Planner", account: "claude-main", plugin: "other-terminal", role: "planner", cwd: "/work/project" },
@@ -44,7 +48,7 @@ function recorder(reply = () => null) {
 
 const opened = (session = "s-1") => (name) => (name === "core.session.open" ? { session } : {});
 
-test("agents.session.start with a definition opens its session and submits the message as its first input", async () => {
+test("agents.session.start with a definition opens its session with the input of claude and sends the message as its first input", async () => {
   const { call, calls } = recorder(opened());
   const result = await startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", message: "Review the plan" }, DATA);
   assert.deepEqual(result, { session: "s-1" });
@@ -57,10 +61,11 @@ test("agents.session.start with a definition opens its session and submits the m
         size: SIZE,
         env: [],
         deferred: true,
+        input: CLAUDE_INPUT,
       },
     },
     { name: "core.session.start", params: { session: "s-1" } },
-    { name: "core.session.submit", params: { session: "s-1", text: "Review the plan" } },
+    { name: "core.session.send", params: { session: "s-1", text: "Review the plan" } },
   ]);
 });
 
@@ -102,11 +107,11 @@ test("agents.session.start refuses a project other than the project of its page,
 
 test("agents.session.start ends the session when its message is refused, and fails with the refusal text", async () => {
   const { call, calls } = recorder((name) => {
-    if (name === "core.session.submit") throw new Error("session s-2 is not open");
+    if (name === "core.session.send") throw new Error("session s-2 is not open");
     return name === "core.session.open" ? { session: "s-2" } : {};
   });
   await assert.rejects(startSoulSession(call, { group: "alpha", project: "/work/project", message: "Start" }, DATA), /session s-2 is not open; session s-2 ended/);
-  assert.deepEqual(calls.map((entry) => entry.name), ["core.session.open", "core.session.start", "core.session.submit", "core.session.end"]);
+  assert.deepEqual(calls.map((entry) => entry.name), ["core.session.open", "core.session.start", "core.session.send", "core.session.end"]);
   assert.deepEqual(calls[3].params, { session: "s-2" });
 });
 
@@ -148,11 +153,11 @@ test("agents.session.end refuses a session that the page did not start, and ends
   assert.deepEqual(calls, []);
 });
 
-// A85: agents.session.send submits a text to a session that the page started, so a maker surface sends a later message to its soul.
-test("agents.session.send submits the text to a session that the page started with core.session.submit", async () => {
+// A85: agents.session.send sends a text to a session that the page started, so a maker surface sends a later message to its soul.
+test("agents.session.send sends the text to a session that the page started with core.session.send", async () => {
   const { call, calls } = recorder();
   assert.equal(await sendSoulSession(call, { session: "s-1", text: "make the cat jump higher" }, ["s-1"]), null);
-  assert.deepEqual(calls, [{ name: "core.session.submit", params: { session: "s-1", text: "make the cat jump higher" } }]);
+  assert.deepEqual(calls, [{ name: "core.session.send", params: { session: "s-1", text: "make the cat jump higher" } }]);
 });
 
 test("agents.session.send refuses a session that the page did not start, a text that is not a text and a text with CR or LF, and submits nothing", async () => {
@@ -208,6 +213,9 @@ test("codex runs without its daemon and gets no isolation arguments, and acceptA
   const launches = new Map([["s-1", { group: "alpha", definition: "reviewer", project: "/work/project" }]]);
   await resumeSoulSession(resumed.call, { session: "s-1", kind: "codex", conversation: "thread-1" }, launches, codex);
   assert.deepEqual(resumed.calls[0].params.params.args, [`CODEX_HOME=${ACCOUNT_FOLDER}/codex-main`, "codex", "--no-daemon", "resume", "thread-1"]);
+  // A189: each open of a codex session passes the input of codex.
+  assert.deepEqual(calls[0].params.input, CODEX_INPUT);
+  assert.deepEqual(resumed.calls[0].params.input, CODEX_INPUT);
 });
 
 // A82-1 (docs/spec/definitions.md#soul-sessions): a soul session carries no isolation arguments, because isolation is a room policy that
@@ -216,13 +224,34 @@ test("agents.session.start opens a soul session of claude with no isolation argu
   assert.deepEqual(await startedArgs({ message: "Start" }), [HOME_VARIABLE, "claude"]);
 });
 
-test("agents.definition.launch returns the plugin, the params and the working folder of the definition", async () => {
+test("agents.definition.launch returns the plugin, the params, the working folder and the input of the definition", async () => {
   const launch = await launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project" });
   assert.deepEqual(launch, {
     plugin: "terminal",
     params: { program: "env", args: [HOME_VARIABLE, "claude"], role: "reviewer", directory: "/work/project" },
     cwd: "/work/project",
+    input: CLAUDE_INPUT,
   });
+});
+
+// A189 (docs/spec/definitions.md#cli-interfaces): the input of a launch is the input of the CLI of the account in the table of CLI
+// interfaces, which the room passes to its own core.session.open.
+test("agents.definition.launch returns the input of codex for a definition of a codex account", async () => {
+  const codex = { ...DATA, accounts: [{ id: "codex-main", kind: "codex" }], definitions: { ...DATA.definitions, reviewer: { ...DATA.definitions.reviewer, account: "codex-main" } } };
+  const launch = await launchDefinition(codex, { group: "alpha", definition: "reviewer", project: "/work/project" });
+  assert.deepEqual(launch.input, CODEX_INPUT);
+});
+
+test("the table of CLI interfaces gives the input of a program by its base name, and none for a program without an entry", () => {
+  assert.deepEqual(programInput("claude"), CLAUDE_INPUT);
+  assert.deepEqual(programInput("codex"), CODEX_INPUT);
+  assert.deepEqual(programInput("/usr/local/bin/codex"), CODEX_INPUT);
+  assert.equal(programInput("gemini"), undefined);
+  assert.equal(programInput("env"), undefined);
+  // A caller that changes the answer leaves the table as it is.
+  programInput("claude").steer = "x";
+  assert.deepEqual(programInput("claude"), CLAUDE_INPUT);
+  assert.deepEqual(Object.keys(INTERFACES).sort(), ["claude", "codex"]);
 });
 
 test("agents.definition.launch adds the isolation arguments of claude only when isolation is true", async () => {
@@ -296,10 +325,11 @@ test("a member launch with a secret variable opens deferred with the value in en
         size: SIZE,
         env: [{ name: "MOAI_KEY", value: SECRET }],
         deferred: true,
+        input: CLAUDE_INPUT,
       },
     },
     { name: "core.session.start", params: { session: "s-1" } },
-    { name: "core.session.submit", params: { session: "s-1", text: "Review the plan" } },
+    { name: "core.session.send", params: { session: "s-1", text: "Review the plan" } },
   ]);
   const others = calls.filter((entry) => entry.name !== "core.session.open").map((entry) => JSON.stringify(entry.params));
   assert.equal(others.some((text) => text.includes(SECRET)), false);

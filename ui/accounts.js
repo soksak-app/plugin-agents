@@ -6,6 +6,20 @@ const ACCOUNT_ID = /^[a-z0-9_-]{1,40}$/;
 const MEMBERS = ["id", "kind"];
 // The variable through which each kind reads its configuration home, and the label of the kind in plugin.json.
 export const KINDS = { claude: { variable: "CLAUDE_CONFIG_DIR", label: "Claude Code" }, codex: { variable: "CODEX_HOME", label: "Codex" } };
+// The table of CLI interfaces (A189, docs/spec/definitions.md#cli-interfaces): one entry for each agent CLI, keyed by the base name of its
+// program, as the kind of an account names it. input is the input that core.session.open takes: steer, the bytes typed after a pasted
+// text to deliver it into the running work at its next point, and sendNow, the bytes that deliver it at once. Claude Code steers with
+// Enter and sends now with Ctrl+X Ctrl+S (chat:sendNow); Codex steers with Enter and has no separate key, so Enter sends now as well.
+export const INTERFACES = {
+  claude: { input: { steer: "\r", sendNow: "\u0018\u0013" } },
+  codex: { input: { steer: "\r", sendNow: "\r" } },
+};
+
+// The input of a program in the table of CLI interfaces, by the base name of the program; undefined for a program without an entry.
+export function programInput(program) {
+  const base = String(program).split(/[\\/]/u).pop();
+  return Object.hasOwn(INTERFACES, base) ? { ...INTERFACES[base].input } : undefined;
+}
 const WHERE = "plugin-data.json plugins.agents.accounts";
 
 // Throws with the text of the rule when the value is not a list of {id, kind} with no repeated identifier. The list keeps the order in

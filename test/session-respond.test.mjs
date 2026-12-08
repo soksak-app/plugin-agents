@@ -38,7 +38,7 @@ function recorded(start, moves) {
       }
       return null;
     }
-    if (name === "core.session.submit") {
+    if (name === "core.session.send") {
       submitted.push(params.text);
       return null;
     }

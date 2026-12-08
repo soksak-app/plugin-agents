@@ -1,6 +1,6 @@
 // The commands of the followed sessions (docs/spec/sessions.md#commands): a reader such as a GUI page reads the conversation and the meta
 // values of a session, submits a line to it, answers the list that the program waits on, and resumes a past session. Writes go only
-// through the terminal session of the tab: core.session.submit, core.session.read and core.session.input of an owned session that the tab
+// through the terminal session of the tab: core.session.send, core.session.read and core.session.input of an owned session that the tab
 // shows, and for another tab of the terminal plugin of the setting terminalPlugin the declared commands of that plugin on the surface of the
 // tab. terminal is {plugin, command(name, params, surface), session(surface)}: the plugin of the setting, the run of its command on a
 // surface, and the value of its status <plugin>.session on a surface; null while no terminal plugin is set.
@@ -724,7 +724,7 @@ export async function resumeSession(call, { kind, session, cwd, home, defaultHom
 /**
  * Resumes a past session of the kind in the terminal tab tab of grid whose agent ended, as the person does at the prompt of its shell:
  * types the command line `cd <cwd> && <program> <args>` of the resume, the words quoted for a POSIX shell, through the session of the tab
- * (core.session.submit for the owned session that the tab shows, else <plugin>.submit of the terminal plugin on the surface of the tab), so
+ * (core.session.send for the owned session that the tab shows, else <plugin>.submit of the terminal plugin on the surface of the tab), so
  * the tab, and every page drawn over it, follows the resumed session. A tab whose session ended has no shell to type into: for a tab of
  * the terminal plugin, whose session ends with its program when the agent was that program, <plugin>.session.restart {program, args,
  * directory} on its surface starts the resume as the program of a new session in the same tab; for an owned session that ended, which
@@ -757,7 +757,7 @@ export async function resumeSessionInTab(call, grid, { kind, session, cwd, home,
       throw error;
     }
   } else if (target.session !== undefined) {
-    await call("core.session.submit", { session: target.session, text });
+    await call("core.session.send", { session: target.session, text });
   } else if ((await terminal.session(target.surface))?.exited === true) {
     // The session of the tab ended with its program, as a tab whose program is the agent ends, so no shell reads a line: the terminal
     // plugin starts the resume as the program of a new session in the same tab.
@@ -1450,7 +1450,7 @@ async function respondTo({ call, target, terminal, kind, read, box, screen }, { 
       await typeInto(call, target, terminal, "\r");
       // codex declines the call and gives the person the composer: the text is the next prompt.
       await until((now, rows) => !same(now) && inputLine(rows, "codex") !== null);
-      if (target.session !== undefined) await call("core.session.submit", { session: target.session, text: value });
+      if (target.session !== undefined) await call("core.session.send", { session: target.session, text: value });
       else await terminal.command(`${terminal.plugin}.submit`, { text: value }, target.surface);
       return { tab, action, done: true, screen: { title: box.title, question: box.question } };
     }
