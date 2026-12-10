@@ -13,7 +13,7 @@ const SERVED = [
   "agents.running.select", "agents.session.show", "agents.session.seen", "agents.session.read", "agents.session.meta", "agents.session.submit",
   "agents.session.choices", "agents.session.answer", "agents.session.respond", "agents.session.draft", "agents.session.interrupt", "agents.session.clear", "agents.session.warnings", "agents.session.resume",
   "agents.session.history", "agents.session.relay", "agents.session.start", "agents.definition.launch", "agents.session.end",
-  "agents.session.send", "agents.group.create", "agents.definition.define", "agents.definition.change", "agents.definition.remove",
+  "agents.session.send", "agents.session.sendnow", "agents.group.create", "agents.definition.define", "agents.definition.change", "agents.definition.remove",
   "agents.group.leader",
 ];
 const STATUSES = ["agents.session.list", "agents.session.status", "agents.groups", "agents.command.progress", "agents.programs"];

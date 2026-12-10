@@ -35,18 +35,17 @@ export function launchArguments(args, kind, { acceptAll, agent, resume, isolatio
   return [...launched, ...accept, ...(agent === undefined ? [] : ["--agent", agent]), ...resume];
 }
 
-// Checks the options of a launch: each value that is given must have its form; an absent option has its default. A folder is absolute
-// when it starts at the root of a POSIX path or at a drive letter of a Windows path.
+// Checks options before resolving a definition or preparing its home. A directory is an absolute path when it starts at a POSIX root or a Windows drive root.
 function launchOptions({ acceptAll, agent, resume, isolation, directory }) {
   if (directory !== undefined && (typeof directory !== "string" || !/^(\/|[A-Za-z]:[\\/])/.test(directory))) {
-    throw new Error("directory must be an absolute folder");
+    throw new Error("directory must be an absolute path");
   }
+  if (isolation !== undefined && typeof isolation !== "boolean") throw new Error("isolation must be a boolean");
   if (acceptAll !== undefined && typeof acceptAll !== "boolean") throw new Error("acceptAll must be a boolean");
   if (agent !== undefined && (typeof agent !== "string" || agent === "")) throw new Error("agent must be a non-empty text");
   if (resume !== undefined && (!Array.isArray(resume) || !resume.every((one) => typeof one === "string"))) {
     throw new Error("resume must be a list of texts");
   }
-  if (isolation !== undefined && typeof isolation !== "boolean") throw new Error("isolation must be a boolean");
   return { acceptAll: acceptAll ?? false, agent, resume: resume ?? [], isolation: isolation ?? false };
 }
 
@@ -64,9 +63,9 @@ export async function launchDefinition(data, options) {
 
 // The launch of a definition with the secret variables that the session reads from core before it opens (definitions.md#secrets).
 async function resolveLaunch(data, { group, definition, project, acceptAll, agent, resume, isolation, directory }) {
+  const options = launchOptions({ acceptAll, agent, resume, isolation, directory });
   const id = resolveSoulTarget(data.groups, group, definition);
   if (project !== data.project) throw new Error(`project ${project} is not the project of this page`);
-  const options = launchOptions({ acceptAll, agent, resume, isolation, directory });
   if (!Array.isArray(data.terminals)) throw new Error("core.plugin-categories has no terminal list");
   const target = resolveDefinition(data.definitions, data.accounts, data.accountFolder, id);
   if (!data.terminals.includes(target.plugin)) throw new Error(`plugin ${target.plugin} is not a terminal plugin`);
@@ -112,8 +111,8 @@ export function resolveSoulTarget(groupsValue, group, definition) {
  * and the message is sent with core.session.send. A start or a message that core refuses after the session opened ends that session, and the command fails
  * with the refusal text.
  */
-export async function startSoulSession(call, { group, definition, project, message, acceptAll, agent, resume }, data) {
-  const launch = await resolveLaunch(data, { group, definition, project, acceptAll, agent, resume });
+export async function startSoulSession(call, { group, definition, project, message, acceptAll, agent, resume, isolation, directory }, data) {
+  const launch = await resolveLaunch(data, { group, definition, project, acceptAll, agent, resume, isolation, directory });
   if (message !== undefined && typeof message !== "string") throw new Error("message must be a text");
   if (typeof message === "string" && LINE_BREAK.test(message)) throw new Error("message must not contain CR or LF");
   const { width, height, scale } = data.size;
@@ -213,5 +212,17 @@ export async function sendSoulSession(call, { session, text }, started) {
   if (typeof text !== "string") throw new Error("text must be a text");
   if (LINE_BREAK.test(text)) throw new Error("text must not contain CR or LF");
   await call("core.session.send", { session, text });
+  return null;
+}
+
+/**
+ * Sends a text now to a session that the page started, with core.session.sendnow (A201). The ownership and text checks match send;
+ * core refusal, including a session without sendNow input, passes through unchanged.
+ */
+export async function sendNowSoulSession(call, { session, text }, started) {
+  if (!started.includes(session)) throw new Error(`session ${session} was not started by agents`);
+  if (typeof text !== "string") throw new Error("text must be a text");
+  if (LINE_BREAK.test(text)) throw new Error("text must not contain CR or LF");
+  await call("core.session.sendnow", { session, text });
   return null;
 }

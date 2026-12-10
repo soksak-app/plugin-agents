@@ -10,7 +10,7 @@ plugin은 `plugin.json`에 서비스 `ui/service.html`을 선언한다([plugins]
 
 - 상태 `agents.session.list`([행](sessions.ko.md#행)), `agents.session.status`([혼 세션](definitions.ko.md#soul-session)), `agents.groups`([상태](makers.ko.md#상태)), `agents.programs`([프로그램](#프로그램)).
 - 따라가는 세션의 명령: `agents.running.select`, `agents.session.show`, `agents.session.seen`, `agents.session.read`, `agents.session.meta`, `agents.session.submit`, `agents.session.choices`, `agents.session.answer`, `agents.session.interrupt`, `agents.session.clear`, `agents.session.resume`, `agents.session.history`, `agents.session.relay`([명령](sessions.ko.md#명령)).
-- 혼 세션의 명령: `agents.session.start`, `agents.definition.launch`, `agents.session.end`, `agents.session.send`([혼 세션](definitions.ko.md#soul-session)).
+- 혼 세션의 명령: `agents.session.start`, `agents.definition.launch`, `agents.session.end`, `agents.session.send`, `agents.session.sendnow`([혼 세션](definitions.ko.md#soul-session)).
 - 저장된 group과 정의의 명령: `agents.group.create`, `agents.definition.define`, `agents.definition.change`, `agents.definition.remove`, `agents.group.leader`([정의](definitions.ko.md)).
 
 서비스는 아무것도 보여 주지 않고, core는 서비스에 다이얼로그를 허락하지 않는다. 그래서 실행 중인 에이전트 섹션이 `agents.session.relay.open`을, 정의 섹션이 `agents.group.open`과 `agents.definition.open`을 제공하고, 각 다이얼로그는 자기 명령을 제공한다. 섹션은 서비스의 상태로 그리고 서비스의 명령을 실행한다. 행, 아이콘, 메뉴 항목은 자기 문서의 명령에 묶이고, 그 명령은 plugin의 명령을 `surface` 없이 실행하므로 서비스가 답한다. 섹션은 다른 명령과 상태를 등록하지 않는다. 섹션이 등록한 이름은 그 섹션의 view 호출에 섹션 자신이 답하기 때문이다.

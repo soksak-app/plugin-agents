@@ -150,7 +150,7 @@ test("plugin.json declares no sidecar, because a maker group writes no file into
   assert.equal(Object.hasOwn(manifest, "dependencies"), false);
 });
 
-test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select, agents.session.seen, the session read, meta, submit, choices, answer, respond, draft, interrupt, clear, resume, history, relay and relay.open commands, agents.session.start, agents.definition.launch, agents.session.end and agents.session.show with their parameters and results", () => {
+test("plugin.json declares the commands agents.group.create, agents.definition.define, agents.definition.remove, agents.running.select, agents.session.seen, the session read, meta, submit, choices, answer, respond, draft, interrupt, clear, resume, history, relay and relay.open commands, agents.session.start, agents.definition.launch, agents.session.end, agents.session.send, agents.session.sendnow and agents.session.show with their parameters and results", () => {
   assert.deepEqual(manifest.exposes.commands, [
     {
       name: "agents.group.create",
@@ -210,13 +210,13 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     {"name": "agents.session.relay.open", "description": "Opens the relay dialog of the window, which shows whether the claude home of the person relays its sessions and whose button installs or removes the relay with agents.session.relay and confirm true. The running agents section serves it, because a dialog opens from a page that presents.", "params": {"type": "object", "properties": {}}, "result": {"type": "null"}},
     {
       name: "agents.session.start",
-      description: "Opens the owned session of a definition of the group, or of the leader of the group without a definition, with the input of its CLI. Sends the message as its first input when it is given. The options acceptAll, agent and resume add to the arguments of the session. Returns the session. The rules are in docs/spec/definitions.md#soul-sessions.",
-      params: { type: "object", properties: { group: { type: "string" }, definition: { type: "string" }, project: { type: "string" }, message: { type: "string" }, acceptAll: { type: "boolean" }, agent: { type: "string" }, resume: { type: "array", items: { type: "string" } } }, required: ["group", "project"] },
+      description: "Opens the owned session of a definition of the group, or of the leader of the group without a definition, with the input of its CLI. Sends the message as its first input when it is given. The options acceptAll, agent, resume, isolation and directory add to the session arguments and working folder. Returns the session. The rules are in docs/spec/definitions.md#soul-sessions.",
+      params: { type: "object", properties: { group: { type: "string" }, definition: { type: "string" }, project: { type: "string" }, message: { type: "string" }, acceptAll: { type: "boolean" }, agent: { type: "string" }, resume: { type: "array", items: { type: "string" } }, isolation: { type: "boolean" }, directory: { type: "string" } }, required: ["group", "project"] },
       result: { type: "object", properties: { session: { type: "string" } }, required: ["session"] },
     },
     {
       name: "agents.definition.launch",
-      description: "Resolves the session of a definition as agents.session.start opens it, and returns {plugin, params, cwd, input} without opening a session: plugin is the terminal plugin of the definition, params {program, args, role, directory} the session parameters, cwd the working folder, input {steer, sendNow?} the input of its CLI in the table of CLI interfaces, which the caller passes to core.session.open, absent for a CLI without an entry. It takes the options of agents.session.start; isolation true adds the isolation arguments of claude, which only the caller that asks for them receives. The rules are in docs/spec/definitions.md#soul-sessions.",
+      description: "Resolves the session of a definition as agents.session.start opens it, and returns {plugin, params, cwd, input} without opening a session: plugin is the terminal plugin of the definition, params {program, args, role, directory} the session parameters, cwd the working folder, input {steer, sendNow?} the input of its CLI in the table of CLI interfaces, which the caller passes to core.session.open, absent for a CLI without an entry. It takes the options of agents.session.start; isolation true adds the isolation arguments of claude, and directory replaces the working folder. The rules are in docs/spec/definitions.md#soul-sessions.",
       params: { type: "object", properties: { group: { type: "string" }, definition: { type: "string" }, project: { type: "string" }, acceptAll: { type: "boolean" }, agent: { type: "string" }, resume: { type: "array", items: { type: "string" } }, isolation: { type: "boolean" }, directory: { type: "string" } }, required: ["group", "project"] },
       result: { type: "object", properties: { plugin: { type: "string" }, params: { type: "object" }, cwd: { type: "string" }, input: { type: "object", properties: { steer: { type: "string" }, sendNow: { type: "string" } }, required: ["steer"] } }, required: ["plugin", "params", "cwd"] },
     },
@@ -229,6 +229,12 @@ test("plugin.json declares the commands agents.group.create, agents.definition.d
     {
       name: "agents.session.send",
       description: "Sends the text to a session that agents.session.start started, with core.session.send. A text with CR or LF is refused.",
+      params: { type: "object", properties: { session: { type: "string" }, text: { type: "string" } }, required: ["session", "text"] },
+      result: { type: "null" },
+    },
+    {
+      name: "agents.session.sendnow",
+      description: "Sends the text now to a session that agents.session.start started, with core.session.sendnow. A text with CR or LF is refused.",
       params: { type: "object", properties: { session: { type: "string" }, text: { type: "string" } }, required: ["session", "text"] },
       result: { type: "null" },
     },

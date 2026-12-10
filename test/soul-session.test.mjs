@@ -4,7 +4,7 @@
 // shapes (docs/spec/definitions.md#soul-sessions).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { endSoulSession, launchDefinition, resumeSoulSession, sendSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
+import { endSoulSession, launchDefinition, resumeSoulSession, sendNowSoulSession, sendSoulSession, sessionStatus, startSoulSession } from "../ui/soul-session.js";
 import { INTERFACES, programInput } from "../ui/accounts.js";
 
 const ACCOUNT_FOLDER = "/config/plugin-data/agents/accounts";
@@ -168,6 +168,67 @@ test("agents.session.send refuses a session that the page did not start, a text 
   assert.deepEqual(calls, []);
 });
 
+test("agents.session.sendnow sends the text to a session that the page started with core.session.sendnow", async () => {
+  const { call, calls } = recorder();
+  assert.equal(await sendNowSoulSession(call, { session: "s-1", text: "make the cat jump higher" }, ["s-1"]), null);
+  assert.deepEqual(calls, [{ name: "core.session.sendnow", params: { session: "s-1", text: "make the cat jump higher" } }]);
+});
+
+test("agents.session.sendnow refuses a session that the page did not start, a text that is not a text and a text with CR or LF, and sends nothing", async () => {
+  const { call, calls } = recorder();
+  await assert.rejects(sendNowSoulSession(call, { session: "s-9", text: "hi" }, ["s-1"]), /session s-9 was not started by agents/);
+  await assert.rejects(sendNowSoulSession(call, { session: "s-1", text: 3 }, ["s-1"]), /text must be a text/);
+  await assert.rejects(sendNowSoulSession(call, { session: "s-1", text: "one\ntwo" }, ["s-1"]), /text must not contain CR or LF/);
+  assert.deepEqual(calls, []);
+});
+
+test("agents.session.sendnow passes through a no-sendNow refusal from core unchanged", async () => {
+  const refusal = new Error("session s-1 declares no sendNow input");
+  const { call, calls } = recorder((name) => {
+    if (name === "core.session.sendnow") throw refusal;
+  });
+  await assert.rejects(sendNowSoulSession(call, { session: "s-1", text: "make the cat jump higher" }, ["s-1"]), (error) => error === refusal && error.message === "session s-1 declares no sendNow input");
+  assert.deepEqual(calls, [{ name: "core.session.sendnow", params: { session: "s-1", text: "make the cat jump higher" } }]);
+});
+
+test("agents.session.start accepts isolation and directory as its first two options, adding isolation arguments and using the requested directory", async () => {
+  const { call, calls } = recorder(opened());
+  const result = await startSoulSession(call, {
+    group: "alpha", definition: "reviewer", project: "/work/project", isolation: true, directory: "/work/member-tree",
+  }, DATA);
+  assert.deepEqual(result, { session: "s-1" });
+  assert.deepEqual(calls[0].params.params, {
+    program: "env",
+    args: [HOME_VARIABLE, "claude", "--setting-sources", "project,local", "--settings", '{"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}'],
+    role: "reviewer",
+    directory: "/work/member-tree",
+  });
+  assert.deepEqual(calls[0].params.input, CLAUDE_INPUT);
+});
+
+test("agents.session.start refuses a directory that is not a non-empty absolute path before opening a session", async () => {
+  const { call, calls } = recorder(opened());
+  for (const directory of ["", "relative/path", 3]) {
+    await assert.rejects(startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", directory }, DATA), /directory must be an absolute path/);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("agents.session.start refuses an invalid isolation before resolving the group or preparing its home", async () => {
+  const prepared = [];
+  const { call, calls } = recorder(opened());
+  const data = { ...DATA, prepare: async (...args) => prepared.push(args) };
+  await assert.rejects(startSoulSession(call, { group: "missing", definition: "reviewer", project: "/work/project", isolation: "yes" }, data), /isolation must be a boolean/);
+  assert.deepEqual(prepared, []);
+  assert.deepEqual(calls, []);
+});
+
+test("agents.session.start refuses an isolation value that is not a boolean before opening a session", async () => {
+  const { call, calls } = recorder(opened());
+  await assert.rejects(startSoulSession(call, { group: "alpha", definition: "reviewer", project: "/work/project", isolation: "yes" }, DATA), /isolation must be a boolean/);
+  assert.deepEqual(calls, []);
+});
+
 // The start options (A82, docs/spec/definitions.md#soul-sessions): the arguments of the session are the resolution's arguments, then the
 // isolation of claude, the accept-all flag, --agent and the resume arguments, in that order.
 const startedArgs = async (options) => {
@@ -279,9 +340,9 @@ test("agents.definition.launch without directory keeps the working folder of the
   assert.equal(launch.cwd, "/work/project");
 });
 
-test("agents.definition.launch refuses a directory that is not an absolute folder", async () => {
+test("agents.definition.launch refuses a directory that is not an absolute path", async () => {
   for (const directory of ["work/member-tree", "", 7]) {
-    await assert.rejects(async () => launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project", directory }), /directory must be an absolute folder/);
+    await assert.rejects(async () => launchDefinition(DATA, { group: "alpha", definition: "reviewer", project: "/work/project", directory }), /directory must be an absolute path/);
   }
 });
 

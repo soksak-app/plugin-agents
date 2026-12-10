@@ -29,7 +29,7 @@ import { createServiceRuns } from "./program-slots.js";
 import { parseGroups } from "./groups.js";
 import { parseDefinitions, removeDefinition } from "./definition-records.js";
 import { removeMember, setLeader } from "./roles.js";
-import { endSoulSession, launchDefinition, resumeSoulSession, sendSoulSession, sessionStatus as startedStatus, startSoulSession } from "./soul-session.js";
+import { endSoulSession, launchDefinition, resumeSoulSession, sendNowSoulSession, sendSoulSession, sessionStatus as startedStatus, startSoulSession } from "./soul-session.js";
 
 const WHERE = "agents.service";
 const GROUPS = "groups";
@@ -363,6 +363,7 @@ const commands = {
   "agents.definition.launch": async (params) => launchDefinition(await soulData(), params),
   "agents.session.end": (params) => endSoulSession(callCore, params, started),
   "agents.session.send": (params) => sendSoulSession(callCore, params, started),
+  "agents.session.sendnow": (params) => sendNowSoulSession(callCore, params, started),
   "agents.group.create": (params) => { projectRoot(); return createGroupRecord(api, params); },
   "agents.definition.define": (params) => { projectRoot(); return defineDefinitionRecord(api, params); },
   "agents.definition.change": (params) => { projectRoot(); return changeDefinitionRecord(api, params); },
