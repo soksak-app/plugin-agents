@@ -36,6 +36,17 @@ export function interfaceOf(account) {
   return Object.hasOwn(PROVIDERS, account.kind) ? PROVIDERS[account.kind].interface : account.kind;
 }
 
+/** The label of an account in a select: its identifier and the label of its kind or of its provider. */
+export function accountLabel(account) {
+  const label = Object.hasOwn(PROVIDERS, account.kind) ? PROVIDERS[account.kind].label : KINDS[account.kind].label;
+  return `${account.id} (${label})`;
+}
+
+/** The homes of the accounts whose CLI is cli, its own kind or the interface of their provider, in the order of the accounts. */
+export function homesOfKind(accounts, folder, cli) {
+  return accounts.filter((account) => interfaceOf(account) === cli).map((account) => `${folder}/${account.id}`);
+}
+
 /** Whether the account is an account of a custom provider, which holds a key and no login. */
 export const isProviderAccount = (account) => Object.hasOwn(PROVIDERS, account.kind);
 

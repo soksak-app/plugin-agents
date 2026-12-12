@@ -9,7 +9,7 @@ import { exposurePort } from "./exposure-port.js";
 import { createMakerListing } from "./maker-listing.js";
 import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { showSession } from "./sessions.js";
-import { accountFolderOf, parseAccountFolder, parseAccounts } from "./accounts.js";
+import { accountFolderOf, homesOfKind, parseAccountFolder, parseAccounts } from "./accounts.js";
 import { sessionStatus as listStatus } from "./sessions/rows.js";
 import { createInputLines } from "./sessions/input-lines.js";
 import { createSessionTracker } from "./sessions/tracker.js";
@@ -94,7 +94,8 @@ async function homes(kind) {
   const accounts = parseAccounts((await bridge.runtime.data.get("accounts")) ?? []);
   const folder = parseAccountFolder((await bridge.runtime.data.get("account-folder")) ?? null) ?? accountFolderOf(start.dataFolder);
   const own = kind === "claude" ? [`${person}/.claude`] : kind === "codex" ? [`${person}/.codex`] : [];
-  return [...own, ...accounts.filter((account) => account.kind === kind).map((account) => `${folder}/${account.id}`)];
+  // A provider account is a home of the CLI of its interface (A190).
+  return [...own, ...homesOfKind(accounts, folder, kind)];
 }
 
 // The folders that session watch follows for a kind: the home of the person and the folder of the account homes.

@@ -6,7 +6,7 @@
 import { createExpose } from "@soksak/plugin-api";
 import { createViewBridge, createViewReporter } from "@soksak/plugin-api/view";
 import { exposurePort } from "./exposure-port.js";
-import { KINDS, parseAccounts } from "./accounts.js";
+import { accountLabel, parseAccounts } from "./accounts.js";
 import { parseDefinitions } from "./definition-records.js";
 import { definitionFormValues, definitionParams } from "./dialog-rules.js";
 import { changeDefinitionRecord, defineDefinitionRecord, newDefinitionId } from "./definition-commands.js";
@@ -90,7 +90,7 @@ async function saveDefinition(values) {
 // kind of the account (docs/spec/definitions.md#controls-and-dialogs).
 async function showAccounts() {
   const accounts = parseAccounts((await bridge.runtime.data.get(ACCOUNTS)) ?? []);
-  accountField.replaceChildren(...accounts.map((account) => new Option(`${account.id} (${KINDS[account.kind].label})`, account.id)));
+  accountField.replaceChildren(...accounts.map((account) => new Option(accountLabel(account), account.id)));
 }
 
 // The status core.accounts (null until core publishes one) and the error that the dialog shows for the selected account (A43,
