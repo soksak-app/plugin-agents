@@ -153,12 +153,22 @@ export async function startSoulSession(call, { group, definition, project, messa
   return { session };
 }
 
+// Whether the rows above the input line of kind show the message, its white space left out: the prompt that the CLI drew in its history
+// when it took the line. A session that the start opened has no history before its first message.
+function shownAbove(rows, kind, message) {
+  const flat = (text) => text.replace(/\s+/gu, "");
+  const prompt = kind === "claude" ? /^\s*❯/u : /^\s*›/u;
+  const last = rows.findLastIndex((row) => prompt.test(row));
+  const above = rows.slice(0, last < 0 ? rows.length : last).map((row) => flat(row.replace(prompt, ""))).join("");
+  return above.includes(flat(message));
+}
+
 /**
  * Sends the first message of a start when the CLI is ready for it and waits until the CLI took it (docs/spec/definitions.md#first-message).
  * follow is {screen(session, fn), sessions(fn)}: screen is runtime.session.watch, which calls fn after each change of the screen, and sessions
  * calls fn with each value of core.sessions; each returns its stop. Ready is a read of core.session.read that shows the empty input line of
  * the CLI; taken is a report of the program state after the send that is working or blocked, whatever reports follow it, or a read that shows the input line empty
- * after it showed the message. A report after the send that is idle while a read after it still shows the message fails. A question box
+ * after it showed the message or with the message drawn above it. A report after the send that is idle while a read after it still shows the message fails. A question box
  * before the input line fails. A session that ends fails, and gone() tells that it needs no end. The waits run on these events only.
  */
 async function sendFirst(call, session, kind, message, follow, gone) {
@@ -235,7 +245,7 @@ async function sendFirst(call, session, kind, message, follow, gone) {
       const value = inputValue(rows, kind, { cells });
       const holds = value !== null && inputHolds(rows, kind, message, { cells });
       if (holds) held = true;
-      else if (held && value?.text === "") return true;
+      else if (value?.text === "" && (held || shownAbove(rows, kind, message))) return true;
       if (after && state.program === "idle" && holds) throw new Error(`${kind} stays idle and the input line still holds ${JSON.stringify(message)}`);
       return undefined;
     });
