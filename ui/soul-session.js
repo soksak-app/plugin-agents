@@ -7,6 +7,7 @@
 import { parseGroups } from "./groups.js";
 import { resolveDefinition } from "./definition-records.js";
 import { interfaceOf, programInput } from "./accounts.js";
+import { inputHolds, inputValue, waitScreen } from "./sessions/commands.js";
 
 const LINE_BREAK = /[\r\n]/;
 const positive = (value) => Number.isFinite(value) && value > 0;
@@ -58,7 +59,7 @@ function launchOptions({ acceptAll, agent, resume, isolation, directory }) {
  * and a plugin that is not a terminal plugin.
  */
 export async function launchDefinition(data, options) {
-  const { secrets, ...launch } = await resolveLaunch(data, options);
+  const { secrets, cli, ...launch } = await resolveLaunch(data, options);
   return launch;
 }
 
@@ -87,6 +88,7 @@ async function resolveLaunch(data, { group, definition, project, acceptAll, agen
     cwd: folder,
     ...(input === undefined ? {} : { input }),
     secrets: target.secrets,
+    cli,
   };
 }
 
@@ -141,12 +143,100 @@ export async function startSoulSession(call, { group, definition, project, messa
     await endRefused(call, session, "did not start", error);
   }
   if (message === undefined) return { session };
+  let ended = false;
   try {
-    await call("core.session.send", { session, text: message });
+    await sendFirst(call, session, launch.cli, message, data.follow, () => { ended = true; });
   } catch (error) {
+    if (ended) throw error;
     await endRefused(call, session, "got no message", error);
   }
   return { session };
+}
+
+/**
+ * Sends the first message of a start when the CLI is ready for it and waits until the CLI took it (docs/spec/definitions.md#first-message).
+ * follow is {screen(session, fn), sessions(fn)}: screen is runtime.session.watch, which calls fn after each change of the screen, and sessions
+ * calls fn with each value of core.sessions; each returns its stop. Ready is a read of core.session.read that shows the empty input line of
+ * the CLI; taken is a report of the program state after the send that is working or blocked, or a read that shows the input line empty
+ * after it showed the message. A report after the send that is idle while a read after it still shows the message fails. A question box
+ * before the input line fails. A session that ends fails, and gone() tells that it needs no end. The waits run on these events only.
+ */
+async function sendFirst(call, session, kind, message, follow, gone) {
+  if (follow === null || follow === undefined || typeof follow.screen !== "function" || typeof follow.sessions !== "function") {
+    throw new Error(`the core of this window tells no change of the screen of session ${session} (runtime.session.watch)`);
+  }
+  let changes = 0;
+  let wake = null;
+  let ended = null;
+  let program = null;
+  let reports = 0;
+  let sent = false;
+  const changed = () => {
+    changes += 1;
+    wake?.();
+  };
+  const end = (reason) => {
+    if (ended !== null) return;
+    ended = reason;
+    wake?.();
+  };
+  const stops = [];
+  try {
+    const screen = follow.screen(session, changed);
+    stops.push(screen);
+    screen?.ready?.catch?.((error) => end(new Error(`the screen of session ${session} cannot be followed: ${textOf(error)}`)));
+    stops.push(follow.sessions((value) => {
+      if (!Array.isArray(value)) return;
+      const entry = value.find((item) => item?.session === session);
+      if (entry === undefined) {
+        gone();
+        end(new Error(`session ${session} ended before ${sent ? "it took its message" : "its message"}`));
+        return;
+      }
+      const next = entry.program?.state ?? null;
+      if (next === null) return;
+      program = next;
+      reports += 1;
+      changed();
+    }));
+    // Reads the screen once, and again after each change, until test(rows, cells, {program, reports}) gives a value.
+    const until = async (test) => {
+      for (;;) {
+        if (ended !== null) throw ended;
+        const seen = changes;
+        const state = { program, reports };
+        const reply = await call("core.session.read", { session });
+        if (!Array.isArray(reply?.rows) || reply.rows.some((row) => typeof row !== "string")) throw new Error(`core.session.read rows of ${session} are not a list of texts`);
+        const cells = Array.isArray(reply.cells) && reply.cells.length === reply.rows.length ? reply.cells : undefined;
+        const value = test(reply.rows, cells, state);
+        if (value !== undefined) return value;
+        if (ended !== null) throw ended;
+        if (changes === seen) await new Promise((resolve) => { wake = resolve; });
+        wake = null;
+      }
+    };
+    await until((rows, cells) => {
+      const box = waitScreen(rows, kind);
+      if (box !== null) throw new Error(`session ${session} shows the question ${JSON.stringify(box.question ?? box.title)} before its message`);
+      return inputValue(rows, kind, { cells })?.text === "" ? true : undefined;
+    });
+    const entered = reports;
+    await call("core.session.send", { session, text: message });
+    sent = true;
+    let held = false;
+    await until((rows, cells, state) => {
+      const after = state.reports > entered;
+      if (after && (state.program === "working" || state.program === "blocked")) return true;
+      const value = inputValue(rows, kind, { cells });
+      const holds = value !== null && inputHolds(rows, kind, message, { cells });
+      if (holds) held = true;
+      else if (held && value?.text === "") return true;
+      if (after && state.program === "idle" && holds) throw new Error(`${kind} stays idle and the input line still holds ${JSON.stringify(message)}`);
+      return undefined;
+    });
+  } finally {
+    for (const stop of stops) if (typeof stop === "function") stop();
+  }
 }
 
 // The resume arguments of each kind, which follow the arguments of a definition (docs/spec/definitions.md#soul-sessions).

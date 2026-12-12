@@ -58,6 +58,7 @@ function fakeCli(kind, { first = "empty", take = true, drawAtStart = true } = {}
   const tellSessions = () => queueMicrotask(() => { for (const fn of [...sessionFns]) fn(list()); });
   const cli = {
     calls,
+    took: false,
     draw() {
       rows = screens[first];
       ready = first === "empty";
@@ -75,7 +76,7 @@ function fakeCli(kind, { first = "empty", take = true, drawAtStart = true } = {}
       calls.push({ name, params });
       if (name === "core.session.open") { listed = true; tellSessions(); return { session: "s-1" }; }
       if (name === "core.session.start") { if (drawAtStart) queueMicrotask(() => cli.draw()); return {}; }
-      if (name === "core.session.read") return { from: 0, rows, cells: rows.map(() => []), cursor: { row: 0, column: 0 } };
+      if (name === "core.session.read") return { from: 0, rows, cells: rows.map((row) => [...row].map((ch) => (ch === " " ? { width: 1 } : { ch, width: 1 }))), cursor: { row: 0, column: 0 } };
       if (name === "core.session.end") { listed = false; tellSessions(); return {}; }
       if (name === "core.session.send") {
         rows = screens.held(params.text);
@@ -83,6 +84,7 @@ function fakeCli(kind, { first = "empty", take = true, drawAtStart = true } = {}
         if (!ready) return {};
         if (!take) { setImmediate(() => { program = { state: "idle" }; tellSessions(); }); return {}; }
         setImmediate(() => {
+          cli.took = true;
           program = { state: "working" };
           rows = screens.empty;
           tellSessions();
@@ -127,8 +129,8 @@ for (const kind of ["claude", "codex"]) {
     assert.ok(names(cli).slice(0, send).includes("core.session.read"), "a read of the screen comes before the send");
     assert.deepEqual(cli.calls[send].params, { session: "s-1", text: MESSAGE });
     assert.ok(!names(cli).includes("core.session.end"), "the session stays open");
-    // The CLI took the line: its turn ran and the input line is empty again.
-    assert.deepEqual(cli.rows, SCREENS[kind].answered);
+    // The CLI took the line: the start answers at the report of its turn (working), so the answer itself may come later.
+    assert.equal(cli.took, true);
   });
 }
 
