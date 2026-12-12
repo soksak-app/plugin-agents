@@ -194,3 +194,19 @@ test("agents.session.start answers when the turn after the send reported working
   assert.deepEqual(await startSoulSession(fast, { group: "alpha", project: "/work/project", message: MESSAGE }, dataOf("codex", cli)), { session: "s-1" });
   assert.ok(!names(cli).includes("core.session.end"));
 });
+
+// Measured on r15-mesh (r15-mesh-053346, codex 0.175.0): the service received no value working of the turn, and no read showed the paste;
+// the screen showed the prompt above an empty input line. The screen alone takes the message then.
+test("agents.session.start answers when the screen shows the message above an empty input line, with no report working", async () => {
+  const cli = fakeCli("codex");
+  const quiet = async (name, params) => {
+    if (name !== "core.session.send") return cli.call(name, params);
+    cli.calls.push({ name, params });
+    cli.took = true;
+    cli.show("answered");
+    cli.report("idle");
+    return {};
+  };
+  assert.deepEqual(await startSoulSession(quiet, { group: "alpha", project: "/work/project", message: MESSAGE }, dataOf("codex", cli)), { session: "s-1" });
+  assert.ok(!names(cli).includes("core.session.end"));
+});
