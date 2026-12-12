@@ -157,7 +157,7 @@ export async function startSoulSession(call, { group, definition, project, messa
  * Sends the first message of a start when the CLI is ready for it and waits until the CLI took it (docs/spec/definitions.md#first-message).
  * follow is {screen(session, fn), sessions(fn)}: screen is runtime.session.watch, which calls fn after each change of the screen, and sessions
  * calls fn with each value of core.sessions; each returns its stop. Ready is a read of core.session.read that shows the empty input line of
- * the CLI; taken is a report of the program state after the send that is working or blocked, or a read that shows the input line empty
+ * the CLI; taken is a report of the program state after the send that is working or blocked, whatever reports follow it, or a read that shows the input line empty
  * after it showed the message. A report after the send that is idle while a read after it still shows the message fails. A question box
  * before the input line fails. A session that ends fails, and gone() tells that it needs no end. The waits run on these events only.
  */
@@ -171,6 +171,10 @@ async function sendFirst(call, session, kind, message, follow, gone) {
   let program = null;
   let reports = 0;
   let sent = false;
+  // The count of reports at the send, and whether a report after it was working or blocked: a turn can report working and idle again
+  // between two reads, so the test of a read sees the turn by this mark and not by the last state.
+  let entered = Infinity;
+  let worked = false;
   const changed = () => {
     changes += 1;
     wake?.();
@@ -197,6 +201,7 @@ async function sendFirst(call, session, kind, message, follow, gone) {
       if (next === null) return;
       program = next;
       reports += 1;
+      if (reports > entered && (next === "working" || next === "blocked")) worked = true;
       changed();
     }));
     // Reads the screen once, and again after each change, until test(rows, cells, {program, reports}) gives a value.
@@ -220,13 +225,13 @@ async function sendFirst(call, session, kind, message, follow, gone) {
       if (box !== null) throw new Error(`session ${session} shows the question ${JSON.stringify(box.question ?? box.title)} before its message`);
       return inputValue(rows, kind, { cells })?.text === "" ? true : undefined;
     });
-    const entered = reports;
+    entered = reports;
     await call("core.session.send", { session, text: message });
     sent = true;
     let held = false;
     await until((rows, cells, state) => {
       const after = state.reports > entered;
-      if (after && (state.program === "working" || state.program === "blocked")) return true;
+      if (worked) return true;
       const value = inputValue(rows, kind, { cells });
       const holds = value !== null && inputHolds(rows, kind, message, { cells });
       if (holds) held = true;
