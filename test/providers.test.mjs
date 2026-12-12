@@ -1,4 +1,4 @@
-// Checks the custom providers of the agent accounts (A190, docs/spec/definitions.md#providers): plugin.json declares mesh-claude and
+// Checks the custom providers of the agent accounts (A203, docs/spec/definitions.md#providers): plugin.json declares mesh-claude and
 // mesh-codex, an account of a custom provider runs the CLI of its interface against the base of the provider with the key of the account in
 // the environment, and its model mapping becomes the variables or the config of that CLI. The keys are fake.
 import assert from "node:assert/strict";
@@ -44,7 +44,7 @@ import { fileURLToPath } from "node:url";
 import { resolveDefinition } from "../ui/definition-records.js";
 import { startSoulSession } from "../ui/soul-session.js";
 
-const FOLDER = "/config/plugin-data/agents/accounts";
+const FOLDER = "/Users/person/Library/Application Support/soksak/accounts/agents";
 const MESH_CLAUDE = { id: "mesh", kind: "mesh-claude", models: [{ alias: "haiku", model: "claude-haiku-4.5" }] };
 const MESH_CODEX = { id: "meshx", kind: "mesh-codex", models: [{ alias: "fast", model: "gpt-5.6-luna" }] };
 const DEFINITION = (account) => ({ member: { name: "Member", account, plugin: "terminal", role: "member", cwd: "/work/project" } });
@@ -81,7 +81,7 @@ test("a session of a provider account opens deferred, adds the key through core.
 test("home-prepare of a codex-interface provider home writes the provider table and the trust, and no key", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "agents-provider-home-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const home = join(root, "plugin-data/agents/accounts/meshx");
+  const home = join(root, "soksak/accounts/agents/meshx");
   mkdirSync(home, { recursive: true });
   const program = fileURLToPath(new URL("../bin/home-prepare.mjs", import.meta.url));
   const code = await new Promise((resolve) => execFile(program, ["mesh-codex", home, "/work/project"], { env: { ...process.env, HOME: root } },

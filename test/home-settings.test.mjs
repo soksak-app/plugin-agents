@@ -21,7 +21,7 @@ function homes(t) {
   const root = mkdtempSync(join(tmpdir(), "agents-home-settings-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const person = join(root, "person");
-  const folder = join(root, "plugin-data/agents/accounts/work");
+  const folder = join(root, "soksak/accounts/agents/work");
   mkdirSync(join(person, ".claude"), { recursive: true });
   mkdirSync(folder, { recursive: true });
   mkdirSync(join(root, "bin"));

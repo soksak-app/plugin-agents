@@ -67,8 +67,9 @@ export async function openAgentsView({ start, page, extra = {} }) {
     commands: { "core.notices.add": async () => ({ id: "n1" }), "core.notices.close": async () => ({}), ...extra.commands },
     programs: { "person-home": async () => reply(0, `${home}\n`), session, ...extra.programs },
   };
-  // The host gives each view the data folder of the plugin (core docs/spec/native-surfaces.md#view-surfaces).
-  const values = { ...start, dataFolder: join(home, "plugin-data", "agents") };
+  // The host gives each view the data folder of the plugin and the folder of its account homes in the shared root
+  // (core docs/spec/native-surfaces.md#view-surfaces).
+  const values = { ...start, dataFolder: join(home, "plugin-data", "agents"), accountsFolder: join(home, "Library", "Application Support", "soksak", "accounts", "agents") };
   const html = readFileSync(new URL(page, ROOT), "utf8");
   const view = await openView("agents", { start: values, declarations: manifest.exposes, host: fixtures, root: ROOT, page, html });
   // The page module is the module script of the page.

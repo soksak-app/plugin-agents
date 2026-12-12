@@ -203,7 +203,7 @@ await runProgram("home-prepare", async () => {
   if (typeof folder !== "string" || !folder.startsWith("/") || rest.length > 0) {
     fail("the arguments must be <claude|codex|provider> <absolute home> <absolute folder>");
   }
-  // An account of a custom provider is prepared as a home of its interface; a codex home also names the gateway (A190).
+  // An account of a custom provider is prepared as a home of its interface; a codex home also names the gateway (A203).
   const provider = Object.hasOwn(PROVIDERS, kind) ? PROVIDERS[kind] : null;
   const cli = provider === null ? kind : provider.interface;
   if (cli === "codex") {

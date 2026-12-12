@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { defineDefinition, definitionsUsingAccount, parseDefinitions, parseTerminalPlugin, removeDefinition, resolveDefinition } from "../ui/definition-records.js";
 
-const ACCOUNTS_FOLDER = "/config/plugin-data/agents/accounts";
+const ACCOUNTS_FOLDER = "/data/soksak/accounts/agents";
 const ACCOUNTS = [{ id: "claude-main", kind: "claude" }];
 const FIELDS = { name: "Reviewer", account: "claude-main", plugin: "terminal", cwd: "/work/project" };
 

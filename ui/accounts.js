@@ -1,6 +1,7 @@
 // The agent accounts (A70 in docs/features.md): the plugin key accounts in the form that core defines, a list of {id, kind} with the
-// kind claude or codex, and {id, kind, models} with a custom provider as kind (A190), and the plugin key account-folder, the folder of their homes (docs/spec/definitions.md#keys). Core stores the
-// records and creates and removes each home; the plugin reads them.
+// kind claude or codex, and {id, kind, models} with a custom provider as kind (A203), and the plugin key account-folder, the folder of their homes
+// (docs/spec/definitions.md#keys). Core stores the records and creates each home in its shared root, which every soksak application uses
+// and a removal keeps; the plugin reads them.
 
 const ACCOUNT_ID = /^[a-z0-9_-]{1,40}$/;
 const MEMBERS = ["id", "kind"];
@@ -16,7 +17,7 @@ export const INTERFACES = {
   codex: { input: { steer: "\r", sendNow: "\r" } },
 };
 
-// The custom providers of plugin.json (A190, docs/spec/definitions.md#providers): each runs the CLI of its interface against the gateway at
+// The custom providers of plugin.json (A203, docs/spec/definitions.md#providers): each runs the CLI of its interface against the gateway at
 // base with the key of the account in place of a login. The AI Mesh gateway serves the Anthropic Messages and the OpenAI Responses
 // interfaces at one address, so it is declared once per interface. plugin.json holds the same table, which a test compares.
 const MESH = "https://ai-mesh.24x365.online";
@@ -170,10 +171,13 @@ export function parseAccountFolder(value) {
   return value;
 }
 
-// The folder of the homes of the accounts for the data folder of the plugin.
-export function accountFolderOf(dataFolder) {
-  if (typeof dataFolder !== "string" || !dataFolder.startsWith("/")) throw new Error("the data folder of the plugin must be an absolute path");
-  return `${dataFolder}/accounts`;
+// The folder of the homes of the accounts: the start value accountsFolder of a view of the plugin, <shared root>/agents, which core gives
+// from 0.0.78 (core docs/spec/plugins.md#account-homes). A start without it is refused, because no other folder holds the homes that core
+// names to the account programs.
+export function accountFolderOf(start) {
+  const folder = start?.accountsFolder;
+  if (typeof folder !== "string" || !folder.startsWith("/")) throw new Error(`the start value accountsFolder is ${JSON.stringify(folder)}, not an absolute folder; core 0.0.78 gives it`);
+  return folder;
 }
 
 // The home of the account with the identifier, {variable, folder}; a resolution before account-folder is stored is refused.

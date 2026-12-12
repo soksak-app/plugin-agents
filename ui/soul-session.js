@@ -76,7 +76,7 @@ async function resolveLaunch(data, { group, definition, project, acceptAll, agen
   // The home of the account receives the current settings, folders, instructions and the trust of the folder of the member before the
   // session opens (docs/spec/definitions.md#home-preparation).
   await data.prepare(account.kind, `${data.accountFolder}/${account.id}`, folder);
-  // The CLI of an account of a custom provider is the CLI of its interface (A190).
+  // The CLI of an account of a custom provider is the CLI of its interface (A203).
   const cli = interfaceOf(account);
   const args = launchArguments(target.args, cli, options);
   // The program of the session is env, which starts the CLI of the account kind; the input is that of the CLI (A189).
@@ -120,7 +120,7 @@ export async function startSoulSession(call, { group, definition, project, messa
   if (typeof message === "string" && LINE_BREAK.test(message)) throw new Error("message must not contain CR or LF");
   const { width, height, scale } = data.size;
   if (![width, height, scale].every(positive)) throw new Error("size width, height and scale must be positive numbers");
-  // The key of an account of a custom provider is added by core with core.session.secrets, so the plugin never reads it (A190).
+  // The key of an account of a custom provider is added by core with core.session.secrets, so the plugin never reads it (A203).
   const keys = launch.secrets.filter((secret) => secret.account !== undefined);
   const env = [];
   for (const secret of launch.secrets) if (secret.account === undefined) env.push({ name: secret.name, value: await readSecret(call, secret) });

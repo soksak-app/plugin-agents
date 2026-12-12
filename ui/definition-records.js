@@ -106,7 +106,7 @@ export function resolveDefinition(definitions, accounts, accountFolder, id) {
   const account = accounts.find((entry) => entry.id === record.account);
   if (account === undefined) throw new Error(`definition ${id} uses account ${record.account} that is not defined`);
   const home = homeOf(account, accountFolder);
-  // An account of a custom provider adds the variables of its provider that hold no key, and names the key by account (A190); its CLI is
+  // An account of a custom provider adds the variables of its provider that hold no key, and names the key by account (A203); its CLI is
   // the CLI of its interface.
   const provided = plainEnvOf(account);
   const variables = [

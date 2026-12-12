@@ -23,7 +23,7 @@ function setup(t, { claude = "process.exit(0);", codex = "process.exit(0);" } = 
     writeFileSync(join(root, "bin", name), `#!/usr/bin/env node\n${head}\n${body}\n`);
     chmodSync(join(root, "bin", name), 0o755);
   }
-  const home = join(root, "plugin-data/agents/accounts/account-1");
+  const home = join(root, "soksak/accounts/agents/account-1");
   mkdirSync(home, { recursive: true });
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   return { root, home, calls, env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}` } };

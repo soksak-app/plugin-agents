@@ -6,8 +6,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { MAKERS_POINT, agentSlug, definitionIdentifier, launchOf, listRecords, makerFolder, parseMakerGroup } from "../ui/makers.js";
 
-const DATA = "/config/plugin-data/agents";
-const ACCOUNT_FOLDER = `${DATA}/accounts`;
+const ACCOUNT_FOLDER = "/data/soksak/accounts/agents";
 const FOLDER = "/config/plugins/moai/0.0.6";
 const MAKER = `${FOLDER}/plugin`;
 const HOME = `${ACCOUNT_FOLDER}/claude`;

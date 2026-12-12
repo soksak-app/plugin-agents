@@ -18,7 +18,7 @@ function setup(t) {
   const root = mkdtempSync(join(tmpdir(), "agents-home-prepare-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const person = join(root, "person");
-  const home = join(root, "plugin-data/agents/accounts/work");
+  const home = join(root, "soksak/accounts/agents/work");
   mkdirSync(join(person, ".claude"), { recursive: true });
   mkdirSync(home, { recursive: true });
   return { person, home };
