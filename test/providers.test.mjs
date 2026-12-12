@@ -93,3 +93,12 @@ test("home-prepare of a codex-interface provider home writes the provider table 
     'env_key = "SOKSAK_PROVIDER_API_KEY"', '[projects."/work/project"]', 'trust_level = "trusted"']) assert.ok(text.includes(line), `config.toml lacks ${line}`);
   assert.ok(!/fake-key|AUTH_TOKEN/.test(text));
 });
+
+import { accountLabel, homesOfKind } from "../ui/accounts.js";
+
+test("the account select labels a provider account with its provider, and the homes of a CLI hold the provider accounts of its interface", () => {
+  assert.equal(accountLabel({ id: "claude", kind: "claude" }), "claude (Claude Code)");
+  assert.equal(accountLabel(MESH_CLAUDE), "mesh (AI Mesh (Claude Code))");
+  assert.deepEqual(homesOfKind([{ id: "c", kind: "claude" }, MESH_CLAUDE, MESH_CODEX], FOLDER, "claude"), [`${FOLDER}/c`, `${FOLDER}/mesh`]);
+  assert.deepEqual(homesOfKind([{ id: "c", kind: "claude" }, MESH_CLAUDE, MESH_CODEX], FOLDER, "codex"), [`${FOLDER}/meshx`]);
+});
