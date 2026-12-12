@@ -24,7 +24,21 @@ const GROUPS = {
   alpha: { name: "Alpha", members: ["reviewer", "planner"], leader: "reviewer" },
   empty: { name: "Empty", members: [], leader: null },
 };
+// A85, A205 (docs/spec/definitions.md#first-message): a start with a message reads the screen until the empty input line of the CLI shows,
+// sends the message, and waits for a report of the program state after the send. The CLI of these tests is ready at once: core.session.read
+// answers its empty input line, and each send that core accepts is followed by a report working of core.sessions.
+const RULE = "─".repeat(40);
+const READY_ROWS = { claude: [" Claude Code", "", RULE, "❯", RULE, ""], codex: ["  >_ OpenAI Codex", "", "› Ask Codex to do anything", ""] };
+const sessionsListeners = new Set();
+const FOLLOW = {
+  screen: () => () => {},
+  sessions: (fn) => {
+    sessionsListeners.add(fn);
+    return () => sessionsListeners.delete(fn);
+  },
+};
 const DATA = {
+  follow: FOLLOW,
   groups: GROUPS,
   definitions: DEFINITIONS,
   accounts: ACCOUNTS,
@@ -36,12 +50,20 @@ const DATA = {
   prepare: async () => {},
 };
 
-// A call function that records each core command and answers with reply(name, params).
+// A call function that records each core command and answers with reply(name, params). The reads of the screen of the first message are
+// answered with the empty input line of the CLI of the last open and not recorded, so the calls hold the commands that act on the session.
 function recorder(reply = () => null) {
   const calls = [];
+  let kind = "claude";
   const call = async (name, params) => {
+    if (name === "core.session.read") return { from: 0, rows: READY_ROWS[kind], cells: READY_ROWS[kind].map(() => []), cursor: { row: 0, column: 0 } };
+    if (name === "core.session.open") kind = params.params.args.includes("codex") ? "codex" : "claude";
     calls.push({ name, params });
-    return reply(name, params);
+    const value = await reply(name, params);
+    if (name === "core.session.send") {
+      setImmediate(() => { for (const fn of [...sessionsListeners]) fn([{ session: params.session, program: { state: "working" } }]); });
+    }
+    return value;
   };
   return { call, calls };
 }

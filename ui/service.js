@@ -302,8 +302,21 @@ async function soulData() {
   };
 }
 
+// The listeners of the values of core.sessions, for the first message of a start, which waits on the program state and the end of its session.
+const sessionsWatchers = new Set();
+// The events that the first message of agents.session.start waits on (docs/spec/definitions.md#first-message): the changes of the screen
+// of the session, with runtime.session.watch of core, and each value of core.sessions, the last one first; null without that watch.
+const firstMessageFollow = typeof bridge.runtime.session?.watch === "function" ? {
+  screen: (session, fn) => bridge.runtime.session.watch(session, fn),
+  sessions: (fn) => {
+    sessionsWatchers.add(fn);
+    if (sessions !== null) queueMicrotask(() => { if (sessionsWatchers.has(fn)) fn(sessions); });
+    return () => sessionsWatchers.delete(fn);
+  },
+} : null;
+
 async function sessionStart({ group, definition, project, message, acceptAll, agent, resume }) {
-  const data = { ...(await soulData()), size: sessionSize() };
+  const data = { ...(await soulData()), size: sessionSize(), follow: firstMessageFollow };
   const { session } = await startSoulSession(callCore, { group, definition, project, message, acceptAll, agent, resume }, data);
   started.push(session);
   launches.set(session, { group, definition, project, acceptAll, agent });
@@ -418,6 +431,7 @@ bridge.runtime.status.watch("core.sessions", (value) => {
   }
   sessions = value;
   screenFollow.sessions(value);
+  for (const fn of [...sessionsWatchers]) fn(value);
   publishStarted();
   if (grid !== null) resumeActions.sync(grid, sessions);
 });
