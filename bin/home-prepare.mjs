@@ -4,7 +4,8 @@
 // shared settings (home-settings.mjs), copies the folders agents, commands and skills of the person into the home, with the content of
 // each symbolic link as regular files, removes the copied
 // files whose source is gone, and writes the memory line that imports the instructions of the person. For a codex home it writes the trust
-// of the working folder of the member into config.toml of the home, as the table [projects."<folder>"] with trust_level "trusted".
+// of the working folder of the member into config.toml of the home, as the table [projects."<folder>"] with trust_level "trusted", and
+// turns off the update question of its start.
 // The copies are recorded in soksak-copied-files.json of the home, so a file that the member made itself is never removed.
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -182,6 +183,28 @@ function writeCodexTrust(home, folder) {
   renameSync(pending, path);
 }
 
+// Sets check_for_update_on_startup of config.toml of the home to false, so the start of codex asks no update question to a session without a
+// person at its prompt (#home-preparation). A top-level line of the key, before the first table, is set in place; else the line is written as
+// the first line, apart from a table that follows by a blank line. A key of that name inside a table is another key and is kept.
+const UPDATE_CHECK = "check_for_update_on_startup = false";
+
+function writeCodexUpdateCheck(home) {
+  const path = join(home, "config.toml");
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const lines = text === "" ? [] : text.replace(/\n$/, "").split("\n");
+  const tables = lines.findIndex((line) => /^\s*\[/.test(line));
+  const top = lines.slice(0, tables === -1 ? lines.length : tables);
+  const at = top.findIndex((line) => /^\s*check_for_update_on_startup\s*=/.test(line));
+  const next = [...lines];
+  if (at !== -1) next[at] = UPDATE_CHECK;
+  else next.unshift(UPDATE_CHECK, ...(tables === 0 ? [""] : []));
+  const value = `${next.join("\n")}\n`;
+  if (value === text) return;
+  const pending = `${path}.${process.pid}.new`;
+  writeFileSync(pending, value, { mode: 0o600 });
+  renameSync(pending, path);
+}
+
 // Writes the provider table of a codex home of a custom provider at the start of config.toml, in place of an earlier one, and keeps the tables
 // of the folders. The table names the variable of the key (env_key) and never holds the key.
 function writeCodexProvider(home, base) {
@@ -189,10 +212,36 @@ function writeCodexProvider(home, base) {
   const text = existsSync(path) ? readFileSync(path, "utf8") : "";
   const start = text.indexOf("[projects.");
   const rest = start === -1 ? "" : text.slice(start);
-  const value = `${codexProviderConfig(base)}${rest === "" ? "" : `\n${rest}`}`;
+  const kept = text.startsWith(`${UPDATE_CHECK}\n`) ? `${UPDATE_CHECK}\n` : "";
+  const value = `${kept}${codexProviderConfig(base)}${rest === "" ? "" : `\n${rest}`}`;
   if (value === text) return;
   const pending = `${path}.${process.pid}.new`;
   writeFileSync(pending, value, { mode: 0o600 });
+  renameSync(pending, path);
+}
+
+// Writes into .claude.json of a claude home of a custom provider the values that claude writes itself when the person finishes its first-run
+// setup and trusts the folder in a login tab, which a provider account does not have: hasCompletedOnboarding and hasTrustDialogAccepted of
+// the working folder (#providers). The folder is named by its real path when it exists, as claude names the folder that it runs in. The other
+// keys are kept, and the file is written only when it changes, in the JSON form that claude writes; it never holds the key.
+function writeClaudeOnboarding(home, folder) {
+  const path = join(home, ".claude.json");
+  let value = {};
+  if (existsSync(path)) {
+    try {
+      value = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      value = null;
+    }
+    if (value === null || typeof value !== "object" || Array.isArray(value)) fail(`${path} is not a JSON object`);
+  }
+  const key = realOf(folder);
+  const projects = value.projects !== null && typeof value.projects === "object" && !Array.isArray(value.projects) ? value.projects : {};
+  const entry = projects[key] !== null && typeof projects[key] === "object" && !Array.isArray(projects[key]) ? projects[key] : {};
+  if (value.hasCompletedOnboarding === true && entry.hasTrustDialogAccepted === true) return;
+  const next = { ...value, hasCompletedOnboarding: true, projects: { ...projects, [key]: { ...entry, hasTrustDialogAccepted: true } } };
+  const pending = `${path}.${process.pid}.new`;
+  writeFileSync(pending, JSON.stringify(next, null, 2), { mode: 0o600 });
   renameSync(pending, path);
 }
 
@@ -209,11 +258,13 @@ await runProgram("home-prepare", async () => {
   if (cli === "codex") {
     if (provider !== null) writeCodexProvider(home, provider.base);
     writeCodexTrust(home, folder);
+    writeCodexUpdateCheck(home);
     return 0;
   }
   const person = process.env.HOME;
   if (typeof person !== "string" || !person.startsWith("/")) fail("HOME is not an absolute folder");
   writeSharedSettings(home, person);
+  if (provider !== null) writeClaudeOnboarding(home, folder);
   copyFolders(home, person);
   writeMemoryLine(home, person);
   return 0;

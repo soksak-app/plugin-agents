@@ -88,7 +88,10 @@ test("home-prepare of a codex-interface provider home writes the provider table 
     (error) => resolve(error?.code ?? 0)));
   assert.equal(code, 0);
   const text = readFileSync(join(home, "config.toml"), "utf8");
-  assert.ok(text.startsWith('model_provider = "soksak-provider"\n'), text);
+  assert.ok(text.startsWith('check_for_update_on_startup = false\nmodel_provider = "soksak-provider"\n'), text);
+  assert.equal((await new Promise((resolve) => execFile(program, ["mesh-codex", home, "/work/project"], { env: { ...process.env, HOME: root } },
+    (error) => resolve(error?.code ?? 0)))), 0);
+  assert.equal(readFileSync(join(home, "config.toml"), "utf8"), text, "a second start leaves config.toml as it was");
   for (const line of ['[model_providers.soksak-provider]', 'base_url = "https://ai-mesh.24x365.online/v1"', 'wire_api = "responses"',
     'env_key = "SOKSAK_PROVIDER_API_KEY"', '[projects."/work/project"]', 'trust_level = "trusted"']) assert.ok(text.includes(line), `config.toml lacks ${line}`);
   assert.ok(!/fake-key|AUTH_TOKEN/.test(text));
@@ -101,4 +104,48 @@ test("the account select labels a provider account with its provider, and the ho
   assert.equal(accountLabel(MESH_CLAUDE), "mesh (AI Mesh (Claude Code))");
   assert.deepEqual(homesOfKind([{ id: "c", kind: "claude" }, MESH_CLAUDE, MESH_CODEX], FOLDER, "claude"), [`${FOLDER}/c`, `${FOLDER}/mesh`]);
   assert.deepEqual(homesOfKind([{ id: "c", kind: "claude" }, MESH_CLAUDE, MESH_CODEX], FOLDER, "codex"), [`${FOLDER}/meshx`]);
+});
+
+import { readdirSync, statSync, writeFileSync } from "node:fs";
+
+// Runs home-prepare of kind for home with HOME at root and a fake key in the environment, which no file of the home may hold.
+const prepareHome = (root, kind, home, folder) => new Promise((resolve) => execFile(fileURLToPath(new URL("../bin/home-prepare.mjs", import.meta.url)),
+  [kind, home, folder], { env: { ...process.env, HOME: root, ANTHROPIC_AUTH_TOKEN: FAKE, SOKSAK_PROVIDER_API_KEY: FAKE } },
+  (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stderr })));
+
+const filesBelow = (folder) => readdirSync(folder, { recursive: true }).map((name) => join(folder, name)).filter((path) => statSync(path).isFile());
+
+test("home-prepare of a claude-interface provider home writes the onboarding and the trust of the folder into .claude.json, and no key", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agents-provider-home-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, "soksak/accounts/agents/mesh");
+  mkdirSync(join(root, ".claude"), { recursive: true });
+  mkdirSync(home, { recursive: true });
+  assert.deepEqual(await prepareHome(root, "mesh-claude", home, "/work/project"), { code: 0, stderr: "" });
+  const path = join(home, ".claude.json");
+  const text = readFileSync(path, "utf8");
+  assert.deepEqual(JSON.parse(text), { hasCompletedOnboarding: true, projects: { "/work/project": { hasTrustDialogAccepted: true } } });
+  assert.equal(text, JSON.stringify(JSON.parse(text), null, 2));
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  for (const file of filesBelow(home)) assert.ok(!readFileSync(file, "utf8").includes(FAKE), `${file} holds the key`);
+  const { ino } = statSync(path);
+  assert.equal((await prepareHome(root, "mesh-claude", home, "/work/project")).code, 0);
+  assert.equal(statSync(path).ino, ino, "an unchanged .claude.json is not written again");
+});
+
+test("home-prepare of a claude-interface provider home keeps the other keys of .claude.json and the entries of other folders", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agents-provider-home-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, "soksak/accounts/agents/mesh");
+  mkdirSync(join(root, ".claude"), { recursive: true });
+  mkdirSync(home, { recursive: true });
+  const path = join(home, ".claude.json");
+  writeFileSync(path, JSON.stringify({ numStartups: 3, hasCompletedOnboarding: false,
+    projects: { "/other": { hasTrustDialogAccepted: false }, "/work/project": { allowedTools: ["Bash"] } } }, null, 2));
+  assert.equal((await prepareHome(root, "mesh-claude", home, "/work/project")).code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { numStartups: 3, hasCompletedOnboarding: true,
+    projects: { "/other": { hasTrustDialogAccepted: false }, "/work/project": { allowedTools: ["Bash"], hasTrustDialogAccepted: true } } });
+  writeFileSync(path, "[1]");
+  assert.deepEqual(await prepareHome(root, "mesh-claude", home, "/work/project"), { code: 1, stderr: `home-prepare: ${path} is not a JSON object\n` });
+  assert.equal(readFileSync(path, "utf8"), "[1]");
 });

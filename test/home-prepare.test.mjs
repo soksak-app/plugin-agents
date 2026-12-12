@@ -222,7 +222,7 @@ test("home-prepare of a codex home writes the trust of the working folder into c
   const { person, home } = setup(t);
   const folder = join(person, "work", "project");
   assert.equal((await run("codex", home, person, folder)).code, 0);
-  const table = `[projects."${folder}"]\ntrust_level = "trusted"\n`;
+  const table = `check_for_update_on_startup = false\n\n[projects."${folder}"]\ntrust_level = "trusted"\n`;
   assert.equal(readFileSync(join(home, "config.toml"), "utf8"), table);
   assert.equal((await run("codex", home, person, folder)).code, 0);
   assert.equal(readFileSync(join(home, "config.toml"), "utf8"), table);
@@ -234,7 +234,7 @@ test("home-prepare of a codex home keeps the other keys and tables, and sets tru
   put(join(home, "config.toml"), `model = "gpt-5"\n\n[projects."/other"]\ntrust_level = "untrusted"\n\n[projects."${folder}"]\ntrust_level = "untrusted"\nnotes = "kept"\n`);
   assert.equal((await run("codex", home, person, folder)).code, 0);
   assert.equal(readFileSync(join(home, "config.toml"), "utf8"),
-    `model = "gpt-5"\n\n[projects."/other"]\ntrust_level = "untrusted"\n\n[projects."${folder}"]\ntrust_level = "trusted"\nnotes = "kept"\n`);
+    `check_for_update_on_startup = false\nmodel = "gpt-5"\n\n[projects."/other"]\ntrust_level = "untrusted"\n\n[projects."${folder}"]\ntrust_level = "trusted"\nnotes = "kept"\n`);
 });
 
 test("home-prepare of a codex home refuses a folder that config.toml names in another form, and names the file", async (t) => {
@@ -250,7 +250,7 @@ test("home-prepare escapes a folder with a quote or a backslash in the table nam
   const { person, home } = setup(t);
   const folder = '/work/with "quote"';
   assert.equal((await run("codex", home, person, folder)).code, 0);
-  assert.equal(readFileSync(join(home, "config.toml"), "utf8"), `[projects."/work/with \\"quote\\""]\ntrust_level = "trusted"\n`);
+  assert.equal(readFileSync(join(home, "config.toml"), "utf8"), `check_for_update_on_startup = false\n\n[projects."/work/with \\"quote\\""]\ntrust_level = "trusted"\n`);
 });
 
 test("home-prepare refuses arguments without a working folder, and a folder that is not absolute", async (t) => {
@@ -259,4 +259,24 @@ test("home-prepare refuses arguments without a working folder, and a folder that
   assert.equal(bare.code, 1);
   assert.equal((await run("codex", home, person, "relative/folder")).code, 1);
   assert.equal(existsSync(join(home, "config.toml")), false);
+});
+
+test("home-prepare of a codex home turns off the update question of the start, once, and sets an earlier top-level value in place", async (t) => {
+  const { person, home } = setup(t);
+  const path = join(home, "config.toml");
+  put(path, 'model = "gpt-5"\ncheck_for_update_on_startup = true\n\n[tui]\nscreen_reader_detection_done = true\n');
+  assert.equal((await run("codex", home, person, "/work/project")).code, 0);
+  const expected = 'model = "gpt-5"\ncheck_for_update_on_startup = false\n\n[tui]\nscreen_reader_detection_done = true\n\n[projects."/work/project"]\ntrust_level = "trusted"\n';
+  assert.equal(readFileSync(path, "utf8"), expected);
+  assert.equal((await run("codex", home, person, "/work/project")).code, 0);
+  assert.equal(readFileSync(path, "utf8"), expected);
+});
+
+test("home-prepare of a codex home keeps a key of that name inside a table and writes the top-level line before the tables", async (t) => {
+  const { person, home } = setup(t);
+  const path = join(home, "config.toml");
+  put(path, '[profiles.x]\ncheck_for_update_on_startup = true\n');
+  assert.equal((await run("codex", home, person, "/work/project")).code, 0);
+  assert.equal(readFileSync(path, "utf8"),
+    'check_for_update_on_startup = false\n\n[profiles.x]\ncheck_for_update_on_startup = true\n\n[projects."/work/project"]\ntrust_level = "trusted"\n');
 });
