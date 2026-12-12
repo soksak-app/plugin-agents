@@ -196,6 +196,31 @@ function writeCodexProvider(home, base) {
   renameSync(pending, path);
 }
 
+// Writes into .claude.json of a claude home of a custom provider the values that claude writes itself when the person finishes its first-run
+// setup and trusts the folder in a login tab, which a provider account does not have: hasCompletedOnboarding and hasTrustDialogAccepted of
+// the working folder (#providers). The folder is named by its real path when it exists, as claude names the folder that it runs in. The other
+// keys are kept, and the file is written only when it changes, in the JSON form that claude writes; it never holds the key.
+function writeClaudeOnboarding(home, folder) {
+  const path = join(home, ".claude.json");
+  let value = {};
+  if (existsSync(path)) {
+    try {
+      value = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      value = null;
+    }
+    if (value === null || typeof value !== "object" || Array.isArray(value)) fail(`${path} is not a JSON object`);
+  }
+  const key = realOf(folder);
+  const projects = value.projects !== null && typeof value.projects === "object" && !Array.isArray(value.projects) ? value.projects : {};
+  const entry = projects[key] !== null && typeof projects[key] === "object" && !Array.isArray(projects[key]) ? projects[key] : {};
+  if (value.hasCompletedOnboarding === true && entry.hasTrustDialogAccepted === true) return;
+  const next = { ...value, hasCompletedOnboarding: true, projects: { ...projects, [key]: { ...entry, hasTrustDialogAccepted: true } } };
+  const pending = `${path}.${process.pid}.new`;
+  writeFileSync(pending, JSON.stringify(next, null, 2), { mode: 0o600 });
+  renameSync(pending, path);
+}
+
 await runProgram("home-prepare", async () => {
   const [kind, home, folder, ...rest] = process.argv.slice(2);
   // A provider kind is prepared as the home of its interface, so its arguments are checked as those of the interface.
@@ -214,6 +239,7 @@ await runProgram("home-prepare", async () => {
   const person = process.env.HOME;
   if (typeof person !== "string" || !person.startsWith("/")) fail("HOME is not an absolute folder");
   writeSharedSettings(home, person);
+  if (provider !== null) writeClaudeOnboarding(home, folder);
   copyFolders(home, person);
   writeMemoryLine(home, person);
   return 0;
