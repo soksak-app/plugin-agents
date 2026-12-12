@@ -88,7 +88,10 @@ test("home-prepare of a codex-interface provider home writes the provider table 
     (error) => resolve(error?.code ?? 0)));
   assert.equal(code, 0);
   const text = readFileSync(join(home, "config.toml"), "utf8");
-  assert.ok(text.startsWith('model_provider = "soksak-provider"\n'), text);
+  assert.ok(text.startsWith('check_for_update_on_startup = false\nmodel_provider = "soksak-provider"\n'), text);
+  assert.equal((await new Promise((resolve) => execFile(program, ["mesh-codex", home, "/work/project"], { env: { ...process.env, HOME: root } },
+    (error) => resolve(error?.code ?? 0)))), 0);
+  assert.equal(readFileSync(join(home, "config.toml"), "utf8"), text, "a second start leaves config.toml as it was");
   for (const line of ['[model_providers.soksak-provider]', 'base_url = "https://ai-mesh.24x365.online/v1"', 'wire_api = "responses"',
     'env_key = "SOKSAK_PROVIDER_API_KEY"', '[projects."/work/project"]', 'trust_level = "trusted"']) assert.ok(text.includes(line), `config.toml lacks ${line}`);
   assert.ok(!/fake-key|AUTH_TOKEN/.test(text));
