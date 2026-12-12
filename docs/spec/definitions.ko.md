@@ -79,6 +79,15 @@ plugin은 CLI 인터페이스 표 하나를 둔다. 에이전트 CLI마다 항�
 
 plugin의 모든 `core.session.open`은 session CLI의 `input`을 넘기고, `agents.definition.launch`가 그것을 답하므로 자기 session을 여는 호출자도 그것을 넘긴다. 항목이 없는 program에는 `input`이 없으며, 그때 core는 `steer`로 Enter를 치고 `sendNow`를 두지 않는다. 이유: CLI의 키는 CLI와 함께 바뀌므로, CLI를 아는 plugin이 그 CLI의 다른 지식 옆에 선언하고 core는 그 선언대로 보낸다.
 
+## Provider
+
+custom provider 계정([custom providers](https://github.com/soksak-app/core/blob/main/docs/spec/plugins.md#custom-providers))은 provider의 interface CLI를 login 대신 API key로 provider의 gateway에 대고 실행한다(A190). `plugin.json`은 `accounts.providers`에 provider `mesh-claude`(interface `claude`)와 `mesh-codex`(interface `codex`)를 둘 다 base `https://ai-mesh.24x365.online`으로 선언한다. `ui/accounts.js`의 `PROVIDERS`가 같은 표를 가지며 test가 둘을 비교한다. core는 key를 keychain에, 기록 `{id, kind, models}`를 plugin key `accounts`에 둔다. plugin은 key를 읽지 않는다.
+
+- **시작.** provider 계정의 정의를 해석하면 interface의 CLI를 그 CLI의 home 변수와 key가 없는 provider 변수로 시작한다. `claude`는 `ANTHROPIC_BASE_URL=<base>`와 mapping 각 alias의 변수(`opus` `ANTHROPIC_DEFAULT_OPUS_MODEL`, `sonnet` `ANTHROPIC_DEFAULT_SONNET_MODEL`, `haiku` `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `fast` `ANTHROPIC_SMALL_FAST_MODEL`), `codex`는 첫 행의 인자 `-m <model>`이다. secret은 key를 계정으로 `{name, plugin: "agents", account}`처럼 가리키며, 변수는 `claude`가 `ANTHROPIC_AUTH_TOKEN`, `codex`가 `SOKSAK_PROVIDER_API_KEY`다. soul session은 deferred로 열고 `core.session.start` 전에 `core.session.secrets`로 그것을 더하므로, core가 key를 읽어 세션의 sidecar에만 보낸다. error 줄이 있는 mapping은 시작에서 `account <id> models row <n>: <text>`로 거부된다.
+- **Home.** `home-prepare`는 provider kind를 받아 그 interface의 home을 준비한다. `codex`면 `config.toml` 맨 앞에 `model_provider = "soksak-provider"`와 `name`, `base_url = "<base>/v1"`, `wire_api = "responses"`, `env_key = "SOKSAK_PROVIDER_API_KEY"`가 있는 table `[model_providers.soksak-provider]`를 쓰고 folder의 table은 남긴다. 파일은 key를 갖지 않는다.
+- **상태.** provider 계정에는 login이 없다. core는 그 계정의 account 프로그램을 실행하지 않고 key 상태를 보이므로, `account-status`, `account-login`, `account-logout`은 pattern `(claude|codex)`를 유지한다.
+- **읽는 쪽.** 정의 대화상자의 계정 select는 provider 계정을 provider label로 보이고, CLI의 home 목록은 그 interface의 provider 계정을 담는다.
+
 ## 비밀 값
 
 `launch.secrets`의 항목은 plugin의 secret 설정 값인 변수를 이름 붙인다([makers](makers.ko.md#group-object)). 기록은 `plugin`과 `key`만 저장한다. 값은 session마다 다음 단계로 core를 떠나며, 어느 단계도 값을 기록, 레이아웃, 상태, 로그, 인자 목록에 쓰지 않는다.
