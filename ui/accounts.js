@@ -1,9 +1,10 @@
 // The agent accounts (A70 in docs/features.md): the plugin key accounts in the form that core defines, a list of {id, kind} with the
-// kind claude or codex, and the plugin key account-folder, the folder of their homes (docs/spec/definitions.md#keys). Core stores the
+// kind claude or codex, and {id, kind, models} with a custom provider as kind (A190), and the plugin key account-folder, the folder of their homes (docs/spec/definitions.md#keys). Core stores the
 // records and creates and removes each home; the plugin reads them.
 
 const ACCOUNT_ID = /^[a-z0-9_-]{1,40}$/;
 const MEMBERS = ["id", "kind"];
+const PROVIDER_MEMBERS = ["id", "kind", "models"];
 // The variable through which each kind reads its configuration home, and the label of the kind in plugin.json.
 export const KINDS = { claude: { variable: "CLAUDE_CONFIG_DIR", label: "Claude Code" }, codex: { variable: "CODEX_HOME", label: "Codex" } };
 // The table of CLI interfaces (A189, docs/spec/definitions.md#cli-interfaces): one entry for each agent CLI, keyed by the base name of its
@@ -14,6 +15,105 @@ export const INTERFACES = {
   claude: { input: { steer: "\r", sendNow: "\u0018\u0013" } },
   codex: { input: { steer: "\r", sendNow: "\r" } },
 };
+
+// The custom providers of plugin.json (A190, docs/spec/definitions.md#providers): each runs the CLI of its interface against the gateway at
+// base with the key of the account in place of a login. The AI Mesh gateway serves the Anthropic Messages and the OpenAI Responses
+// interfaces at one address, so it is declared once per interface. plugin.json holds the same table, which a test compares.
+const MESH = "https://ai-mesh.24x365.online";
+export const PROVIDERS = {
+  "mesh-claude": { label: "AI Mesh (Claude Code)", interface: "claude", base: MESH },
+  "mesh-codex": { label: "AI Mesh (Codex)", interface: "codex", base: MESH },
+};
+// The aliases of Claude Code and the variable that names the model of each on another address.
+export const CLAUDE_ALIASES = { opus: "ANTHROPIC_DEFAULT_OPUS_MODEL", sonnet: "ANTHROPIC_DEFAULT_SONNET_MODEL", haiku: "ANTHROPIC_DEFAULT_HAIKU_MODEL", fast: "ANTHROPIC_SMALL_FAST_MODEL" };
+// The provider table of a codex home and the variable through which codex reads the key (env_key), which config.toml names and never holds.
+export const CODEX_PROVIDER = "soksak-provider";
+export const CODEX_KEY_VARIABLE = "SOKSAK_PROVIDER_API_KEY";
+const WORD = /^\S+$/u;
+
+/** The CLI that runs an account: its kind, or the interface of its custom provider. */
+export function interfaceOf(account) {
+  return Object.hasOwn(PROVIDERS, account.kind) ? PROVIDERS[account.kind].interface : account.kind;
+}
+
+/** Whether the account is an account of a custom provider, which holds a key and no login. */
+export const isProviderAccount = (account) => Object.hasOwn(PROVIDERS, account.kind);
+
+/**
+ * The error text of each row of a model mapping of an interface, null for a row without one (core docs/spec/plugins.md#model-mapping): an
+ * empty alias, an alias that an earlier row holds, a claude alias outside opus, sonnet, haiku and fast, and an empty model.
+ */
+export function modelErrors(models, cli) {
+  const seen = new Set();
+  return models.map(({ alias, model }) => {
+    let error = null;
+    if (alias === "") error = "별칭을 입력한다.";
+    else if (seen.has(alias)) error = "이미 있는 별칭이다.";
+    else if (cli === "claude" && !Object.hasOwn(CLAUDE_ALIASES, alias)) error = "opus, sonnet, haiku, fast 중 하나다.";
+    else if (!WORD.test(alias)) error = "별칭에 공백을 쓸 수 없다.";
+    else if (model === "" || !WORD.test(model)) error = "모델을 입력한다.";
+    seen.add(alias);
+    return error;
+  });
+}
+
+/** Refuses an account whose model mapping has an error line, with the first error and its row counted from 1. */
+function checkModels(account) {
+  const errors = modelErrors(account.models, interfaceOf(account));
+  const row = errors.findIndex((error) => error !== null);
+  if (row !== -1) throw new Error(`account ${account.id} models row ${row + 1}: ${errors[row]}`);
+}
+
+/**
+ * The variables of a session of the account besides its home: for a claude-interface provider the base, the key as auth token and the
+ * variable of each alias of its mapping; for a codex-interface provider the key in the variable that config.toml names. An account of a
+ * kind has none. The key is given here only to build the environment of the process; no record holds it.
+ */
+export function accountEnvOf(account, key) {
+  if (!isProviderAccount(account)) return {};
+  checkModels(account);
+  const provider = PROVIDERS[account.kind];
+  if (provider.interface === "codex") return { [CODEX_KEY_VARIABLE]: key };
+  const env = { ANTHROPIC_BASE_URL: provider.base, ANTHROPIC_AUTH_TOKEN: key };
+  for (const { alias, model } of account.models) env[CLAUDE_ALIASES[alias]] = model;
+  return env;
+}
+
+/** The variable names of accountEnvOf of the account that carry its key, so the launch reads the key into them and names no value. */
+export function keyVariablesOf(account) {
+  if (!isProviderAccount(account)) return [];
+  return PROVIDERS[account.kind].interface === "codex" ? [CODEX_KEY_VARIABLE] : ["ANTHROPIC_AUTH_TOKEN"];
+}
+
+/** The variables of accountEnvOf of the account that hold no key, which the arguments of env carry. */
+export function plainEnvOf(account) {
+  const keys = keyVariablesOf(account);
+  return Object.fromEntries(Object.entries(accountEnvOf(account, "")).filter(([name]) => !keys.includes(name)));
+}
+
+/** The arguments of codex that pick the model of the first row of a codex-interface mapping, -m <model>; none without a row. */
+export function modelArgumentsOf(account) {
+  if (!isProviderAccount(account) || interfaceOf(account) !== "codex") return [];
+  checkModels(account);
+  return account.models.length === 0 ? [] : ["-m", account.models[0].model];
+}
+
+/**
+ * The config.toml of a codex home of a provider account: model_provider names the table of the provider with base_url <base>/v1,
+ * wire_api responses and env_key, the variable of the key, so the file never holds the key.
+ */
+export function codexProviderConfig(base) {
+  return [
+    `model_provider = "${CODEX_PROVIDER}"`,
+    "",
+    `[model_providers.${CODEX_PROVIDER}]`,
+    `name = "${CODEX_PROVIDER}"`,
+    `base_url = ${JSON.stringify(`${base}/v1`)}`,
+    'wire_api = "responses"',
+    `env_key = "${CODEX_KEY_VARIABLE}"`,
+    "",
+  ].join("\n");
+}
 
 // The input of a program in the table of CLI interfaces, by the base name of the program; undefined for a program without an entry.
 export function programInput(program) {
@@ -29,11 +129,19 @@ export function parseAccounts(value) {
   const ids = new Set();
   value.forEach((account, index) => {
     const keys = account !== null && typeof account === "object" && !Array.isArray(account) ? Object.keys(account).sort() : null;
-    if (keys === null || keys.length !== MEMBERS.length || keys.some((key, i) => key !== MEMBERS[i])) {
-      throw new Error(`${WHERE}: account ${index} must be {id, kind}`);
+    const provider = keys !== null && Object.hasOwn(PROVIDERS, account.kind);
+    const members = provider ? PROVIDER_MEMBERS : MEMBERS;
+    if (keys === null || keys.length !== members.length || keys.some((key, i) => key !== members[i])) {
+      throw new Error(`${WHERE}: account ${index} must be ${provider ? "{id, kind, models}" : "{id, kind}"}`);
     }
     if (typeof account.id !== "string" || !ACCOUNT_ID.test(account.id)) throw new Error(`${WHERE}: account ${index} id ${JSON.stringify(account.id)} must match ${ACCOUNT_ID.source}`);
-    if (!Object.hasOwn(KINDS, account.kind)) throw new Error(`${WHERE}: account ${index} kind ${JSON.stringify(account.kind)} must be claude or codex`);
+    if (!Object.hasOwn(KINDS, account.kind) && !provider) {
+      throw new Error(`${WHERE}: account ${index} kind ${JSON.stringify(account.kind)} must be claude, codex or a provider of plugin.json`);
+    }
+    if (provider && (!Array.isArray(account.models) || !account.models.every((row) => row !== null && typeof row === "object"
+      && Object.keys(row).sort().join() === "alias,model" && typeof row.alias === "string" && typeof row.model === "string"))) {
+      throw new Error(`${WHERE}: account ${index} models must be a list of {alias, model} texts`);
+    }
     if (ids.has(account.id)) throw new Error(`${WHERE}: account identifier ${account.id} repeats`);
     ids.add(account.id);
   });
@@ -60,5 +168,5 @@ export function accountFolderOf(dataFolder) {
 // The home of the account with the identifier, {variable, folder}; a resolution before account-folder is stored is refused.
 export function homeOf(account, accountFolder) {
   if (accountFolder === null) throw new Error("agents account-folder is not stored yet");
-  return { variable: KINDS[account.kind].variable, folder: `${accountFolder}/${account.id}` };
+  return { variable: KINDS[interfaceOf(account)].variable, folder: `${accountFolder}/${account.id}` };
 }

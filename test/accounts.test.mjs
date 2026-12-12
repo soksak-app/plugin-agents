@@ -70,9 +70,17 @@ test("parseAccounts refuses an identifier outside the form of an identifier, wit
   assert.throws(() => parseAccounts([{ ...CLAUDE, id: 1 }]), new RegExp(`account 0 id 1 ${rule}`));
 });
 
-test("parseAccounts refuses a kind other than claude or codex", () => {
-  assert.throws(() => parseAccounts([{ ...CLAUDE, kind: "gemini" }]), /account 0 kind "gemini" must be claude or codex/);
-  assert.throws(() => parseAccounts([{ ...CLAUDE, kind: "toString" }]), /account 0 kind "toString" must be claude or codex/);
+test("parseAccounts refuses a kind other than claude, codex or a provider", () => {
+  assert.throws(() => parseAccounts([{ ...CLAUDE, kind: "gemini" }]), /account 0 kind "gemini" must be claude, codex or a provider of plugin\.json/);
+  assert.throws(() => parseAccounts([{ ...CLAUDE, kind: "toString" }]), /account 0 kind "toString" must be claude, codex or a provider of plugin\.json/);
+});
+
+test("parseAccounts takes {id, kind, models} for a provider account and refuses it without models", () => {
+  const mesh = { id: "mesh", kind: "mesh-codex", models: [{ alias: "fast", model: "gpt-5.6-luna" }] };
+  assert.deepEqual(parseAccounts([mesh]), [mesh]);
+  assert.throws(() => parseAccounts([{ id: "mesh", kind: "mesh-codex" }]), /account 0 must be \{id, kind, models\}/);
+  assert.throws(() => parseAccounts([{ ...mesh, models: [{ alias: 1, model: "m" }] }]), /account 0 models must be a list of \{alias, model\} texts/);
+  assert.throws(() => parseAccounts([{ ...CLAUDE, models: [] }]), /account 0 must be \{id, kind\}/);
 });
 
 test("parseAccounts refuses a repeated identifier and keeps the stored order", () => {

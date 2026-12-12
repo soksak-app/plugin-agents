@@ -137,10 +137,15 @@ test("plugin.json declares the project data keys tab-sessions, groups of format 
 
 // The accounts of the plugin: the kinds of the agent CLIs and the programs that the settings tab runs for each account
 // (docs/spec/definitions.md#settings-page, docs/spec/definitions.md#account-homes).
-test("plugin.json declares the accounts of the kinds claude and codex with the programs status, login and logout", () => {
+test("plugin.json declares the accounts of the kinds claude and codex with the programs status, login and logout, and the mesh providers", () => {
+  const base = "https://ai-mesh.24x365.online";
   assert.deepEqual(manifest.accounts, {
     kinds: [{ value: "claude", label: "Claude Code" }, { value: "codex", label: "Codex" }],
     programs: { status: "account-status", login: "account-login", logout: "account-logout" },
+    providers: [
+      { id: "mesh-claude", label: "AI Mesh (Claude Code)", interface: "claude", base },
+      { id: "mesh-codex", label: "AI Mesh (Codex)", interface: "codex", base },
+    ],
   });
 });
 
@@ -344,7 +349,8 @@ test("plugin.json declares the programs person-home, account-status, account-log
     "account-status": { program: "plugin:bin/account-status.mjs", args: [kind, home] },
     "account-login": { program: "plugin:bin/account-login.mjs", args: [kind, home] },
     "account-logout": { program: "plugin:bin/account-logout.mjs", args: [kind, home] },
-    "home-prepare": { program: "plugin:bin/home-prepare.mjs", args: [kind, home, folder] },
+    // A provider account has no login programs, but its home is prepared like the home of its interface (A190).
+    "home-prepare": { program: "plugin:bin/home-prepare.mjs", args: [{ pattern: "(claude|codex|mesh-claude|mesh-codex)" }, home, folder] },
     session: { program: "plugin:bin/session.mjs", args: [{ pattern: "(locate|read|watch|relay|history|codex-locate|codex-watch|codex-history)" }, { pattern: "([1-9][0-9]{0,9}|/.+(\\n/.+)*)" }, { pattern: "(/.+|0|[1-9][0-9]{0,15})" }] },
     "relay-install": { program: "plugin:bin/relay-install.mjs", args: [{ pattern: "(install|remove|state)" }, { pattern: "/.+/\\.claude" }] },
   });
