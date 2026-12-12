@@ -70,6 +70,14 @@ function fakeCli(kind, { first = "empty", take = true, drawAtStart = true } = {}
       listed = false;
       tellSessions();
     },
+    report(state) {
+      program = { state };
+      tellSessions();
+    },
+    show(name) {
+      rows = screens[name];
+      tellScreen();
+    },
     get rows() { return rows; },
     get program() { return program; },
     call: async (name, params) => {
@@ -164,4 +172,25 @@ test("agents.session.start refuses a message in a window that follows no screen 
   await assert.rejects(startSoulSession(cli.call, { group: "alpha", project: "/work/project", message: MESSAGE }, { ...dataOf("claude", cli), follow: null }),
     /session s-1 got no message: the core of this window tells no change of the screen of session s-1 \(runtime\.session\.watch\); session s-1 ended/);
   assert.ok(!names(cli).includes("core.session.send"));
+});
+
+// Measured on r15-mesh with codex 0.175.0 (A205-2): the turn of a one-word answer reported working 46 ms after the send and idle 1.6 s
+// later, before the first read after the send, and the paste never showed in a read. A report working after the send takes the message,
+// whatever reports come after it.
+test("agents.session.start answers when the turn after the send reported working and then idle before the next read", async () => {
+  const cli = fakeCli("codex");
+  const fast = async (name, params) => {
+    if (name !== "core.session.send") return cli.call(name, params);
+    cli.calls.push({ name, params });
+    // The turn runs inside the send: the CLI takes the line, works, answers and is idle again before the send answers.
+    cli.took = true;
+    for (const state of ["working", "idle"]) {
+      cli.report(state);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    cli.show("answered");
+    return {};
+  };
+  assert.deepEqual(await startSoulSession(fast, { group: "alpha", project: "/work/project", message: MESSAGE }, dataOf("codex", cli)), { session: "s-1" });
+  assert.ok(!names(cli).includes("core.session.end"));
 });
