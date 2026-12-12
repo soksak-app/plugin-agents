@@ -6,7 +6,7 @@
 
 import { parseGroups } from "./groups.js";
 import { resolveDefinition } from "./definition-records.js";
-import { programInput } from "./accounts.js";
+import { interfaceOf, programInput } from "./accounts.js";
 
 const LINE_BREAK = /[\r\n]/;
 const positive = (value) => Number.isFinite(value) && value > 0;
@@ -76,9 +76,11 @@ async function resolveLaunch(data, { group, definition, project, acceptAll, agen
   // The home of the account receives the current settings, folders, instructions and the trust of the folder of the member before the
   // session opens (docs/spec/definitions.md#home-preparation).
   await data.prepare(account.kind, `${data.accountFolder}/${account.id}`, folder);
-  const args = launchArguments(target.args, account.kind, options);
+  // The CLI of an account of a custom provider is the CLI of its interface (A190).
+  const cli = interfaceOf(account);
+  const args = launchArguments(target.args, cli, options);
   // The program of the session is env, which starts the CLI of the account kind; the input is that of the CLI (A189).
-  const input = programInput(account.kind);
+  const input = programInput(cli);
   return {
     plugin: target.plugin,
     params: { program: target.program, args, role: target.role, directory: folder },
@@ -118,8 +120,10 @@ export async function startSoulSession(call, { group, definition, project, messa
   if (typeof message === "string" && LINE_BREAK.test(message)) throw new Error("message must not contain CR or LF");
   const { width, height, scale } = data.size;
   if (![width, height, scale].every(positive)) throw new Error("size width, height and scale must be positive numbers");
+  // The key of an account of a custom provider is added by core with core.session.secrets, so the plugin never reads it (A190).
+  const keys = launch.secrets.filter((secret) => secret.account !== undefined);
   const env = [];
-  for (const secret of launch.secrets) env.push({ name: secret.name, value: await readSecret(call, secret) });
+  for (const secret of launch.secrets) if (secret.account === undefined) env.push({ name: secret.name, value: await readSecret(call, secret) });
   const reply = await call("core.session.open", {
     plugin: launch.plugin,
     params: launch.params,
@@ -131,6 +135,7 @@ export async function startSoulSession(call, { group, definition, project, messa
   const session = reply?.session;
   if (typeof session !== "string" || session === "") throw new Error("core.session.open reply has no session");
   try {
+    if (keys.length > 0) await call("core.session.secrets", { session, secrets: keys });
     await call("core.session.start", { session });
   } catch (error) {
     await endRefused(call, session, "did not start", error);
@@ -162,7 +167,7 @@ export async function resumeSoulSession(call, { session, kind, conversation }, l
   if (!Object.hasOwn(SOUL_RESUME, kind)) throw new Error(`a session of kind ${kind} cannot be resumed`);
   const target = resolveDefinition(data.definitions, data.accounts, data.accountFolder, resolveSoulTarget(data.groups, options.group, options.definition));
   const account = data.accounts.find((entry) => entry.id === target.account);
-  if (account.kind !== kind) throw new Error(`session ${session} runs a ${account.kind} account, not ${kind}`);
+  if (interfaceOf(account) !== kind) throw new Error(`session ${session} runs a ${account.kind} account, not ${kind}`);
   return startSoulSession(call, { ...options, resume: SOUL_RESUME[kind](conversation) }, data);
 }
 

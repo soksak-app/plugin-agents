@@ -9,6 +9,7 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { accountArguments, runProgram } from "./account.mjs";
+import { PROVIDERS, codexProviderConfig } from "../ui/accounts.js";
 import { writeSharedSettings } from "./home-settings.mjs";
 
 // The folders of the person that a claude home receives, each relative to the folder .claude of the person.
@@ -181,13 +182,32 @@ function writeCodexTrust(home, folder) {
   renameSync(pending, path);
 }
 
+// Writes the provider table of a codex home of a custom provider at the start of config.toml, in place of an earlier one, and keeps the tables
+// of the folders. The table names the variable of the key (env_key) and never holds the key.
+function writeCodexProvider(home, base) {
+  const path = join(home, "config.toml");
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const start = text.indexOf("[projects.");
+  const rest = start === -1 ? "" : text.slice(start);
+  const value = `${codexProviderConfig(base)}${rest === "" ? "" : `\n${rest}`}`;
+  if (value === text) return;
+  const pending = `${path}.${process.pid}.new`;
+  writeFileSync(pending, value, { mode: 0o600 });
+  renameSync(pending, path);
+}
+
 await runProgram("home-prepare", async () => {
   const [kind, home, folder, ...rest] = process.argv.slice(2);
-  accountArguments([kind, home]);
+  // A provider kind is prepared as the home of its interface, so its arguments are checked as those of the interface.
+  accountArguments([Object.hasOwn(PROVIDERS, kind) ? PROVIDERS[kind].interface : kind, home]);
   if (typeof folder !== "string" || !folder.startsWith("/") || rest.length > 0) {
-    fail("the arguments must be <claude|codex> <absolute home> <absolute folder>");
+    fail("the arguments must be <claude|codex|provider> <absolute home> <absolute folder>");
   }
-  if (kind === "codex") {
+  // An account of a custom provider is prepared as a home of its interface; a codex home also names the gateway (A190).
+  const provider = Object.hasOwn(PROVIDERS, kind) ? PROVIDERS[kind] : null;
+  const cli = provider === null ? kind : provider.interface;
+  if (cli === "codex") {
+    if (provider !== null) writeCodexProvider(home, provider.base);
     writeCodexTrust(home, folder);
     return 0;
   }

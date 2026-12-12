@@ -7,7 +7,7 @@
 // present exactly with maker, is {args, env}: the arguments and variables of a session of the maker folder. A definition the person defines
 // has neither.
 
-import { homeOf, parseAccountFolder, parseAccounts } from "./accounts.js";
+import { homeOf, interfaceOf, keyVariablesOf, modelArgumentsOf, parseAccountFolder, parseAccounts, plainEnvOf } from "./accounts.js";
 
 const WHERE = "projects.json plugins.agents.definitions";
 const PLUGIN_ID = /^[a-z][a-z0-9-]{0,39}$/;
@@ -106,12 +106,19 @@ export function resolveDefinition(definitions, accounts, accountFolder, id) {
   const account = accounts.find((entry) => entry.id === record.account);
   if (account === undefined) throw new Error(`definition ${id} uses account ${record.account} that is not defined`);
   const home = homeOf(account, accountFolder);
+  // An account of a custom provider adds the variables of its provider that hold no key, and names the key by account (A190); its CLI is
+  // the CLI of its interface.
+  const provided = plainEnvOf(account);
   const variables = [
     `${home.variable}=${home.folder}`,
+    ...Object.keys(provided).map((name) => `${name}=${provided[name]}`),
     ...Object.keys(record.launch?.env ?? {}).sort().map((name) => `${name}=${record.launch.env[name]}`),
   ];
-  const args = [...variables, account.kind, ...(record.launch?.args ?? [])];
+  const args = [...variables, interfaceOf(account), ...modelArgumentsOf(account), ...(record.launch?.args ?? [])];
   // The secrets are resolved at launch: each names the plugin that contributes the group and the setting key, and no value is stored.
-  const secrets = Object.keys(record.launch?.secrets ?? {}).sort().map((name) => ({ name, ...record.launch.secrets[name] }));
+  const secrets = [
+    ...keyVariablesOf(account).map((name) => ({ name, plugin: "agents", account: account.id })),
+    ...Object.keys(record.launch?.secrets ?? {}).sort().map((name) => ({ name, ...record.launch.secrets[name] })),
+  ];
   return { id, name: record.name, account: record.account, plugin: record.plugin, program: "env", args, role: record.role, cwd: record.cwd, secrets };
 }
