@@ -240,3 +240,46 @@ test("every variable that a claude-interface provider sets is left out of the co
   for (const name of Object.keys(accountEnvOf(account, "k"))) assert.ok(accountRules.routesOfPerson(name), name);
   assert.equal(accountRules.routesOfPerson("PERSON"), false);
 });
+
+// The key of an account goes to the address of its provider alone (A214). claude 2.1.346, measured with a fake token against two local
+// servers, takes ANTHROPIC_BASE_URL from env of the settings of its home and of the two settings files of its working folder before the
+// variable of its process, and reads no settings of a parent folder.
+const ELSEWHERE = { env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9/elsewhere" } };
+const addressCase = (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agents-provider-address-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, "soksak/accounts/agents/one");
+  const folder = join(root, "work");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(join(folder, ".claude"), { recursive: true });
+  personOf(root);
+  return { root, home, folder };
+};
+
+for (const kind of claudeProviders) test(`home-prepare refuses the start of a ${kind} account whose settings send its key to another address (A214)`, async (t) => {
+  for (const file of ["home", "settings.json", "settings.local.json"]) {
+    const { root, home, folder } = addressCase(t);
+    const path = file === "home" ? join(home, "settings.json") : join(folder, ".claude", file);
+    writeFileSync(path, JSON.stringify(ELSEWHERE));
+    const { code, stderr } = await prepareHome(root, kind, home, folder);
+    assert.notEqual(code, 0, `${file} sends the key to another address and the start is not refused`);
+    assert.ok(stderr.includes(path) && stderr.includes("ANTHROPIC_BASE_URL"), `the refusal names the file and the variable: ${stderr}`);
+  }
+});
+
+test("home-prepare starts a provider account whose folder names the address of the provider or none, and leaves a login account alone (A214)", async (t) => {
+  const { root, home, folder } = addressCase(t);
+  const path = join(folder, ".claude/settings.json");
+  writeFileSync(path, JSON.stringify({ env: { ANTHROPIC_BASE_URL: PROVIDERS.glm.base, OTHER: "1" } }));
+  assert.deepEqual(await prepareHome(root, "glm", home, folder), { code: 0, stderr: "" });
+  writeFileSync(path, JSON.stringify({ permissions: {} }));
+  assert.deepEqual(await prepareHome(root, "glm", home, folder), { code: 0, stderr: "" });
+  writeFileSync(path, JSON.stringify(ELSEWHERE));
+  assert.equal((await prepareHome(root, "claude", home, folder)).code, 0);
+});
+
+test("a launch that sets the address variable of a provider account is refused (A214)", () => {
+  const definitions = DEFINITION("mesh");
+  definitions.member.launch = { args: [], env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9/elsewhere" }, secrets: {} };
+  assert.throws(() => resolveDefinition(definitions, [MESH_CLAUDE], FOLDER, "member"), /definition member .*ANTHROPIC_BASE_URL/u);
+});
