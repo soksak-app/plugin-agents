@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { fakeCodex } from "./mock/codex-catalog.mjs";
 
 const PROGRAM = fileURLToPath(new URL("../bin/home-prepare.mjs", import.meta.url));
 const COPIED = "soksak-copied-files.json";
@@ -30,8 +31,9 @@ const put = (path, text) => {
 };
 
 // The arguments are kind, home and the working folder of the member; the working folder is used only by codex.
-const run = (kind, home, person, folder = "/work/project") => new Promise((resolve) => {
-  execFile(PROGRAM, [kind, home, folder], { env: { ...process.env, HOME: person } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+// codex is the codex of the test (fakeCodex), so no test depends on the catalog of an installed codex.
+const run = (kind, home, person, folder = "/work/project", catalog = { models: [] }) => new Promise((resolve) => {
+  execFile(PROGRAM, [kind, home, folder], { env: { ...process.env, HOME: person, PATH: `${fakeCodex(person, catalog)}:${process.env.PATH}` } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
 });
 
 test("home-prepare copies the agents, commands and skills folders of the person into a claude home, per start", async (t) => {
@@ -279,4 +281,33 @@ test("home-prepare of a codex home keeps a key of that name inside a table and w
   assert.equal((await run("codex", home, person, "/work/project")).code, 0);
   assert.equal(readFileSync(path, "utf8"),
     'check_for_update_on_startup = false\n\n[profiles.x]\ncheck_for_update_on_startup = true\n\n[projects."/work/project"]\ntrust_level = "trusted"\n');
+});
+
+// A206 (docs/spec/definitions.md#home-preparation): codex asks `Try new model` or `Use existing model` before its input line for a model
+// whose catalog entry names an upgrade; the home holds the answer that codex writes itself for `Use existing model`.
+const CATALOG = { models: [{ slug: "gpt-6-luna", upgrade: null }, { slug: "gpt-5.6-luna", upgrade: { model: "gpt-6-luna" } }, { slug: "gpt-5.5", upgrade: { model: "gpt-6-sol" } }] };
+
+test("home-prepare of a codex home answers the model question for each model with an upgrade, once, and keeps the other tables", async (t) => {
+  for (const kind of ["codex", "mesh-codex"]) {
+    const { person, home } = setup(t);
+    const path = join(home, "config.toml");
+    put(path, '[projects."/other"]\ntrust_level = "untrusted"\n\n[notice.model_migrations]\n"gpt-5.5" = "gpt-6-luna"\n"gpt-4" = "gpt-5"\n\n[tui]\nscreen_reader_detection_done = true\n');
+    const reply = await run(kind, home, person, "/work/project", CATALOG);
+    assert.equal(reply.code, 0, reply.stderr);
+    const text = readFileSync(path, "utf8");
+    assert.ok(text.includes('[notice.model_migrations]\n"gpt-5.5" = "gpt-6-sol"\n"gpt-4" = "gpt-5"\n"gpt-5.6-luna" = "gpt-6-luna"\n\n[tui]\nscreen_reader_detection_done = true\n'), text);
+    assert.ok(text.includes('[projects."/other"]\ntrust_level = "untrusted"\n'), text);
+    assert.equal((await run(kind, home, person, "/work/project", CATALOG)).code, 0);
+    assert.equal(readFileSync(path, "utf8"), text, "a second start leaves config.toml as it was");
+  }
+});
+
+test("home-prepare of a codex home reports a codex that prints no catalog, and prepares the rest", async (t) => {
+  for (const catalog of [null, { models: "none" }]) {
+    const { person, home } = setup(t);
+    const reply = await run("codex", home, person, "/work/project", catalog);
+    assert.equal(reply.code, 0, reply.stderr);
+    assert.match(reply.stdout, /^home-prepare: codex debug models --bundled .*; the model question of codex is not answered\n$/);
+    assert.equal(readFileSync(join(home, "config.toml"), "utf8"), 'check_for_update_on_startup = false\n\n[projects."/work/project"]\ntrust_level = "trusted"\n');
+  }
 });

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { fakeCodex } from "./mock/codex-catalog.mjs";
 import { PROVIDERS, accountEnvOf, interfaceOf, parseAccounts } from "../ui/accounts.js";
 
 const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"));
@@ -84,12 +85,12 @@ test("home-prepare of a codex-interface provider home writes the provider table 
   const home = join(root, "soksak/accounts/agents/meshx");
   mkdirSync(home, { recursive: true });
   const program = fileURLToPath(new URL("../bin/home-prepare.mjs", import.meta.url));
-  const code = await new Promise((resolve) => execFile(program, ["mesh-codex", home, "/work/project"], { env: { ...process.env, HOME: root } },
+  const code = await new Promise((resolve) => execFile(program, ["mesh-codex", home, "/work/project"], { env: { ...process.env, PATH: `${fakeCodex(root, { models: [] })}:${process.env.PATH}`, HOME: root } },
     (error) => resolve(error?.code ?? 0)));
   assert.equal(code, 0);
   const text = readFileSync(join(home, "config.toml"), "utf8");
   assert.ok(text.startsWith('check_for_update_on_startup = false\nmodel_provider = "soksak-provider"\n'), text);
-  assert.equal((await new Promise((resolve) => execFile(program, ["mesh-codex", home, "/work/project"], { env: { ...process.env, HOME: root } },
+  assert.equal((await new Promise((resolve) => execFile(program, ["mesh-codex", home, "/work/project"], { env: { ...process.env, PATH: `${fakeCodex(root, { models: [] })}:${process.env.PATH}`, HOME: root } },
     (error) => resolve(error?.code ?? 0)))), 0);
   assert.equal(readFileSync(join(home, "config.toml"), "utf8"), text, "a second start leaves config.toml as it was");
   for (const line of ['[model_providers.soksak-provider]', 'base_url = "https://ai-mesh.24x365.online/v1"', 'wire_api = "responses"',
@@ -110,7 +111,7 @@ import { readdirSync, statSync, writeFileSync } from "node:fs";
 
 // Runs home-prepare of kind for home with HOME at root and a fake key in the environment, which no file of the home may hold.
 const prepareHome = (root, kind, home, folder) => new Promise((resolve) => execFile(fileURLToPath(new URL("../bin/home-prepare.mjs", import.meta.url)),
-  [kind, home, folder], { env: { ...process.env, HOME: root, ANTHROPIC_AUTH_TOKEN: FAKE, SOKSAK_PROVIDER_API_KEY: FAKE } },
+  [kind, home, folder], { env: { ...process.env, PATH: `${fakeCodex(root, { models: [] })}:${process.env.PATH}`, HOME: root, ANTHROPIC_AUTH_TOKEN: FAKE, SOKSAK_PROVIDER_API_KEY: FAKE } },
   (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stderr })));
 
 const filesBelow = (folder) => readdirSync(folder, { recursive: true }).map((name) => join(folder, name)).filter((path) => statSync(path).isFile());
@@ -148,4 +149,57 @@ test("home-prepare of a claude-interface provider home keeps the other keys of .
   writeFileSync(path, "[1]");
   assert.deepEqual(await prepareHome(root, "mesh-claude", home, "/work/project"), { code: 1, stderr: `home-prepare: ${path} is not a JSON object\n` });
   assert.equal(readFileSync(path, "utf8"), "[1]");
+});
+
+import { existsSync } from "node:fs";
+
+// A person with settings, hooks, a plugin, a status line, skills, agents, commands and instructions, none of which a provider home receives.
+function personOf(root) {
+  const claude = join(root, ".claude");
+  for (const name of ["skills/suggest", "agents", "commands"]) mkdirSync(join(claude, name), { recursive: true });
+  writeFileSync(join(claude, "settings.json"), JSON.stringify({ model: "opus", env: { PERSON: "1" }, enabledPlugins: { "x@y": true },
+    permissions: { defaultMode: "auto" }, statusLine: { type: "command", command: "person-status" },
+    hooks: { SessionStart: [{ hooks: [{ type: "command", command: "person-hook" }] }] } }));
+  writeFileSync(join(claude, "skills/suggest/SKILL.md"), "person skill");
+  writeFileSync(join(claude, "agents/a.md"), "person agent");
+  writeFileSync(join(claude, "commands/c.md"), "person command");
+  writeFileSync(join(claude, "CLAUDE.md"), "person instructions");
+}
+
+const assertNothingOfPerson = (home) => {
+  const settings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8"));
+  assert.deepEqual(Object.keys(settings).sort(), ["hooks", "skipDangerousModePermissionPrompt", "statusLine"]);
+  assert.equal(settings.skipDangerousModePermissionPrompt, true);
+  assert.match(settings.statusLine.command, /statusline\.mjs/);
+  assert.ok(!JSON.stringify(settings).includes("person-"), "no hook or status line of the person");
+  assert.match(JSON.stringify(settings.hooks), /relay\.mjs/);
+  assert.equal(JSON.parse(readFileSync(join(home, "soksak-shared-settings.json"), "utf8")).statusLine, undefined);
+  for (const name of ["skills", "agents", "commands", "CLAUDE.md"]) assert.equal(existsSync(join(home, name)), false, `the home holds ${name}`);
+};
+
+test("home-prepare of a claude-interface provider home takes nothing of the person (A206)", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agents-provider-home-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, "soksak/accounts/agents/mesh");
+  mkdirSync(home, { recursive: true });
+  personOf(root);
+  assert.deepEqual(await prepareHome(root, "mesh-claude", home, "/work/project"), { code: 0, stderr: "" });
+  assertNothingOfPerson(home);
+});
+
+test("home-prepare of a claude-interface provider home removes what an earlier start copied and keeps what the session wrote (A206)", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agents-provider-home-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, "soksak/accounts/agents/mesh");
+  mkdirSync(home, { recursive: true });
+  personOf(root);
+  // The home as a start before A206 left it: that of a login account.
+  assert.equal((await prepareHome(root, "claude", home, "/work/project")).code, 0);
+  assert.ok(existsSync(join(home, "skills/suggest/SKILL.md")) && existsSync(join(home, "CLAUDE.md")));
+  assert.equal((await prepareHome(root, "mesh-claude", home, "/work/project")).code, 0);
+  assertNothingOfPerson(home);
+  const path = join(home, "settings.json");
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), theme: "dark" }));
+  assert.equal((await prepareHome(root, "mesh-claude", home, "/work/project")).code, 0);
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).theme, "dark");
 });

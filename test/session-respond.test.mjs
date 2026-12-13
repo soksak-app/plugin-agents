@@ -113,6 +113,15 @@ test("an approval of codex: its question, the choice that declines and asks what
   assert.deepEqual(keyActions("  enter confirm · esc skip"), [{ action: "choose", key: "enter", label: "confirm" }, { action: "cancel", key: "esc", label: "skip" }]);
 });
 
+test("the model question of codex, which Enter and Esc both confirm, is a box with its two choices (A206)", () => {
+  const box = waitScreen(screen("codex-model-asked"), "codex", { width: 115 });
+  assert.equal(box.title, "Meet GPT-6 Luna");
+  assert.equal(box.question, null);
+  assert.deepEqual(box.choices.map((choice) => choice.text), ["1. Try new model", "2. Use existing model"]);
+  assert.deepEqual(box.input, { kind: "choice" });
+  assert.deepEqual(box.actions, [{ action: "choose", key: "enter", label: "confirm" }, { action: "key", key: "ctrl+c", label: "quit" }]);
+});
+
 test("the wait of meta keeps the relayed values and adds the box; without a box its values are empty", () => {
   const box = waitScreen(screen("codex-approval-asked"), "codex", { width: 120 });
   assert.equal(waitOf(null, box).kind, "permission");
