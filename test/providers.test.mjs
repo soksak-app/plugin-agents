@@ -5,19 +5,28 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fakeCodex } from "./mock/codex-catalog.mjs";
-import { PROVIDERS, accountEnvOf, interfaceOf, parseAccounts } from "../ui/accounts.js";
+import { CLAUDE_ALIASES, PROVIDERS, accountEnvOf, interfaceOf, modelErrors, parseAccounts } from "../ui/accounts.js";
+import * as accountRules from "../ui/accounts.js";
 
 const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"));
 const FAKE = "fake-key-0000";
 
-test("plugin.json declares the custom providers mesh-claude and mesh-codex, and the table of the plugin is the same", () => {
-  const base = "https://ai-mesh.24x365.online";
-  assert.deepEqual(manifest.accounts.providers.map(({ id, interface: cli, base: address }) => ({ id, interface: cli, base: address })), [
-    { id: "mesh-claude", interface: "claude", base },
-    { id: "mesh-codex", interface: "codex", base },
-  ]);
-  assert.deepEqual(Object.keys(PROVIDERS), ["mesh-claude", "mesh-codex"]);
-  for (const provider of manifest.accounts.providers) assert.equal(PROVIDERS[provider.id].base, provider.base);
+test("plugin.json declares the custom providers, the table of the plugin is the same, and home-prepare takes each of them (A209)", () => {
+  const { kinds, providers } = manifest.accounts;
+  assert.deepEqual(Object.fromEntries(providers.map(({ id, ...provider }) => [id, provider])), PROVIDERS);
+  assert.deepEqual(manifest.programs["home-prepare"].args[0], { pattern: `(${[...kinds.map((kind) => kind.value), ...providers.map((provider) => provider.id)].join("|")})` });
+  const mesh = "https://ai-mesh.24x365.online";
+  assert.deepEqual(providers.map(({ id, interface: cli, base }) => [id, cli, base]),
+    [["mesh-claude", "claude", mesh], ["mesh-codex", "codex", mesh], ["claude-api", "claude", "https://api.anthropic.com"]]);
+});
+
+test("the provider claude-api maps every alias of claude to a model of the Anthropic API for a new account (A209)", () => {
+  const { models } = PROVIDERS["claude-api"] ?? {};
+  assert.ok(Array.isArray(models), "claude-api declares a first mapping");
+  assert.deepEqual(models.map(({ alias }) => alias), Object.keys(CLAUDE_ALIASES));
+  assert.deepEqual(modelErrors(models, "claude"), [null, null, null, null]);
+  for (const { model } of models) assert.match(model, /^claude-(opus|sonnet|haiku)-[0-9-]+$/);
+  assert.deepEqual(accountEnvOf({ id: "a", kind: "claude-api", models }, "k").ANTHROPIC_BASE_URL, "https://api.anthropic.com");
 });
 
 test("an account of a claude-interface provider runs claude with the base, the key as auth token and the aliases of its mapping", () => {
@@ -153,12 +162,17 @@ test("home-prepare of a claude-interface provider home keeps the other keys of .
 
 import { existsSync } from "node:fs";
 
-// A person with settings, hooks, a plugin, a status line, skills, agents, commands and instructions, none of which a provider home receives.
+// A person whose settings name a model and another address, with hooks, a plugin, a status line, skills, agents, commands and instructions.
+// The variables that route: those that the provider sets, and those that pick another model, address or cloud. Measured with claude 2.1.346
+// against a local server: a variable in env of settings.json wins over the same variable of the process, so with a person's
+// ANTHROPIC_BASE_URL the key of the account went to that address.
+const ROUTES = ["ANTHROPIC_BASE_URL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL",
+  "ANTHROPIC_MODEL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"];
 function personOf(root) {
   const claude = join(root, ".claude");
   for (const name of ["skills/suggest", "agents", "commands"]) mkdirSync(join(claude, name), { recursive: true });
-  writeFileSync(join(claude, "settings.json"), JSON.stringify({ model: "opus", env: { PERSON: "1" }, enabledPlugins: { "x@y": true },
-    permissions: { defaultMode: "auto" }, statusLine: { type: "command", command: "person-status" },
+  writeFileSync(join(claude, "settings.json"), JSON.stringify({ model: "opus", env: { PERSON: "1", ...Object.fromEntries(ROUTES.map((name) => [name, "person-route"])) },
+    enabledPlugins: { "x@y": true }, permissions: { defaultMode: "auto" }, skipDangerousModePermissionPrompt: true, statusLine: { type: "command", command: "person-status" },
     hooks: { SessionStart: [{ hooks: [{ type: "command", command: "person-hook" }] }] } }));
   writeFileSync(join(claude, "skills/suggest/SKILL.md"), "person skill");
   writeFileSync(join(claude, "agents/a.md"), "person agent");
@@ -166,40 +180,48 @@ function personOf(root) {
   writeFileSync(join(claude, "CLAUDE.md"), "person instructions");
 }
 
-const assertNothingOfPerson = (home) => {
+const claudeProviders = Object.keys(PROVIDERS).filter((id) => PROVIDERS[id].interface === "claude");
+
+const assertMemberHome = (root, home) => {
   const settings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8"));
-  assert.deepEqual(Object.keys(settings).sort(), ["hooks", "skipDangerousModePermissionPrompt", "statusLine"]);
-  assert.equal(settings.skipDangerousModePermissionPrompt, true);
-  assert.match(settings.statusLine.command, /statusline\.mjs/);
-  assert.ok(!JSON.stringify(settings).includes("person-"), "no hook or status line of the person");
-  assert.match(JSON.stringify(settings.hooks), /relay\.mjs/);
-  assert.equal(JSON.parse(readFileSync(join(home, "soksak-shared-settings.json"), "utf8")).statusLine, undefined);
-  for (const name of ["skills", "agents", "commands", "CLAUDE.md"]) assert.equal(existsSync(join(home, name)), false, `the home holds ${name}`);
+  assert.deepEqual(settings.env, { PERSON: "1" });
+  assert.equal(Object.hasOwn(settings, "model"), false, "the model of the person is not the model of the mapping");
+  assert.deepEqual(settings.permissions, { defaultMode: "auto" });
+  assert.deepEqual(settings.enabledPlugins, { "x@y": true });
+  assert.match(JSON.stringify(settings.hooks), /person-hook/);
+  assert.equal(readFileSync(join(home, "skills/suggest/SKILL.md"), "utf8"), "person skill");
+  assert.equal(readFileSync(join(home, "agents/a.md"), "utf8"), "person agent");
+  assert.equal(readFileSync(join(home, "commands/c.md"), "utf8"), "person command");
+  assert.equal(readFileSync(join(home, "CLAUDE.md"), "utf8"), `@${join(root, ".claude/CLAUDE.md")}\n`);
 };
 
-test("home-prepare of a claude-interface provider home takes nothing of the person (A206)", async (t) => {
+for (const kind of claudeProviders) test(`home-prepare of a ${kind} home receives the person without the model and the routes of the person (A206)`, async (t) => {
   const root = mkdtempSync(join(tmpdir(), "agents-provider-home-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, "soksak/accounts/agents/mesh");
   mkdirSync(home, { recursive: true });
   personOf(root);
-  assert.deepEqual(await prepareHome(root, "mesh-claude", home, "/work/project"), { code: 0, stderr: "" });
-  assertNothingOfPerson(home);
+  assert.deepEqual(await prepareHome(root, kind, home, "/work/project"), { code: 0, stderr: "" });
+  assertMemberHome(root, home);
 });
 
-test("home-prepare of a claude-interface provider home removes what an earlier start copied and keeps what the session wrote (A206)", async (t) => {
+test("home-prepare of a claude-interface provider home removes the model and the routes that an earlier start copied (A206)", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "agents-provider-home-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, "soksak/accounts/agents/mesh");
   mkdirSync(home, { recursive: true });
   personOf(root);
-  // The home as a start before A206 left it: that of a login account.
+  // The settings of a login account keep both, and so did a provider home before A206.
   assert.equal((await prepareHome(root, "claude", home, "/work/project")).code, 0);
-  assert.ok(existsSync(join(home, "skills/suggest/SKILL.md")) && existsSync(join(home, "CLAUDE.md")));
+  const before = JSON.parse(readFileSync(join(home, "settings.json"), "utf8"));
+  assert.equal(before.model, "opus");
+  assert.equal(before.env.ANTHROPIC_BASE_URL, "person-route");
   assert.equal((await prepareHome(root, "mesh-claude", home, "/work/project")).code, 0);
-  assertNothingOfPerson(home);
-  const path = join(home, "settings.json");
-  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), theme: "dark" }));
-  assert.equal((await prepareHome(root, "mesh-claude", home, "/work/project")).code, 0);
-  assert.equal(JSON.parse(readFileSync(path, "utf8")).theme, "dark");
+  assertMemberHome(root, home);
+});
+
+test("every variable that a claude-interface provider sets is left out of the copied env (A206)", () => {
+  const account = { id: "a", kind: "claude-api", models: Object.keys(CLAUDE_ALIASES).map((alias) => ({ alias, model: "m" })) };
+  for (const name of Object.keys(accountEnvOf(account, "k"))) assert.ok(accountRules.routesOfPerson(name), name);
+  assert.equal(accountRules.routesOfPerson("PERSON"), false);
 });

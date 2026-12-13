@@ -124,3 +124,15 @@ test("runningTree lists a tab whose program state names its app, as a CLI starte
     ] }] },
   ]);
 });
+
+// A definition starts its CLI through env with the variables of the account before it (docs/spec/definitions.md#providers): the row names the
+// CLI, and no variable of the start, on a row of a tab and of an owned session (A210).
+test("runningTree names a CLI that env starts by the CLI and its role, and shows no variable of its start", () => {
+  const args = ["CLAUDE_CONFIG_DIR=/homes/a", "ANTHROPIC_BASE_URL=https://example.test", "/opt/bin/claude", "--settings", "x"];
+  const tree = runningTree({ cards: [{ id: "c1", parent: null, x: 0, y: 0, w: 1, h: 1, leader: true, tabs: [tab("t1", { program: "env", args, role: "lead" })] }], groups: [] }, {}, [
+    { session: "s1", plugin: "terminal", owner: "t1", shownBy: null, program: null, params: { program: "/usr/bin/env", args: ["CODEX_HOME=/homes/b", "codex"] } },
+  ]);
+  assert.deepEqual(tree[0].children.map((row) => row.name), ["claude lead", "codex"]);
+  assert.equal(JSON.stringify(tree).includes("homes"), false);
+  assert.deepEqual(runningTree({ cards: [{ id: "c1", parent: null, x: 0, y: 0, w: 1, h: 1, leader: true, tabs: [tab("t1", { program: "env", args: ["A=1"] })] }], groups: [] }, {}, [])[0].children.map((row) => row.name), ["env"]);
+});
