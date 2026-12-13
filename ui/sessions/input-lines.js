@@ -6,10 +6,11 @@
 /**
  * Creates the input lines. watch(tab, fn) follows the changes of the screen of the tab and returns the end of that following; read(tab, kind)
  * resolves to the input value of the tab ({text} or null, inputValue); changed() tells that a value changed; report(error) reports a failed
- * read. Returns {sync(rows), get(tab)}, rows being [{tab, kind}] of the agent tabs of the window.
+ * read. Returns {sync(rows), get(tab), leave(tab)}, rows being [{tab, kind}] of the agent tabs of the window; leave drops the tab, whose
+ * session is about to end, and resolves once its running read settled, whose failure is no longer reported.
  */
 export function createInputLines({ watch, read, changed, report }) {
-  // By tab: {kind, value, stop, running, again}.
+  // By tab: {kind, value, stop, running, again}, running being the promise of the running read or null.
   const tabs = new Map();
 
   const run = (tab) => {
@@ -19,15 +20,16 @@ export function createInputLines({ watch, read, changed, report }) {
       entry.again = true;
       return;
     }
-    entry.running = true;
     entry.again = false;
-    Promise.resolve().then(() => read(tab, entry.kind)).then((value) => {
+    entry.running = Promise.resolve().then(() => read(tab, entry.kind)).then((value) => {
       if (tabs.get(tab) !== entry) return;
       if (JSON.stringify(value) === JSON.stringify(entry.value)) return;
       entry.value = value;
       changed();
-    }, report).finally(() => {
-      entry.running = false;
+    }, (error) => {
+      if (tabs.get(tab) === entry) report(error);
+    }).finally(() => {
+      entry.running = null;
       if (entry.again && tabs.get(tab) === entry) run(tab);
     });
   };
@@ -39,7 +41,7 @@ export function createInputLines({ watch, read, changed, report }) {
         seen.add(tab);
         if (tabs.get(tab)?.kind === kind) continue;
         tabs.get(tab)?.stop?.();
-        const entry = { kind, value: null, stop: null, running: false, again: false };
+        const entry = { kind, value: null, stop: null, running: null, again: false };
         tabs.set(tab, entry);
         entry.stop = watch(tab, () => run(tab));
         run(tab);
@@ -52,5 +54,12 @@ export function createInputLines({ watch, read, changed, report }) {
       }
     },
     get: (tab) => tabs.get(tab)?.value ?? null,
+    async leave(tab) {
+      const entry = tabs.get(tab);
+      if (entry === undefined) return;
+      tabs.delete(tab);
+      entry.stop?.();
+      await entry.running;
+    },
   };
 }

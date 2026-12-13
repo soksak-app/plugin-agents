@@ -4,10 +4,11 @@
 
 /**
  * Creates the reads. read(tab) resolves to the rows of the screen of the tab; take(tab, kind, rows) takes them; report(error) reports a
- * failed read. Returns {sync(rows)}, where rows are [{tab, kind, program}] of the agent tabs of the window.
+ * failed read. Returns {sync(rows), leave(tab)}, where rows are [{tab, kind, program}] of the agent tabs of the window; leave drops the tab,
+ * whose session is about to end, and resolves once its running read settled, whose failure is no longer reported.
  */
 export function createScreenReads({ read, take, report }) {
-  // By tab: {kind, signature, running, again}.
+  // By tab: {kind, signature, running, again}, running being the promise of the running read or null.
   const tabs = new Map();
 
   const run = (tab) => {
@@ -17,12 +18,13 @@ export function createScreenReads({ read, take, report }) {
       entry.again = true;
       return;
     }
-    entry.running = true;
     entry.again = false;
-    Promise.resolve().then(() => read(tab)).then((rows) => {
+    entry.running = Promise.resolve().then(() => read(tab)).then((rows) => {
       if (tabs.get(tab) === entry) take(tab, entry.kind, rows);
-    }, report).finally(() => {
-      entry.running = false;
+    }, (error) => {
+      if (tabs.get(tab) === entry) report(error);
+    }).finally(() => {
+      entry.running = null;
       if (entry.again && tabs.get(tab) === entry) run(tab);
     });
   };
@@ -35,7 +37,7 @@ export function createScreenReads({ read, take, report }) {
         const signature = JSON.stringify([kind, program?.pid ?? null, program?.state ?? null, program?.kind ?? null]);
         let entry = tabs.get(tab);
         if (entry === undefined || entry.kind !== kind) {
-          entry = { kind, signature: null, running: false, again: false };
+          entry = { kind, signature: null, running: null, again: false };
           tabs.set(tab, entry);
         }
         if (entry.signature === signature) continue;
@@ -43,6 +45,12 @@ export function createScreenReads({ read, take, report }) {
         run(tab);
       }
       for (const tab of [...tabs.keys()]) if (!seen.has(tab)) tabs.delete(tab);
+    },
+    async leave(tab) {
+      const entry = tabs.get(tab);
+      if (entry === undefined) return;
+      tabs.delete(tab);
+      await entry.running;
     },
   };
 }

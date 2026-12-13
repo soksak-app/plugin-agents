@@ -352,6 +352,24 @@ async function readGroups() {
   }
 }
 
+// The sessions that the service ends: core refuses a read of a session that ended, so the service leaves the screen of the tab that shows
+// one before it ends it, and reads it again only when the end is refused (docs/spec/definitions.md#soul-sessions).
+const ending = new Set();
+async function endSession(params) {
+  const session = params?.session;
+  if (!started.includes(session)) return endSoulSession(callCore, params, started);
+  ending.add(session);
+  const tabs = [...programsOf(grid)].filter(([, entry]) => entry.params?.session === session).map(([tab]) => tab);
+  await Promise.all(tabs.flatMap((tab) => [inputLines.leave(tab), screenReads.leave(tab)]));
+  try {
+    return await endSoulSession(callCore, params, started);
+  } catch (error) {
+    ending.delete(session);
+    syncReads();
+    throw error;
+  }
+}
+
 const commands = {
   "agents.running.select": select,
   "agents.session.show": showAgentSession,
@@ -375,7 +393,7 @@ const commands = {
   "agents.session.relay": relaySession,
   "agents.session.start": sessionStart,
   "agents.definition.launch": async (params) => launchDefinition(await soulData(), params),
-  "agents.session.end": (params) => endSoulSession(callCore, params, started),
+  "agents.session.end": endSession,
   "agents.session.send": (params) => sendSoulSession(callCore, params, started),
   "agents.group.create": (params) => { projectRoot(); return createGroupRecord(api, params); },
   "agents.definition.define": (params) => { projectRoot(); return defineDefinitionRecord(api, params); },
@@ -403,7 +421,15 @@ const screenReads = createScreenReads({
 });
 const programsOf = (value) => new Map((value?.cards ?? []).flatMap((card) => (card.tabs ?? []).map((entry) => [entry.tab, entry])));
 // A tab of an owned session is read only when the service started that session: core.session.read serves the owner of a session alone.
-const screenReadable = (entry) => entry !== undefined && (typeof entry.params?.session !== "string" || launches.has(entry.params.session));
+const screenReadable = (entry) => entry !== undefined
+  && (typeof entry.params?.session !== "string" || (launches.has(entry.params.session) && !ending.has(entry.params.session)));
+// The tabs whose screens the service reads, from the rows of the tracker and the last core.grid.
+function syncReads() {
+  const programs = programsOf(grid);
+  const rows = tracker.rows().filter((row) => screenReadable(programs.get(row.tab)));
+  screenReads.sync(rows.map((row) => ({ tab: row.tab, kind: row.kind, program: programs.get(row.tab).program ?? null })));
+  inputLines.sync(rows.map((row) => ({ tab: row.tab, kind: row.kind })));
+}
 
 await resumeActions.start().catch((error) => reportError(WHERE, `resume action: ${error?.message ?? error}`));
 bridge.runtime.status.watch("core.surfaces", (value) => registrations.surfaces(value));
@@ -415,10 +441,7 @@ bridge.runtime.status.watch("core.grid", (value) => {
   resumeActions.sync(value, sessions);
   try {
     tracker.sync(value);
-    const programs = programsOf(value);
-    screenReads.sync(tracker.rows().filter((row) => screenReadable(programs.get(row.tab)))
-      .map((row) => ({ tab: row.tab, kind: row.kind, program: programs.get(row.tab).program ?? null })));
-    inputLines.sync(tracker.rows().filter((row) => screenReadable(programs.get(row.tab))).map((row) => ({ tab: row.tab, kind: row.kind })));
+    syncReads();
   } catch (error) {
     reportError(WHERE, `the sessions could not follow core.grid: ${error?.message ?? error}`);
   }
