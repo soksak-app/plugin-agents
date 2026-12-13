@@ -3,6 +3,8 @@
 // (docs/spec/definitions.md#keys). Core stores the records and creates each home in its shared root, which every soksak application uses
 // and a removal keeps; the plugin reads them.
 
+import { PROVIDERS } from "./providers.js";
+
 const ACCOUNT_ID = /^[a-z0-9_-]{1,40}$/;
 const MEMBERS = ["id", "kind"];
 const PROVIDER_MEMBERS = ["id", "kind", "models"];
@@ -17,22 +19,13 @@ export const INTERFACES = {
   codex: { input: { steer: "\r", sendNow: "\r" } },
 };
 
-// The custom providers of plugin.json (A203, docs/spec/definitions.md#providers): each runs the CLI of its interface against the gateway at
-// base with the key of the account in place of a login. The AI Mesh gateway serves the Anthropic Messages and the OpenAI Responses
-// interfaces at one address, so it is declared once per interface. plugin.json holds the same table, which a test compares.
-const MESH = "https://ai-mesh.24x365.online";
-export const PROVIDERS = {
-  "mesh-claude": { label: "AI Mesh (Claude Code)", interface: "claude", base: MESH },
-  "mesh-codex": { label: "AI Mesh (Codex)", interface: "codex", base: MESH },
-  // The Anthropic API with a key of the person (A209). models is the first mapping of a new account, with ids that its model list gave.
-  "claude-api": {
-    label: "Claude API", interface: "claude", base: "https://api.anthropic.com",
-    models: [
-      { alias: "opus", model: "claude-opus-5-5" }, { alias: "sonnet", model: "claude-sonnet-5-5" },
-      { alias: "haiku", model: "claude-haiku-5-5" }, { alias: "fast", model: "claude-haiku-5-5" },
-    ],
-  },
-};
+// The custom providers (A203, docs/spec/definitions.md#providers): each runs the CLI of its interface against the gateway at base with the
+// key of the account in place of a login. They are derived from accounts.providers of plugin.json (ui/providers.js), the one declaration.
+export { PROVIDERS };
+
+// The providers that agents stores as the plugin data key providers (docs/spec/definitions.md#providers): the id and the interface of each,
+// in the order of the declaration. No label, base or key is stored, because the room reads only the interface of an account's provider.
+export const storedProviders = () => Object.entries(PROVIDERS).map(([id, provider]) => ({ id, interface: provider.interface }));
 // The aliases of Claude Code and the variable that names the model of each on another address.
 export const CLAUDE_ALIASES = { opus: "ANTHROPIC_DEFAULT_OPUS_MODEL", sonnet: "ANTHROPIC_DEFAULT_SONNET_MODEL", haiku: "ANTHROPIC_DEFAULT_HAIKU_MODEL", fast: "ANTHROPIC_SMALL_FAST_MODEL" };
 // The variables of a claude-interface provider that name its address and carry its key.

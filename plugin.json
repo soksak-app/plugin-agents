@@ -75,7 +75,8 @@
     "groups": { "schema": { "type": "object" }, "default": {}, "format": 2 },
     "definitions": { "schema": { "type": "object" }, "default": {} },
     "accounts": { "schema": { "type": "array" }, "default": [], "scope": "plugin" },
-    "account-folder": { "schema": { "type": ["string", "null"] }, "default": null, "scope": "plugin" }
+    "account-folder": { "schema": { "type": ["string", "null"] }, "default": null, "scope": "plugin" },
+    "providers": { "schema": { "type": "array" }, "default": [], "scope": "plugin" }
   },
   "accounts": {
     "kinds": [{ "value": "claude", "label": "Claude Code" }, { "value": "codex", "label": "Codex" }],

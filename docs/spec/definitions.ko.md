@@ -92,6 +92,8 @@ custom provider 계정([custom providers](https://github.com/soksak-app/core/blo
 - **상태.** provider 계정에는 login이 없다. core는 그 계정의 account 프로그램을 실행하지 않고 key 상태를 보이므로, `account-status`, `account-login`, `account-logout`은 pattern `(claude|codex)`를 유지한다.
 - **읽는 쪽.** 정의 대화상자의 계정 select는 provider 계정을 provider label로 보이고, CLI의 home 목록은 그 interface의 provider 계정을 담는다.
 
+- **저장된 provider.** plugin data key `providers`(scope plugin, 기본값 `[]`)는 `accounts.providers`의 provider마다 `{id, interface}`를 선언된 순서로 가진다. 서비스는 시작할 때마다 `runtime.data.change`로 이 값을 쓰며, 이전 값을 대체하므로 바뀐 선언이 저장된 값을 바꾼다(A208). `ui/providers.js`는 plugin.json의 `accounts.providers`에서 `scripts/build-providers.mjs`로 만들어지고, 계정은 그 module을 읽으므로 표를 손으로 쓰지 않는다. module이 선언과 다르면 test가 실패한다. key, label, base는 저장하지 않는다. 방이 계정 provider의 interface를 이 key에서 읽기 때문이다. 서비스가 처음 시작하기 전에는 key가 값을 갖지 않으므로, 방은 그런 계정을 거부하고 provider 이름을 보인다.
+
 ## 비밀 값
 
 `launch.secrets`의 항목은 plugin의 secret 설정 값인 변수를 이름 붙인다([makers](makers.ko.md#group-object)). 기록은 `plugin`과 `key`만 저장한다. 값은 session마다 다음 단계로 core를 떠나며, 어느 단계도 값을 기록, 레이아웃, 상태, 로그, 인자 목록에 쓰지 않는다.

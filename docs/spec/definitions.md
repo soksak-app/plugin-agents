@@ -92,6 +92,8 @@ An account of a custom provider ([custom providers](https://github.com/soksak-ap
 - **Status.** A provider account has no login: core runs no account program for it and shows its key state, so `account-status`, `account-login` and `account-logout` keep the pattern `(claude|codex)`.
 - **Readers.** The account select of the definition dialog labels a provider account with the label of its provider, and the homes of a CLI hold the provider accounts of its interface.
 
+- **Stored providers.** The plugin data key `providers` (scope plugin, default `[]`) holds `{id, interface}` of each provider of `accounts.providers`, in the declared order. The service stores it at each start with `runtime.data.change`, which replaces the earlier value, so a changed declaration replaces the stored one (A208). `ui/providers.js` is derived from `accounts.providers` of plugin.json by `scripts/build-providers.mjs`, and the accounts read that module, so no table is written by hand; a test fails while the module differs from the declaration. No key and no label or base is stored. Reason: the clubhouse room reads the interface of an account's provider from this key, and before the first start of the service the key holds no value, so the room refuses such an account and names the provider.
+
 ## Secrets
 
 A `launch.secrets` entry names a variable whose value is a secret setting of a plugin ([makers](makers.md#group-object)). The record stores only `plugin` and `key`. The value leaves core for a session through these steps, and no step writes it to a record, a layout, a status, a log or an argument list:

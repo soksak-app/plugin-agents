@@ -9,7 +9,7 @@ import { exposurePort } from "./exposure-port.js";
 import { createMakerListing } from "./maker-listing.js";
 import { GROUP_STATUS, createGroupStatus } from "./group-status.js";
 import { showSession } from "./sessions.js";
-import { accountFolderOf, homesOfKind, parseAccounts } from "./accounts.js";
+import { accountFolderOf, homesOfKind, parseAccounts, storedProviders } from "./accounts.js";
 import { sessionStatus as listStatus } from "./sessions/rows.js";
 import { createInputLines } from "./sessions/input-lines.js";
 import { createSessionTracker } from "./sessions/tracker.js";
@@ -463,6 +463,10 @@ bridge.runtime.status.watch("core.window.workbench", (value) => { workbench = va
 bridge.runtime.status.watch("core.plugin-categories", (value) => { terminals = Array.isArray(value?.terminal) ? value.terminal.map((entry) => entry?.id) : null; });
 
 // The stored groups and the maker groups belong to the project of the window, so a window without a project lists none.
+// The providers of plugin.json are stored at each start of the service in place of the earlier value, so the clubhouse room reads the
+// interface of an account's provider (docs/spec/definitions.md#providers). They are plugin data, so no project is needed.
+await bridge.runtime.data.change("providers", () => storedProviders());
+
 if (root !== null) {
   bridge.runtime.data.on(() => { readGroups(); });
   await readGroups();
