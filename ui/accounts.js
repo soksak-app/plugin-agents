@@ -110,6 +110,15 @@ export function keyVariablesOf(account) {
   return PROVIDERS[account.kind].interface === "codex" ? [CODEX_KEY_VARIABLE] : [CLAUDE_KEY_VARIABLE];
 }
 
+/**
+ * The address that env of claude settings or of a launch names in place of the address of the provider, or null when it names none or the
+ * same. Claude Code sends the key of the account to that address (A214).
+ */
+export function otherAddressOf(provider, env) {
+  const address = env?.[CLAUDE_BASE_VARIABLE];
+  return address === undefined || address === provider.base ? null : CLAUDE_BASE_VARIABLE;
+}
+
 /** The variables of accountEnvOf of the account that hold no key, which the arguments of env carry. */
 export function plainEnvOf(account) {
   const keys = keyVariablesOf(account);

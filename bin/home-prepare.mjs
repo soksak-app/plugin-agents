@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { dirname, join, relative, resolve } from "node:path";
 import { accountArguments, runCli, runProgram } from "./account.mjs";
 import { PROVIDERS, codexProviderConfig } from "../ui/accounts.js";
-import { writeProviderSettings, writeSharedSettings } from "./home-settings.mjs";
+import { refuseOtherAddress, writeProviderSettings, writeSharedSettings } from "./home-settings.mjs";
 
 // The folders of the person that a claude home receives, each relative to the folder .claude of the person.
 const FOLDERS = ["agents", "commands", "skills"];
@@ -314,6 +314,7 @@ await runProgram("home-prepare", async () => {
   if (provider === null) writeSharedSettings(home, person);
   else {
     writeProviderSettings(home, person);
+    refuseOtherAddress(home, folder, provider);
     writeClaudeOnboarding(home, folder);
   }
   copyFolders(home, person);

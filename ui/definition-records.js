@@ -7,7 +7,7 @@
 // present exactly with maker, is {args, env}: the arguments and variables of a session of the maker folder. A definition the person defines
 // has neither.
 
-import { homeOf, interfaceOf, keyVariablesOf, modelArgumentsOf, parseAccountFolder, parseAccounts, plainEnvOf } from "./accounts.js";
+import { PROVIDERS, homeOf, interfaceOf, isProviderAccount, keyVariablesOf, modelArgumentsOf, otherAddressOf, parseAccountFolder, parseAccounts, plainEnvOf } from "./accounts.js";
 
 const WHERE = "projects.json plugins.agents.definitions";
 const PLUGIN_ID = /^[a-z][a-z0-9-]{0,39}$/;
@@ -109,6 +109,10 @@ export function resolveDefinition(definitions, accounts, accountFolder, id) {
   // An account of a custom provider adds the variables of its provider that hold no key, and names the key by account (A203); its CLI is
   // the CLI of its interface.
   const provided = plainEnvOf(account);
+  if (isProviderAccount(account) && interfaceOf(account) === "claude") {
+    const other = otherAddressOf(PROVIDERS[account.kind], { ...record.launch?.secrets, ...record.launch?.env });
+    if (other !== null) throw new Error(`definition ${id} launch sets ${other} to another address than the provider of account ${account.id}, which would receive its key`);
+  }
   const variables = [
     `${home.variable}=${home.folder}`,
     ...Object.keys(provided).map((name) => `${name}=${provided[name]}`),

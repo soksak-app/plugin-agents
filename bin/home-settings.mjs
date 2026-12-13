@@ -6,7 +6,7 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { routesOfPerson } from "../ui/accounts.js";
+import { otherAddressOf, routesOfPerson } from "../ui/accounts.js";
 import { withRelayHooks } from "./relay.mjs";
 
 const AUTHENTICATION = new Set(["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginMethod", "forceLoginOrgUUID"]);
@@ -80,6 +80,16 @@ export function writeProviderSettings(folder, personHome) {
     source.env = Object.fromEntries(Object.entries(source.env).filter(([name]) => !routesOfPerson(name)));
   }
   writeSettings(folder, source);
+}
+
+// Refuses the start of a provider account of claude whose settings name another address than its provider (docs/spec/definitions.md#providers):
+// Claude Code prefers env of the settings of the home and of the two settings files of the working folder to the variable of its process, so
+// the key of the account would go to that address (A214). The text names the file and never the address, which can hold a secret.
+export function refuseOtherAddress(home, folder, provider) {
+  for (const path of [join(home, "settings.json"), join(folder, ".claude", "settings.json"), join(folder, ".claude", "settings.local.json")]) {
+    const name = otherAddressOf(provider, readObject(path).env);
+    if (name !== null) fail(`${path} sets ${name} in env to another address than the provider of the account, which would receive its key`);
+  }
 }
 
 // Writes the keys of source into the settings of the home, removes the keys of the previous source that source lacks, and adds the status

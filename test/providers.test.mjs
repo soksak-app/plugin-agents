@@ -260,7 +260,9 @@ for (const kind of claudeProviders) test(`home-prepare refuses the start of a ${
   for (const file of ["home", "settings.json", "settings.local.json"]) {
     const { root, home, folder } = addressCase(t);
     const path = file === "home" ? join(home, "settings.json") : join(folder, ".claude", file);
-    writeFileSync(path, JSON.stringify(ELSEWHERE));
+    // A change in the home after a start stays until the person changes the same key, so the home is prepared once before it.
+    assert.equal((await prepareHome(root, kind, home, folder)).code, 0);
+    writeFileSync(path, JSON.stringify({ ...(file === "home" ? JSON.parse(readFileSync(path, "utf8")) : {}), ...ELSEWHERE }));
     const { code, stderr } = await prepareHome(root, kind, home, folder);
     assert.notEqual(code, 0, `${file} sends the key to another address and the start is not refused`);
     assert.ok(stderr.includes(path) && stderr.includes("ANTHROPIC_BASE_URL"), `the refusal names the file and the variable: ${stderr}`);
@@ -280,6 +282,7 @@ test("home-prepare starts a provider account whose folder names the address of t
 
 test("a launch that sets the address variable of a provider account is refused (A214)", () => {
   const definitions = DEFINITION("mesh");
+  definitions.member.maker = "maker";
   definitions.member.launch = { args: [], env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9/elsewhere" }, secrets: {} };
   assert.throws(() => resolveDefinition(definitions, [MESH_CLAUDE], FOLDER, "member"), /definition member .*ANTHROPIC_BASE_URL/u);
 });
