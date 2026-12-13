@@ -36,7 +36,7 @@
     "@lobehub/icons-static-svg": "1.105.0",
     "@pierre/trees": "1.0.0-beta.4",
     "@soksak/kit": "https://github.com/soksak-app/kit/releases/download/v0.0.23/soksak-kit-0.0.23.tgz",
-    "@soksak/plugin-api": "https://github.com/soksak-app/core/releases/download/v0.0.72/soksak-plugin-api-0.0.72.tgz",
+    "@soksak/plugin-api": "git+https://github.com/soksak-app/core.git#cefa24fa7551664a3f1fc03746bda60f44b41d29&path:/packages/plugin-api",
     "@soksak/window-check": "https://github.com/soksak-app/core/releases/download/v0.0.72/soksak-window-check-0.0.72.tgz",
     "@xterm/headless": "5.5.0",
     "esbuild": "0.28.2",
