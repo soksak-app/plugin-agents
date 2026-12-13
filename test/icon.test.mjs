@@ -20,6 +20,11 @@ test("the button 그룹 추가 holds the plus icon's svg before its label", () =
   assert.ok(content.endsWith("<span>그룹 추가</span>"), "the button does not end with its label");
 });
 
+test("the button with an icon centres the icon and the label on one line", async () => {
+  const page = await (await import("node:fs/promises")).readFile(new URL("../ui/definitions.html", import.meta.url), "utf8");
+  assert.match(page, /#add-group \{ display: inline-flex; align-items: center; \}/u);
+});
+
 test("an icon that the plugin does not define is refused", () => {
   assert.throws(() => iconSvg("minus"), /icon minus is not defined/);
 });
