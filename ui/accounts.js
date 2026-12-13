@@ -32,6 +32,14 @@ export const PROVIDERS = {
       { alias: "haiku", model: "claude-haiku-5-5" }, { alias: "fast", model: "claude-haiku-5-5" },
     ],
   },
+  // The Anthropic Messages address of Z.AI (A213), whose model list names these ids.
+  glm: {
+    label: "GLM (Claude Code)", interface: "claude", base: "https://api.z.ai/api/anthropic",
+    models: [
+      { alias: "opus", model: "glm-5.4" }, { alias: "sonnet", model: "glm-5.4" },
+      { alias: "haiku", model: "glm-5.3-flash" }, { alias: "fast", model: "glm-5.3-flash" },
+    ],
+  },
 };
 // The aliases of Claude Code and the variable that names the model of each on another address.
 export const CLAUDE_ALIASES = { opus: "ANTHROPIC_DEFAULT_OPUS_MODEL", sonnet: "ANTHROPIC_DEFAULT_SONNET_MODEL", haiku: "ANTHROPIC_DEFAULT_HAIKU_MODEL", fast: "ANTHROPIC_SMALL_FAST_MODEL" };
