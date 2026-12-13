@@ -32,6 +32,11 @@ test("the style of the trees keeps the white space of both copies of each half, 
   assert.equal(first + second, "Return PONG");
 });
 
+test("the end of a row keeps its whole text, and the name gives way to it", () => {
+  assert.ok(bundle.includes("[data-item-section='decoration'] {\\n        flex: 1 1 0;") || /data-item-section='decoration'\] \{\\n\s*flex: 1 1 0;/u.test(bundle), "the library gives the end of a row only the room that the name leaves");
+  assert.match(ROW_TEXT, /\[data-item-section='decoration'\]\{flex: 1 0 auto;\}/u);
+});
+
 test("the running agents section gives its tree the style that keeps the spaces of the names", { timeout: 60000 }, async () => {
   const { openAgentsView, PROJECT } = await import("./service-window.mjs");
   const tab = { tab: "t1", plugin: "terminal", title: "t1", active: true, params: {}, label: null, notice: null, footer: null, modified: false, error: null, program: { state: "idle", pid: 5, app: "codex" } };

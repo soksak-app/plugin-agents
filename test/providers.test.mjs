@@ -17,7 +17,8 @@ test("plugin.json declares the custom providers, the table of the plugin is the 
   assert.deepEqual(manifest.programs["home-prepare"].args[0], { pattern: `(${[...kinds.map((kind) => kind.value), ...providers.map((provider) => provider.id)].join("|")})` });
   const mesh = "https://ai-mesh.24x365.online";
   assert.deepEqual(providers.map(({ id, interface: cli, base }) => [id, cli, base]),
-    [["mesh-claude", "claude", mesh], ["mesh-codex", "codex", mesh], ["claude-api", "claude", "https://api.anthropic.com"]]);
+    [["mesh-claude", "claude", mesh], ["mesh-codex", "codex", mesh], ["claude-api", "claude", "https://api.anthropic.com"],
+      ["glm", "claude", "https://api.z.ai/api/anthropic"]]);
 });
 
 test("the provider claude-api maps every alias of claude to a model of the Anthropic API for a new account (A209)", () => {
@@ -27,6 +28,20 @@ test("the provider claude-api maps every alias of claude to a model of the Anthr
   assert.deepEqual(modelErrors(models, "claude"), [null, null, null, null]);
   for (const { model } of models) assert.match(model, /^claude-(opus|sonnet|haiku)-[0-9-]+$/);
   assert.deepEqual(accountEnvOf({ id: "a", kind: "claude-api", models }, "k").ANTHROPIC_BASE_URL, "https://api.anthropic.com");
+});
+
+test("the provider glm maps every alias of claude to a model that the list of Z.AI names for a new account (A213)", () => {
+  const { models } = PROVIDERS.glm ?? {};
+  assert.deepEqual(models, [{ alias: "opus", model: "glm-5.4" }, { alias: "sonnet", model: "glm-5.4" }, { alias: "haiku", model: "glm-5.3-flash" }, { alias: "fast", model: "glm-5.3-flash" }]);
+  assert.deepEqual(modelErrors(models, "claude"), [null, null, null, null]);
+  assert.deepEqual(accountEnvOf({ id: "a", kind: "glm", models }, FAKE), {
+    ANTHROPIC_BASE_URL: "https://api.z.ai/api/anthropic",
+    ANTHROPIC_AUTH_TOKEN: FAKE,
+    ANTHROPIC_DEFAULT_OPUS_MODEL: "glm-5.4",
+    ANTHROPIC_DEFAULT_SONNET_MODEL: "glm-5.4",
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: "glm-5.3-flash",
+    ANTHROPIC_SMALL_FAST_MODEL: "glm-5.3-flash",
+  });
 });
 
 test("an account of a claude-interface provider runs claude with the base, the key as auth token and the aliases of its mapping", () => {

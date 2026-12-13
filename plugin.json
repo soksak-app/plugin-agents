@@ -84,7 +84,8 @@
     "providers": [
       { "id": "mesh-claude", "label": "AI Mesh (Claude Code)", "interface": "claude", "base": "https://ai-mesh.24x365.online" },
       { "id": "mesh-codex", "label": "AI Mesh (Codex)", "interface": "codex", "base": "https://ai-mesh.24x365.online" },
-      { "id": "claude-api", "label": "Claude API", "interface": "claude", "base": "https://api.anthropic.com", "models": [{ "alias": "opus", "model": "claude-opus-5-5" }, { "alias": "sonnet", "model": "claude-sonnet-5-5" }, { "alias": "haiku", "model": "claude-haiku-5-5" }, { "alias": "fast", "model": "claude-haiku-5-5" }] }
+      { "id": "claude-api", "label": "Claude API", "interface": "claude", "base": "https://api.anthropic.com", "models": [{ "alias": "opus", "model": "claude-opus-5-5" }, { "alias": "sonnet", "model": "claude-sonnet-5-5" }, { "alias": "haiku", "model": "claude-haiku-5-5" }, { "alias": "fast", "model": "claude-haiku-5-5" }] },
+      { "id": "glm", "label": "GLM (Claude Code)", "interface": "claude", "base": "https://api.z.ai/api/anthropic", "models": [{ "alias": "opus", "model": "glm-5.4" }, { "alias": "sonnet", "model": "glm-5.4" }, { "alias": "haiku", "model": "glm-5.3-flash" }, { "alias": "fast", "model": "glm-5.3-flash" }] }
     ]
   },
   "programs": {
@@ -92,7 +93,7 @@
     "account-status": { "program": "plugin:bin/account-status.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/agents/[a-z0-9_-]{1,40}" }] },
     "account-login": { "program": "plugin:bin/account-login.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/agents/[a-z0-9_-]{1,40}" }] },
     "account-logout": { "program": "plugin:bin/account-logout.mjs", "args": [{ "pattern": "(claude|codex)" }, { "pattern": "/.+/accounts/agents/[a-z0-9_-]{1,40}" }] },
-    "home-prepare": { "program": "plugin:bin/home-prepare.mjs", "args": [{ "pattern": "(claude|codex|mesh-claude|mesh-codex|claude-api)" }, { "pattern": "/.+/accounts/agents/[a-z0-9_-]{1,40}" }, { "pattern": "/.+" }] },
+    "home-prepare": { "program": "plugin:bin/home-prepare.mjs", "args": [{ "pattern": "(claude|codex|mesh-claude|mesh-codex|claude-api|glm)" }, { "pattern": "/.+/accounts/agents/[a-z0-9_-]{1,40}" }, { "pattern": "/.+" }] },
     "session": { "program": "plugin:bin/session.mjs", "args": [{ "pattern": "(locate|read|watch|relay|history|codex-locate|codex-watch|codex-history)" }, { "pattern": "([1-9][0-9]{0,9}|/.+(\\n/.+)*)" }, { "pattern": "(/.+|0|[1-9][0-9]{0,15})" }] },
     "relay-install": { "program": "plugin:bin/relay-install.mjs", "args": [{ "pattern": "(install|remove|state)" }, { "pattern": "/.+/\\.claude" }] }
   },
