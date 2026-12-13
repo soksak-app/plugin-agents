@@ -24,9 +24,29 @@ const MESH = "https://ai-mesh.24x365.online";
 export const PROVIDERS = {
   "mesh-claude": { label: "AI Mesh (Claude Code)", interface: "claude", base: MESH },
   "mesh-codex": { label: "AI Mesh (Codex)", interface: "codex", base: MESH },
+  // The Anthropic API with a key of the person (A209). models is the first mapping of a new account, with ids that its model list gave.
+  "claude-api": {
+    label: "Claude API", interface: "claude", base: "https://api.anthropic.com",
+    models: [
+      { alias: "opus", model: "claude-opus-5-5" }, { alias: "sonnet", model: "claude-sonnet-5-5" },
+      { alias: "haiku", model: "claude-haiku-5-5" }, { alias: "fast", model: "claude-haiku-5-5" },
+    ],
+  },
 };
 // The aliases of Claude Code and the variable that names the model of each on another address.
 export const CLAUDE_ALIASES = { opus: "ANTHROPIC_DEFAULT_OPUS_MODEL", sonnet: "ANTHROPIC_DEFAULT_SONNET_MODEL", haiku: "ANTHROPIC_DEFAULT_HAIKU_MODEL", fast: "ANTHROPIC_SMALL_FAST_MODEL" };
+// The variables of a claude-interface provider that name its address and carry its key.
+const CLAUDE_BASE_VARIABLE = "ANTHROPIC_BASE_URL";
+const CLAUDE_KEY_VARIABLE = "ANTHROPIC_AUTH_TOKEN";
+// The variables of Claude Code that the provider does not set and that pick another model or cloud, or carry headers for another address.
+const OTHER_ROUTES = ["ANTHROPIC_MODEL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"];
+const ROUTES = new Set([CLAUDE_BASE_VARIABLE, CLAUDE_KEY_VARIABLE, ...Object.values(CLAUDE_ALIASES), ...OTHER_ROUTES]);
+
+/**
+ * Whether a variable in env of the settings of the person would route a session of a claude-interface provider away from its provider. Claude
+ * Code prefers env of settings.json to the variables of its process, so the key of the account would go to the address of the person (A206).
+ */
+export const routesOfPerson = (name) => ROUTES.has(name);
 // The provider table of a codex home and the variable through which codex reads the key (env_key), which config.toml names and never holds.
 export const CODEX_PROVIDER = "soksak-provider";
 export const CODEX_KEY_VARIABLE = "SOKSAK_PROVIDER_API_KEY";
@@ -86,7 +106,7 @@ export function accountEnvOf(account, key) {
   checkModels(account);
   const provider = PROVIDERS[account.kind];
   if (provider.interface === "codex") return { [CODEX_KEY_VARIABLE]: key };
-  const env = { ANTHROPIC_BASE_URL: provider.base, ANTHROPIC_AUTH_TOKEN: key };
+  const env = { [CLAUDE_BASE_VARIABLE]: provider.base, [CLAUDE_KEY_VARIABLE]: key };
   for (const { alias, model } of account.models) env[CLAUDE_ALIASES[alias]] = model;
   return env;
 }
@@ -94,7 +114,7 @@ export function accountEnvOf(account, key) {
 /** The variable names of accountEnvOf of the account that carry its key, so the launch reads the key into them and names no value. */
 export function keyVariablesOf(account) {
   if (!isProviderAccount(account)) return [];
-  return PROVIDERS[account.kind].interface === "codex" ? [CODEX_KEY_VARIABLE] : ["ANTHROPIC_AUTH_TOKEN"];
+  return PROVIDERS[account.kind].interface === "codex" ? [CODEX_KEY_VARIABLE] : [CLAUDE_KEY_VARIABLE];
 }
 
 /** The variables of accountEnvOf of the account that hold no key, which the arguments of env carry. */

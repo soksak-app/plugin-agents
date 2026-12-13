@@ -6,6 +6,7 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { routesOfPerson } from "../ui/accounts.js";
 import { withRelayHooks } from "./relay.mjs";
 
 const AUTHENTICATION = new Set(["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginMethod", "forceLoginOrgUUID"]);
@@ -60,16 +61,25 @@ function shared(settings) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Writes the shared settings into the home folder from the settings of the person in the home folder of the person.
-export function writeSharedSettings(folder, personHome) {
+// The shared settings of the person whose home folder is personHome.
+function sharedOf(personHome) {
   if (typeof personHome !== "string" || !personHome.startsWith("/")) fail("HOME is not an absolute folder");
-  writeSettings(folder, shared(readObject(join(personHome, ".claude", "settings.json"))));
+  return shared(readObject(join(personHome, ".claude", "settings.json")));
 }
 
-// The settings of the home of a provider account (docs/spec/definitions.md#providers): none of the person, and the answer to the warning
-// of the mode that bypasses permissions, which a start asks for with acceptAll and no person at the prompt can confirm.
-export function writeProviderSettings(folder) {
-  writeSettings(folder, { skipDangerousModePermissionPrompt: true });
+// Writes the shared settings into the home folder from the settings of the person in the home folder of the person.
+export function writeSharedSettings(folder, personHome) {
+  writeSettings(folder, sharedOf(personHome));
+}
+
+// Writes the shared settings into the home of a provider account of claude (docs/spec/definitions.md#providers): those of a login account
+// without the model and the variables of the person that would win over the provider.
+export function writeProviderSettings(folder, personHome) {
+  const { model, ...source } = sharedOf(personHome);
+  if (source.env !== null && typeof source.env === "object" && !Array.isArray(source.env)) {
+    source.env = Object.fromEntries(Object.entries(source.env).filter(([name]) => !routesOfPerson(name)));
+  }
+  writeSettings(folder, source);
 }
 
 // Writes the keys of source into the settings of the home, removes the keys of the previous source that source lacks, and adds the status
@@ -84,9 +94,7 @@ function writeSettings(folder, source) {
     if (!Object.hasOwn(home, key) || !Object.hasOwn(kept, key) || !same(kept[key], value)) home[key] = value;
   }
   for (const key of Object.keys(kept)) {
-    if (key === "statusLine" || Object.hasOwn(source, key)) continue;
-    // The hooks of the home are those of the person with the relay hooks, which are added again below.
-    if (same(home[key], kept[key]) || (key === "hooks" && same(home.hooks, withRelayHooks(kept.hooks)))) delete home[key];
+    if (key !== "statusLine" && !Object.hasOwn(source, key) && same(home[key], kept[key])) delete home[key];
   }
   home.statusLine = STATUS_LINE;
   // The hooks of the relay keep the input of the sessions of the home (docs/spec/sessions.md#relay), beside the hooks of the person.

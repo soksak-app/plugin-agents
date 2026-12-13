@@ -25,11 +25,22 @@ function programState(tab) {
   return { state: program.state, pid: program.pid, app: program.app };
 }
 
+const baseName = (path) => path.split("/").pop();
+
+// The program that params start: the program itself, or the one that env starts, the first argument that sets no variable, by its base name
+// (A210). The variables are no part of a name. An env without one keeps its name.
+function startedProgram({ program, args }) {
+  if (typeof program !== "string" || baseName(program) !== "env" || !Array.isArray(args)) return program;
+  const started = args.find((arg) => typeof arg === "string" && !/^[A-Za-z_][A-Za-z0-9_]*=/u.test(arg));
+  return started === undefined ? "env" : baseName(started);
+}
+
 // The name of a running agent CLI from the params that started it: its program, and its role after it when it runs with one; null when
 // the params name no program.
 function agentName(params) {
   if (params === null || typeof params !== "object") return null;
-  const { program, role } = params;
+  const { role } = params;
+  const program = startedProgram(params);
   if (typeof program !== "string" || program.length === 0) return null;
   return typeof role === "string" && role.length > 0 ? `${program} ${role}` : program;
 }

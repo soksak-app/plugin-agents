@@ -6,7 +6,8 @@
 // files whose source is gone, and writes the memory line that imports the instructions of the person. For a codex home it writes the trust
 // of the working folder of the member into config.toml of the home, as the table [projects."<folder>"] with trust_level "trusted", and
 // turns off the update question of its start.
-// The home of a provider account of claude receives nothing of the person, and a codex home also holds the answer to the model question.
+// The shared settings of a provider account leave out what would route it away from its provider, and a codex home also holds the answer to
+// the model question.
 // The copies are recorded in soksak-copied-files.json of the home, so a file that the member made itself is never removed.
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -104,11 +105,7 @@ function copiedBefore(home) {
 function copyFolders(home, person) {
   const source = join(person, ".claude");
   const guards = guardsOf(home, person);
-  keepCopies(home, source, FOLDERS.flatMap((folder) => filesOf(join(source, folder), guards).map((file) => join(folder, file))));
-}
-
-// Makes current, paths relative to source, the copies of the home: none for the home of a provider account.
-function keepCopies(home, source, current) {
+  const current = FOLDERS.flatMap((folder) => filesOf(join(source, folder), guards).map((file) => join(folder, file)));
   for (const file of current) {
     const from = join(source, file);
     const to = join(home, file);
@@ -141,18 +138,13 @@ function writeMemoryLine(home, person) {
   const line = `@${instructions}\n`;
   const path = join(home, "CLAUDE.md");
   if (!existsSync(instructions)) {
-    removeMemoryLine(path, line);
+    if (!existsSync(path)) return;
+    if (readFileSync(path, "utf8") === line) rmSync(path);
+    else process.stdout.write(`home-prepare: ${path} holds other content and is left alone\n`);
     return;
   }
   if (existsSync(path) && readFileSync(path, "utf8") === line) return;
   writeFileSync(path, line);
-}
-
-// Removes the memory file that holds exactly the line; another content is left alone and reported.
-function removeMemoryLine(path, line) {
-  if (!existsSync(path)) return;
-  if (readFileSync(path, "utf8") === line) rmSync(path);
-  else process.stdout.write(`home-prepare: ${path} holds other content and is left alone\n`);
 }
 
 // The table of a folder in config.toml, in the form that codex writes: the folder in a basic TOML string, with \\ and \" escaped.
@@ -319,14 +311,11 @@ await runProgram("home-prepare", async () => {
   }
   const person = process.env.HOME;
   if (typeof person !== "string" || !person.startsWith("/")) fail("HOME is not an absolute folder");
-  if (provider !== null) {
-    writeProviderSettings(home);
+  if (provider === null) writeSharedSettings(home, person);
+  else {
+    writeProviderSettings(home, person);
     writeClaudeOnboarding(home, folder);
-    keepCopies(home, join(person, ".claude"), []);
-    removeMemoryLine(join(home, "CLAUDE.md"), `@${join(person, ".claude", "CLAUDE.md")}\n`);
-    return 0;
   }
-  writeSharedSettings(home, person);
   copyFolders(home, person);
   writeMemoryLine(home, person);
   return 0;
