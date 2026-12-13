@@ -6,12 +6,13 @@
 // files whose source is gone, and writes the memory line that imports the instructions of the person. For a codex home it writes the trust
 // of the working folder of the member into config.toml of the home, as the table [projects."<folder>"] with trust_level "trusted", and
 // turns off the update question of its start.
+// The home of a provider account of claude receives nothing of the person, and a codex home also holds the answer to the model question.
 // The copies are recorded in soksak-copied-files.json of the home, so a file that the member made itself is never removed.
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { accountArguments, runProgram } from "./account.mjs";
+import { accountArguments, runCli, runProgram } from "./account.mjs";
 import { PROVIDERS, codexProviderConfig } from "../ui/accounts.js";
-import { writeSharedSettings } from "./home-settings.mjs";
+import { writeProviderSettings, writeSharedSettings } from "./home-settings.mjs";
 
 // The folders of the person that a claude home receives, each relative to the folder .claude of the person.
 const FOLDERS = ["agents", "commands", "skills"];
@@ -103,7 +104,11 @@ function copiedBefore(home) {
 function copyFolders(home, person) {
   const source = join(person, ".claude");
   const guards = guardsOf(home, person);
-  const current = FOLDERS.flatMap((folder) => filesOf(join(source, folder), guards).map((file) => join(folder, file)));
+  keepCopies(home, source, FOLDERS.flatMap((folder) => filesOf(join(source, folder), guards).map((file) => join(folder, file))));
+}
+
+// Makes current, paths relative to source, the copies of the home: none for the home of a provider account.
+function keepCopies(home, source, current) {
   for (const file of current) {
     const from = join(source, file);
     const to = join(home, file);
@@ -136,13 +141,18 @@ function writeMemoryLine(home, person) {
   const line = `@${instructions}\n`;
   const path = join(home, "CLAUDE.md");
   if (!existsSync(instructions)) {
-    if (!existsSync(path)) return;
-    if (readFileSync(path, "utf8") === line) rmSync(path);
-    else process.stdout.write(`home-prepare: ${path} holds other content and is left alone\n`);
+    removeMemoryLine(path, line);
     return;
   }
   if (existsSync(path) && readFileSync(path, "utf8") === line) return;
   writeFileSync(path, line);
+}
+
+// Removes the memory file that holds exactly the line; another content is left alone and reported.
+function removeMemoryLine(path, line) {
+  if (!existsSync(path)) return;
+  if (readFileSync(path, "utf8") === line) rmSync(path);
+  else process.stdout.write(`home-prepare: ${path} holds other content and is left alone\n`);
 }
 
 // The table of a folder in config.toml, in the form that codex writes: the folder in a basic TOML string, with \\ and \" escaped.
@@ -220,6 +230,51 @@ function writeCodexProvider(home, base) {
   renameSync(pending, path);
 }
 
+// The models of the installed codex whose catalog entry names an upgrade, as [slug, upgrade], or null with the reason on the output when
+// codex gives no catalog: a question that codex then asks fails the start with its title (#first-message).
+async function codexUpgrades(home) {
+  const args = ["debug", "models", "--bundled"];
+  let reason;
+  try {
+    const reply = await runCli("codex", home, args);
+    const models = reply.code === 0 ? JSON.parse(reply.stdout)?.models : undefined;
+    if (Array.isArray(models)) {
+      return models.filter((model) => typeof model?.slug === "string" && typeof model.upgrade?.model === "string").map((model) => [model.slug, model.upgrade.model]);
+    }
+    reason = reply.code === 0 ? "printed no list of models" : `exited with ${reply.code}`;
+  } catch (error) {
+    reason = error instanceof SyntaxError ? "printed no JSON" : `did not run (${error.message})`;
+  }
+  process.stdout.write(`home-prepare: codex ${args.join(" ")} ${reason}; the model question of codex is not answered\n`);
+  return null;
+}
+
+// Sets the answer `Use existing model` of each upgrade in the table [notice.model_migrations] of config.toml of the home, as codex writes it
+// (#home-preparation). A line of another model and every other table are kept; an absent table is appended.
+const MIGRATIONS = "[notice.model_migrations]";
+
+function writeCodexMigrations(home, upgrades) {
+  if (upgrades === null || upgrades.length === 0) return;
+  const path = join(home, "config.toml");
+  const text = readFileSync(path, "utf8");
+  const lines = text.replace(/\n$/, "").split("\n");
+  let start = lines.findIndex((line) => line.trim() === MIGRATIONS);
+  if (start === -1) start = lines.push("", MIGRATIONS) - 1;
+  for (const [slug, target] of upgrades) {
+    let end = start + 1;
+    while (end < lines.length && lines[end].trim() !== "" && !/^\s*\[/.test(lines[end])) end += 1;
+    const line = `${JSON.stringify(slug)} = ${JSON.stringify(target)}`;
+    const at = lines.slice(start + 1, end).findIndex((one) => one.trim().startsWith(`${JSON.stringify(slug)} =`));
+    if (at === -1) lines.splice(end, 0, line);
+    else lines[start + 1 + at] = line;
+  }
+  const value = `${lines.join("\n")}\n`;
+  if (value === text) return;
+  const pending = `${path}.${process.pid}.new`;
+  writeFileSync(pending, value, { mode: 0o600 });
+  renameSync(pending, path);
+}
+
 // Writes into .claude.json of a claude home of a custom provider the values that claude writes itself when the person finishes its first-run
 // setup and trusts the folder in a login tab, which a provider account does not have: hasCompletedOnboarding and hasTrustDialogAccepted of
 // the working folder (#providers). The folder is named by its real path when it exists, as claude names the folder that it runs in. The other
@@ -259,12 +314,19 @@ await runProgram("home-prepare", async () => {
     if (provider !== null) writeCodexProvider(home, provider.base);
     writeCodexTrust(home, folder);
     writeCodexUpdateCheck(home);
+    writeCodexMigrations(home, await codexUpgrades(home));
     return 0;
   }
   const person = process.env.HOME;
   if (typeof person !== "string" || !person.startsWith("/")) fail("HOME is not an absolute folder");
+  if (provider !== null) {
+    writeProviderSettings(home);
+    writeClaudeOnboarding(home, folder);
+    keepCopies(home, join(person, ".claude"), []);
+    removeMemoryLine(join(home, "CLAUDE.md"), `@${join(person, ".claude", "CLAUDE.md")}\n`);
+    return 0;
+  }
   writeSharedSettings(home, person);
-  if (provider !== null) writeClaudeOnboarding(home, folder);
   copyFolders(home, person);
   writeMemoryLine(home, person);
   return 0;

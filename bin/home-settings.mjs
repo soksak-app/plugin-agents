@@ -63,7 +63,18 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Writes the shared settings into the home folder from the settings of the person in the home folder of the person.
 export function writeSharedSettings(folder, personHome) {
   if (typeof personHome !== "string" || !personHome.startsWith("/")) fail("HOME is not an absolute folder");
-  const source = shared(readObject(join(personHome, ".claude", "settings.json")));
+  writeSettings(folder, shared(readObject(join(personHome, ".claude", "settings.json"))));
+}
+
+// The settings of the home of a provider account (docs/spec/definitions.md#providers): none of the person, and the answer to the warning
+// of the mode that bypasses permissions, which a start asks for with acceptAll and no person at the prompt can confirm.
+export function writeProviderSettings(folder) {
+  writeSettings(folder, { skipDangerousModePermissionPrompt: true });
+}
+
+// Writes the keys of source into the settings of the home, removes the keys of the previous source that source lacks, and adds the status
+// line and the relay hooks of the plugin.
+function writeSettings(folder, source) {
   const keptPath = join(folder, "soksak-shared-settings.json");
   const settingsPath = join(folder, "settings.json");
   const kept = readObject(keptPath);
@@ -73,7 +84,9 @@ export function writeSharedSettings(folder, personHome) {
     if (!Object.hasOwn(home, key) || !Object.hasOwn(kept, key) || !same(kept[key], value)) home[key] = value;
   }
   for (const key of Object.keys(kept)) {
-    if (key !== "statusLine" && !Object.hasOwn(source, key) && same(home[key], kept[key])) delete home[key];
+    if (key === "statusLine" || Object.hasOwn(source, key)) continue;
+    // The hooks of the home are those of the person with the relay hooks, which are added again below.
+    if (same(home[key], kept[key]) || (key === "hooks" && same(home.hooks, withRelayHooks(kept.hooks)))) delete home[key];
   }
   home.statusLine = STATUS_LINE;
   // The hooks of the relay keep the input of the sessions of the home (docs/spec/sessions.md#relay), beside the hooks of the person.

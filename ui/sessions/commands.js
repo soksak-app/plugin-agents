@@ -858,10 +858,11 @@ function programOf(grid, tab) {
 
 // The row of keys that a question of claude or codex draws under its choices, such as `Esc to cancel · Tab to amend · ctrl+x r to report
 // unwanted prompt` of a permission question of claude, `Enter to select · ↑/↓ to navigate · Esc to cancel` of a question of AskUserQuestion
-// `Press enter to confirm or esc to cancel` of an approval of codex, `enter confirm · esc skip` of a question of codex about its hooks, and
+// `Press enter to confirm or esc to cancel` of an approval of codex, `enter confirm · esc skip` of a question of codex about its hooks,
+// `enter/esc confirm · ⌃c quit` of its model question, where both keys take the choice of the cursor, and
 // `Enter to view · Esc to close`, `Enter to select · Esc to go back` and `Enter to submit · Esc to go back` of the MCP menu of claude.
 // codex draws its footer on the same row after a run of spaces.
-const KEYS_ROW = /(?:^|\s)(?:(?:Press )?[Ee]nter (?:to )?(?:select|confirm|continue|view|submit)|[Ee]sc (?:to )?(?:cancel|skip|close|go back))(?:\s|$)/u;
+const KEYS_ROW = /(?:^|\s)(?:(?:Press )?[Ee]nter (?:to )?(?:select|confirm|continue|view|submit)|enter\/esc confirm|[Ee]sc (?:to )?(?:cancel|skip|close|go back))(?:\s|$)/u;
 // The border that claude draws above a menu, such as the MCP menu that /mcp opens.
 const BOX_TOP = /^▔{20,}\s*$/u;
 // A rule of a question box of claude, and a row of dashes that frames the command of a permission question.
@@ -894,7 +895,7 @@ export function keyActions(row) {
   const actions = [];
   // The footer that codex draws after a run of spaces is not part of the row.
   for (const part of row.trim().split(/\s{3,}/u)[0].split(/ · | \| | or /u)) {
-    const text = part.trim().replace(/^Press /u, "");
+    const text = part.trim().replace(/^Press /u, "").replace(/^enter\/esc /u, "enter ");
     const named = /^(enter|esc|tab) (?:to )?(.+)$/iu.exec(text);
     if (named !== null) {
       const key = named[1].toLowerCase();
@@ -903,6 +904,9 @@ export function keyActions(row) {
     }
     const other = /^((?:ctrl|alt|shift)\+\S+(?: \S)?|f\d{1,2}) to (.+)$/u.exec(text);
     if (other !== null) actions.push({ action: "key", key: other[1], label: other[2] });
+    // codex writes a control key as ⌃c, without `to`.
+    const control = /^⌃([a-z]) (.+)$/u.exec(text);
+    if (control !== null) actions.push({ action: "key", key: `ctrl+${control[1]}`, label: control[2] });
   }
   return actions;
 }
